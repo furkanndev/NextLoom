@@ -1,0 +1,48 @@
+"use strict";
+/* Ingilizce sozluk: Yardim sayfasi cizimlerindeki etiketler. */
+Object.assign(EN, {
+  "İnternet": "Internet", "Telefon / Tablet": "Phone / Tablet", "tarayıcı": "browser", "Evin dışı": "Outside home", "Tailscale ile": "via Tailscale", "HTTPS ters vekil": "HTTPS reverse proxy", "API + arayüz (systemd)": "API + interface (systemd)",
+  "servisler": "services", "dosyalar": "files", "Panel yalnızca sunucuda 127.0.0.1'i dinler; dışarıya yalnızca Caddy açar.": "The panel listens only on 127.0.0.1 on the server; only Caddy opens to the outside.",
+  "Cihazlarınız": "Your devices", "telefon, PC, TV": "phone, PC, TV", "DNS sorgusu :53": "DNS query :53", "temiz alan adı": "clean domain", "reklam / izleyici": "ad / tracker", "şifreli DNS (DoH)": "encrypted DNS (DoH)",
+  "Engellendi": "Blocked", "yanıt verilmez": "no answer", "Telefonunuz": "Your phone", "Tailscale uygulaması": "Tailscale app", "Dizüstü bilgisayar": "Laptop", "Tailscale ağı": "Tailscale network", "şifreli (WireGuard)": "encrypted (WireGuard)",
+  "Sunucu": "Server", "tailscale konteyneri": "tailscale container", "Router'da port açmanız gerekmez.": "You do not need to open a port on the router.", "vaultwarden, caddy...": "vaultwarden, caddy...",
+  "son N yedek": "last N backups", "İndir (parola)": "Download (password)", "Harici disk / bulut": "External disk / cloud", "3-2-1 kuralı: 3 kopya": "3-2-1 rule: 3 copies",
+  "36 - 48 (önerilen)": "36 - 48 (recommended)", "52 - 144: DFS (radar algılanırsa kanal değişir)": "52 - 144: DFS (the channel changes if radar is detected)", "5 GHz kanal numaraları. Kopmalar sıksa router'da kanalı DFS dışına sabitleyin.": "5 GHz channel numbers. If disconnects are frequent, pin the router's channel outside DFS.",
+  "Parola  ••••••••••": "Password  ••••••••••", "Güvenlik Uyarısı": "Security Warning", "Bu sertifika yetkilisinden (Caddy Local Authority) gelen": "You are about to install a certificate from this", "bir sertifikayı yüklemek üzeresiniz.": "certificate authority (Caddy Local Authority).",
+  "Bu bilgisayar": "This PC", "Yerel Disk (C:)": "Local Disk (C:)", "Yerel Disk (D:)": "Local Disk (D:)", "Sürücü {ip} üzerinden bağlanır": "The drive connects through {ip}", "Kablo adresi (169.254...) yerine LAN adresini kullanın.": "Use the LAN address instead of the cable address (169.254...).",
+  "Tarayıcı": "Browser", "Uzak Ekran sekmesi": "Remote Screen tab", "köprü": "bridge", "monitördeki masaüstü (:0)": "desktop on the monitor (:0)",
+  "Donanım": "Hardware", "Dizüstü bilgisayar: işlemci, bellek, disk, ağ kartı": "Computer: processor, memory, disk, network card", "İşletim sistemi": "Operating system", "Linux Mint: sürücüler, ağ, kullanıcılar, güvenlik duvarı": "Linux: drivers, network, users, firewall",
+  "Uygulamaları yalıtılmış konteynerlerde çalıştırır": "Runs apps in isolated containers", "AdGuard, Jellyfin, Vaultwarden, Samba...": "AdGuard, Jellyfin, Vaultwarden, Samba...", "Erişim": "Access", "yukarı çıkıldıkça kullanıcıya yaklaşır": "the higher you go, the closer to the user",
+  "internet operatörü": "internet provider", "192.168.1.1 (ağ geçidi + DHCP)": "192.168.1.1 (gateway + DHCP)", "{ip} + portlar": "{ip} + ports", "Telefon": "Phone", "192.168.1.x (DHCP)": "192.168.1.x (DHCP)",
+  "1. hafta": "Week 1", "2. hafta": "Week 2", "3. hafta": "Week 3", "4. hafta": "Week 4", "Temel": "Basics", "yedek + parola": "backup + password", "DNS + sabit IP": "DNS + fixed IP", "katalogdan kur": "install from the catalog", "Dayanıklılık": "Resilience", "izleme + test": "monitoring + test",
+  "Sunucu bozuldu": "Server broke", "disk/işletim sistemi": "disk/operating system", "Yeni kurulum": "Fresh install", "Yedeği aç": "Extract backup",
+  "Bilgi": "Info", "Uygulamalar Docker ile kendi klasörlerinde çalışır ve HTTPS ile erişime açılır. Kurulum sırasında Caddy birkaç saniye yeniden başlar. Sunucunuzun belleği sınırlıdır; her kartta tahmini bellek ihtiyacı yazar.": "Apps run with Docker in their own folders and are opened for access over HTTPS. Caddy restarts for a few seconds during installation. Your server's memory is limited; each card shows the estimated memory need.", "Düzenle": "Edit", "İzlemeyi düzenle": "Edit monitor", "Yedek saati": "Backup time", "Otomatik yedekle, her gece saat": "Back up automatically every night at", "Saat 0-23 arasında olmalı.": "The hour must be between 0 and 23.", "Önce basit olanı deneyin.": "Try the simple thing first.",
+});
+
+Object.assign(EN, {
+  "Kopyala": "Copy", "Yapıştır": "Paste", "Tümünü seç": "Select all", "Çıktıyı kopyala": "Copy output", "Çıktıyı indir": "Download output", "Temizle": "Clear", "Seçince kopyala": "Copy on select",
+  "Seçili metni panoya kopyalar (Ctrl+Shift+C)": "Copies the selected text to the clipboard (Ctrl+Shift+C)", "Panodaki metni terminale yapıştırır (Ctrl+Shift+V)": "Pastes the clipboard text into the terminal (Ctrl+Shift+V)",
+  "Ekrandaki ve geçmişteki tüm metni seçer": "Selects all text on screen and in history", "Terminal çıktısının tamamını panoya kopyalar": "Copies the whole terminal output to the clipboard",
+  "Terminal çıktısını .txt dosyası olarak indirir": "Downloads the terminal output as a .txt file", "Ekranı temizler": "Clears the screen", "Yazıyı küçült": "Smaller text", "Yazıyı büyüt": "Larger text",
+  "Fareyle seçtiğiniz metin otomatik panoya kopyalanır": "Text you select with the mouse is copied to the clipboard automatically", "Terminal araçları": "Terminal tools",
+  "Önce fareyle metin seçin": "Select some text with the mouse first", "Pano boş": "Clipboard is empty", "Tüm çıktı kopyalandı": "Whole output copied",
+  "Tarayıcı panoyu okumaya izin vermedi: Ctrl+V ile yapıştırın": "The browser did not allow reading the clipboard: paste with Ctrl+V",
+});
+
+Object.assign(EN, {
+  "Boşta otomatik yeniden başlatma": "Automatic restart when idle", "Otomatik yeniden başlatma açık": "Automatic restart enabled",
+  "Seçtiğiniz gün ve saatte sunucu kullanımda değilse yeniden başlatılır. Kullanımdaysa beklenir ve boşalır boşalmaz yeniden başlatılır. Kullanım: açık terminal, SSH/RDP/VNC bağlantısı, Samba'da açık dosya, yoğun işlemci ya da ağ trafiği, yedekleme veya güncelleme.":
+    "At the day and time you choose, the server is restarted if it is not in use. If it is in use, it waits and restarts as soon as it is free. In use means: an open terminal, an SSH/RDP/VNC connection, an open file on Samba, heavy CPU or network traffic, a backup or an update.",
+  "Pzt": "Mon", "Sal": "Tue", "Çar": "Wed", "Per": "Thu", "Cum": "Fri", "Cmt": "Sat", "Paz": "Sun", "Saat": "Time", "Boşta kalma süresi (dakika)": "Idle time before restart (minutes)",
+  "Yalnızca güncelleme yeniden başlatma istiyorsa": "Only if an update needs a restart", "Bekleyeni iptal et": "Cancel pending restart", "Bekleyen yeniden başlatma iptal edildi": "Pending restart cancelled",
+  "Sunucu 1 dakika içinde yeniden başlıyor": "The server restarts within 1 minute", "Yeniden başlatma bekliyor": "Restart is waiting", "Kapalı.": "Off.",
+  "Disk şifrelemesi (LUKS) kullanıyorsanız açılışta parola istenir; bu durumda otomatik yeniden başlatma kullanmayın.": "If you use disk encryption (LUKS), a password is asked at boot; do not use automatic restart in that case.",
+  "Panel terminali açık": "Panel terminal is open", "Paket güncellemesi (apt) çalışıyor": "Package update (apt) is running", "Yedekleme sürüyor": "Backup in progress", "İşlemci yoğun": "CPU is busy",
+  "Samba'da açık dosya var": "Open file on Samba", "Otomatik yeniden başlatma ayarı": "Automatic restart setting", "Otomatik yeniden başlatma bekliyor": "Automatic restart waiting", "Otomatik yeniden başlatma başladı": "Automatic restart started",
+  "Otomatik yeniden başlatma iptal": "Automatic restart cancelled", "Otomatik yeniden başlatma atlandı": "Automatic restart skipped",
+});
+EN_PATTERNS.push(
+  [/^Şu an kullanımda: (.+)$/, (m) => "In use right now: " + m[1].split(", ").map((x) => EN[x] || x.replace(/^(.+) bağlantısı \((\d+)\)$/, "$1 connection ($2)").replace(/^Ağ trafiği yüksek \((.+)\)$/, "High network traffic ($1)")).join(", ")],
+  [/^Sunucu boşta; (\d+) sn sonra yeniden başlayacak\.$/, (m) => `The server is idle; it restarts in ${m[1]} s.`],
+  [/^Sonraki zamanlanan an: (.+)$/, (m) => `Next scheduled time: ${m[1]}`],
+);

@@ -1,0 +1,259 @@
+"""Homelab Panel - Windows masaustu kabugu.
+
+Sunucudaki web panelini bir pencerede acar ve yalnizca bu bilgisayara ozgu islemleri yapar:
+Wake-on-LAN, Uzak Masaustu (RDP), ag surucusu baglama, Caddy sertifikasini kurma.
+Sunucu kapaliysa yerel bir cevrimdisi sayfa gosterir.
+"""
+import http.client
+import json
+import os
+import re
+import socket
+import ssl
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from urllib.parse import urlparse
+
+import webview
+
+APP_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+CFG_DIR = Path(os.environ.get("APPDATA", str(Path.home()))) / "HomelabPanel"
+CFG_FILE = CFG_DIR / "config.json"
+PROFILE_DEFAULTS = {"name": "Sunucu", "server_ip": "", "panel_port": 18000, "ssh_user": "", "mac": "", "drive": "T", "share": "Homelab-Downloads", "ca_path": ""}
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+HOST_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.\-]{0,100}[A-Za-z0-9])?$")
+SAFE_RE = re.compile(r"^[A-Za-z0-9._\-]{0,40}$")
+MAC_RE = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
+
+
+def clean_profile(d: dict) -> dict | None:
+    """Arayuzden gelen sunucu bilgisini dogrular; komut satirina giren alanlar (host, kullanici, surucu, paylasim) kisitlidir."""
+    p = {**PROFILE_DEFAULTS}
+    try:
+        p["name"] = str(d.get("name") or d.get("server_ip") or "Sunucu")[:40]
+        p["server_ip"] = str(d.get("server_ip", "")).strip()
+        p["panel_port"] = int(d.get("panel_port") or 18000)
+    except (TypeError, ValueError):
+        return None
+    for k in ("ssh_user", "share"):
+        v = str(d.get(k, PROFILE_DEFAULTS[k])).strip()
+        if not SAFE_RE.match(v):
+            return None
+        p[k] = v
+    drive = str(d.get("drive", "T")).strip().strip(":").upper()[:1]
+    p["drive"] = drive if drive.isalpha() else "T"
+    mac = str(d.get("mac", "")).strip()
+    if mac and not MAC_RE.match(mac):
+        return None
+    p["mac"] = mac
+    ca = str(d.get("ca_path", "")).strip()
+    p["ca_path"] = ca if re.match(r"^[A-Za-z0-9_./~\-]{0,200}$", ca) else ""
+    if not HOST_RE.match(p["server_ip"]) or not 1 <= p["panel_port"] <= 65535:
+        return None
+    return p
+
+
+def load_cfg() -> dict:
+    """{'servers': [...], 'active': n}. Eski tek sunuculu config.json otomatik tasinir."""
+    cfg = {"servers": [], "active": 0}
+    try:
+        raw = json.loads(CFG_FILE.read_text(encoding="utf-8"))
+        if "servers" in raw:
+            cfg["servers"] = [p for p in (clean_profile(x) for x in raw["servers"]) if p]
+            cfg["active"] = int(raw.get("active", 0))
+        elif raw.get("server_ip"):   # eski surum
+            p = clean_profile({**raw, "name": raw.get("name") or raw["server_ip"]})
+            cfg["servers"] = [p] if p else []
+    except (OSError, ValueError, TypeError):
+        CFG_DIR.mkdir(parents=True, exist_ok=True)
+    if not 0 <= cfg["active"] < len(cfg["servers"]):
+        cfg["active"] = 0
+    return cfg
+
+
+def save_cfg() -> None:
+    CFG_DIR.mkdir(parents=True, exist_ok=True)
+    CFG_FILE.write_text(json.dumps(CFG, indent=2), encoding="utf-8")
+
+
+CFG = load_cfg()
+
+
+def cur() -> dict | None:
+    return CFG["servers"][CFG["active"]] if CFG["servers"] else None
+
+
+def base_url() -> str | None:
+    p = cur()
+    return f"https://{p['server_ip']}:{p['panel_port']}" if p else None
+
+
+def probe() -> str:
+    """'ok' | 'cert' (sertifika guvenilir degil) | 'offline' | 'none' (henuz sunucu eklenmemis)"""
+    p = cur()
+    if not p:
+        return "none"
+    try:
+        ctx = ssl.create_default_context()
+        conn = http.client.HTTPSConnection(p["server_ip"], p["panel_port"], timeout=3, context=ctx)
+        conn.request("GET", "/api/ping")
+        ok = conn.getresponse().status == 200
+        conn.close()
+        return "ok" if ok else "offline"
+    except ssl.SSLCertVerificationError:
+        return "cert"
+    except ssl.SSLError as e:
+        return "cert" if "CERTIFICATE" in str(e).upper() else "offline"
+    except OSError:
+        return "offline"
+
+
+def wol(mac: str, ip: str = "") -> None:
+    raw = bytes.fromhex(mac.replace(":", "").replace("-", ""))
+    packet = b"\xff" * 6 + raw * 16
+    targets = ["255.255.255.255", "169.254.255.255"]
+    m = re.match(r"^(\d+\.\d+\.\d+)\.\d+$", ip)
+    if m:
+        targets.append(m.group(1) + ".255")   # sunucunun /24 agi
+    for addr in targets:
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+            s.sendto(packet, (addr, 9))
+            s.close()
+        except OSError:
+            pass
+
+
+class Api:
+    """Arayuze acilan yerel islemler. Sunucu bilgisi yalnizca dogrulanmis profillerden gelir."""
+
+    def status(self):
+        return probe()
+
+    def servers(self):
+        return {"active": CFG["active"], "servers": [{"name": p["name"], "server_ip": p["server_ip"], "panel_port": p["panel_port"], "mac": bool(p["mac"])} for p in CFG["servers"]]}
+
+    def go(self):
+        u = base_url()
+        if u:
+            window.load_url(u)
+        return bool(u)
+
+    def switch(self, index):
+        try:
+            index = int(index)
+        except (TypeError, ValueError):
+            return False
+        if not 0 <= index < len(CFG["servers"]):
+            return False
+        CFG["active"] = index
+        save_cfg()
+        window.load_url(base_url() if probe() == "ok" else (APP_DIR / "offline.html").as_uri())
+        return True
+
+    def add_server(self, data):
+        p = clean_profile(data or {})
+        if not p:
+            return {"ok": False, "error": "Bilgiler geçersiz (adres, port ve MAC biçimini kontrol edin)."}
+        for i, q in enumerate(CFG["servers"]):
+            if q["server_ip"] == p["server_ip"] and q["panel_port"] == p["panel_port"]:
+                CFG["servers"][i] = {**q, **{k: v for k, v in p.items() if v not in ("", None)}}
+                CFG["active"] = i
+                save_cfg()
+                return {"ok": True}
+        CFG["servers"].append(p)
+        CFG["active"] = len(CFG["servers"]) - 1
+        save_cfg()
+        return {"ok": True}
+
+    def switch_server(self, url):
+        """Web panelinin 'Sunucular' sayfasindan: adresi listede varsa gecer, yoksa ekler."""
+        u = urlparse(str(url))
+        if u.scheme != "https" or not u.hostname:
+            return False
+        r = self.add_server({"name": u.hostname, "server_ip": u.hostname, "panel_port": u.port or 443})
+        if r["ok"]:
+            window.load_url(base_url() if probe() == "ok" else (APP_DIR / "offline.html").as_uri())
+        return r["ok"]
+
+    def remove_server(self, index):
+        try:
+            index = int(index)
+            CFG["servers"].pop(index)
+        except (TypeError, ValueError, IndexError):
+            return False
+        CFG["active"] = 0
+        save_cfg()
+        return True
+
+    def wake(self):
+        p = cur()
+        if not p or not p["mac"]:
+            return False
+        wol(p["mac"], p["server_ip"])
+        return True
+
+    def rdp(self):
+        p = cur()
+        if p:
+            subprocess.Popen(["mstsc.exe", f"/v:{p['server_ip']}"])
+        return bool(p)
+
+    def mount(self):
+        p = cur()
+        if not p or not p["ssh_user"]:
+            return False
+        unc = "\\\\" + p["server_ip"] + "\\" + p["share"]
+        # Parola konsolda sorulur; hicbir yere kaydedilmez.
+        subprocess.Popen(["cmd.exe", "/c", "start", "SMB", "cmd.exe", "/k",
+                          f'net use {p["drive"]}: /delete /y >nul 2>&1 & net use {p["drive"]}: {unc} * /user:{p["ssh_user"]} /persistent:yes'])
+        return True
+
+    def install_cert(self):
+        """Caddy dahili CA sertifikasini SSH ile alir, parmak izini gosterir ve mevcut kullanici deposuna ekler."""
+        p = cur()
+        if not p or not p["ssh_user"] or not p["ca_path"]:
+            return {"ok": False, "error": "Bu sunucu için SSH kullanıcısı ve sertifika yolu tanımlı değil."}
+        tmp = Path(tempfile.mkdtemp(prefix="hlcert_")) / "root.crt"
+        r = subprocess.run(["scp", "-o", "BatchMode=yes", f"{p['ssh_user']}@{p['server_ip']}:{p['ca_path']}", str(tmp)],
+                           capture_output=True, text=True, creationflags=NO_WINDOW)
+        if r.returncode != 0 or not tmp.exists():
+            return {"ok": False, "error": "Sertifika SSH ile alınamadı: " + (r.stderr or "").strip()[:200]}
+        fp = subprocess.run(["certutil", "-hashfile", str(tmp), "SHA256"], capture_output=True, text=True, creationflags=NO_WINDOW).stdout.splitlines()
+        add = subprocess.run(["certutil", "-user", "-addstore", "-f", "Root", str(tmp)], capture_output=True, text=True, creationflags=NO_WINDOW)
+        return {"ok": add.returncode == 0, "sha256": fp[1].strip() if len(fp) > 1 else "", "error": "" if add.returncode == 0 else "Windows sertifikayı kabul etmedi."}
+
+
+window = None
+
+
+def on_loaded():
+    """Kayitli sunucu panelleri disindaki bir adrese gidilirse aktif panele doner (yerel API baska sayfaya acilmaz)."""
+    try:
+        url = window.get_current_url() or ""
+    except Exception:
+        return
+    if url.startswith("file:") or url.startswith("about:"):
+        return
+    allowed = {f"{p['server_ip']}:{p['panel_port']}" for p in CFG["servers"]}
+    if urlparse(url).netloc not in allowed and base_url():
+        window.load_url(base_url())
+
+
+def main():
+    global window
+    state = probe()
+    start = base_url() if state == "ok" else (APP_DIR / "offline.html").as_uri()
+    window = webview.create_window("Homelab Panel", start, js_api=Api(), width=1280, height=820,
+                                   min_size=(900, 600), background_color="#0f141c")
+    window.events.loaded += on_loaded
+    webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
+    webview.settings["ALLOW_DOWNLOADS"] = True
+    webview.start(gui="edgechromium", storage_path=str(CFG_DIR / "webview"), private_mode=False)
+
+
+if __name__ == "__main__":
+    main()

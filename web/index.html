@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Homelab Panel</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/vendor/xterm.css">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/pages.css">
+<link rel="stylesheet" href="/motion.css">
+</head>
+<body>
+<div id="login" class="login" hidden>
+  <form id="loginForm" class="login-card" autocomplete="on">
+    <div class="brand"><span class="logo"></span><b>Homelab</b></div>
+    <p id="loginMsg" class="muted">Panel parolanızı girin.</p>
+    <input type="text" name="username" value="panel" autocomplete="username" hidden>
+    <input id="pw" type="password" name="password" autocomplete="current-password" placeholder="Parola" required autofocus>
+    <button class="btn primary" type="submit">Giriş yap</button>
+    <p id="loginErr" class="err" role="alert"></p>
+  </form>
+</div>
+
+<div id="app" class="app" hidden>
+  <aside class="side">
+    <div class="brand"><span class="logo"></span><b>Homelab</b><span id="host" class="muted"></span></div>
+    <nav id="nav" aria-label="Ana menü"></nav>
+    <div id="local" class="local" hidden>
+      <span class="muted">Bu bilgisayar</span>
+      <button class="btn ghost small" data-act="rdp">Uzak Masaüstü (RDP)</button>
+      <button class="btn ghost small" data-act="mount">Ağ sürücüsünü bağla</button>
+      <button class="btn ghost small" data-act="wake">Sunucuyu uyandır</button>
+    </div>
+    <div class="side-foot">
+      <button class="btn ghost" id="logoutBtn">Çıkış</button>
+    </div>
+  </aside>
+  <nav id="bar" class="bar" aria-label="Hızlı menü"></nav>
+  <div id="moreSheet" class="sheet" hidden><div id="moreList"></div></div>
+
+  <main class="main">
+    <div id="banner" class="banner" hidden></div>
+
+    <section id="v-overview" class="view">
+      <header class="head"><h1>Genel Bakış</h1><span id="ovMeta" class="muted"></span></header>
+      <div id="alerts" class="alerts"></div>
+      <div class="stats" id="stats"></div>
+      <div class="grid2">
+        <div class="card"><h3>CPU ve bellek <span class="muted">son 1 saat</span></h3><canvas id="chCpu"></canvas></div>
+        <div class="card"><h3>Ağ trafiği <span class="muted">indirme / yükleme</span></h3><canvas id="chNet"></canvas></div>
+      </div>
+      <div class="card"><h3>Servis özeti</h3><div id="svcSummary" class="chips"></div></div>
+    </section>
+
+    <section id="v-services" class="view" hidden>
+      <header class="head"><h1>Servisler</h1><span id="svMeta" class="muted"></span></header>
+      <div id="svcGrid" class="cards"></div>
+      <div id="svcExtra"></div>
+    </section>
+
+    <section id="v-terminal" class="view" hidden>
+      <header class="head"><h1>Terminal</h1><span class="muted">sunucu kabuğu</span><button class="btn ghost small" id="termReconnect">Yeniden bağlan</button></header>
+      <div class="term-tools" role="toolbar" aria-label="Terminal araçları">
+        <button class="btn ghost small" id="termCopy" title="Seçili metni panoya kopyalar (Ctrl+Shift+C)">Kopyala</button>
+        <button class="btn ghost small" id="termPaste" title="Panodaki metni terminale yapıştırır (Ctrl+Shift+V)">Yapıştır</button>
+        <button class="btn ghost small" id="termSelAll" title="Ekrandaki ve geçmişteki tüm metni seçer">Tümünü seç</button>
+        <button class="btn ghost small" id="termCopyAll" title="Terminal çıktısının tamamını panoya kopyalar">Çıktıyı kopyala</button>
+        <button class="btn ghost small" id="termSave" title="Terminal çıktısını .txt dosyası olarak indirir">Çıktıyı indir</button>
+        <button class="btn ghost small" id="termClear" title="Ekranı temizler">Temizle</button>
+        <span class="term-sep"></span>
+        <button class="btn ghost small" id="termFontMinus" title="Yazıyı küçült" aria-label="Yazıyı küçült">A-</button>
+        <button class="btn ghost small" id="termFontPlus" title="Yazıyı büyüt" aria-label="Yazıyı büyüt">A+</button>
+        <label class="inline term-opt" title="Fareyle seçtiğiniz metin otomatik panoya kopyalanır"><input type="checkbox" id="termAutoCopy" checked> Seçince kopyala</label>
+      </div>
+      <div id="term" class="term"></div>
+    </section>
+
+    <section id="v-screen" class="view" hidden>
+      <header class="head"><h1>Uzak Ekran</h1><span id="scrMeta" class="muted"></span>
+        <button class="btn ghost small" id="scrConnect">Bağlan</button>
+        <button class="btn ghost small" id="scrFull">Tam ekran</button>
+      </header>
+      <div id="scrStatus"></div>
+      <div id="screen" class="screen"><p class="muted center">Bağlan'a basın. Sunucunun fiziksel ekranı gösterilir.</p></div>
+    </section>
+
+    <section id="v-files" class="view" hidden>
+      <header class="head"><h1>Dosyalar</h1><span id="fMeta" class="muted"></span>
+        <button class="btn ghost small" id="fMkdir">Yeni klasör</button>
+        <label class="btn primary small">Yükle<input id="fUpload" type="file" multiple hidden></label>
+      </header>
+      <div id="crumbs" class="crumbs"></div>
+      <div id="fDrop" class="card files"><table><thead><tr><th>Ad</th><th class="r">Boyut</th><th class="r">Değişme</th><th></th></tr></thead><tbody id="fBody"></tbody></table></div>
+      <div id="fProg" class="muted"></div>
+    </section>
+
+    <section id="v-monitors" class="view" hidden>
+      <header class="head"><h1>Çalışma Durumu</h1><span class="muted">her 30 sn kontrol edilir</span><button class="btn primary small" id="monAdd">İzleme ekle</button></header>
+      <div id="monBody" class="cards"></div>
+    </section>
+
+    <section id="v-system" class="view" hidden>
+      <header class="head"><h1>Sistem</h1><span id="sysMeta" class="muted"></span><button class="btn ghost small" id="sysRefresh">Yenile</button></header>
+      <div id="sysBody"></div>
+    </section>
+
+    <section id="v-apps" class="view" hidden>
+      <header class="head"><h1>Uygulamalar</h1><span id="appMeta" class="muted"></span></header>
+      <div id="appBody"></div>
+    </section>
+
+    <section id="v-servers" class="view" hidden>
+      <header class="head"><h1>Sunucular</h1><span id="srvMeta" class="muted"></span><button class="btn primary small" id="srvAdd">Sunucu ekle</button></header>
+      <div id="srvBody"></div>
+    </section>
+
+    <section id="v-updates" class="view" hidden>
+      <header class="head"><h1>Güncellemeler</h1><span id="updMeta" class="muted"></span><button class="btn ghost small" id="updRefresh">Yeniden denetle</button></header>
+      <div id="updBody"></div>
+    </section>
+
+    <section id="v-backups" class="view" hidden>
+      <header class="head"><h1>Yedekler</h1><span id="bkMeta" class="muted"></span><button class="btn primary small" id="bkRun">Şimdi yedekle</button></header>
+      <div id="bkBody"></div>
+    </section>
+
+    <section id="v-security" class="view" hidden>
+      <header class="head"><h1>Güvenlik</h1><span id="secMeta" class="muted"></span><button class="btn ghost small" id="secRefresh">Yeniden tara</button></header>
+      <div id="secBody"></div>
+    </section>
+
+    <section id="v-network" class="view" hidden>
+      <header class="head"><h1>Ağ</h1><span id="netMeta" class="muted"></span><button class="btn ghost small" id="netRefresh">Yenile</button></header>
+      <div id="netBody"></div>
+    </section>
+
+    <section id="v-audit" class="view" hidden>
+      <header class="head"><h1>Etkinlik</h1><span class="muted">panelde yapılan işlemler</span></header>
+      <div class="card files"><table><thead><tr><th>Zaman</th><th>İşlem</th><th>Ayrıntı</th><th>Adres</th></tr></thead><tbody id="auBody"></tbody></table></div>
+    </section>
+
+    <section id="v-settings" class="view" hidden>
+      <header class="head"><h1>Ayarlar</h1></header>
+      <div id="setBody"></div>
+    </section>
+
+    <section id="v-help" class="view" hidden>
+      <header class="head"><h1>Yardım</h1><input id="helpSearch" type="text" placeholder="Rehberlerde ara..." aria-label="Rehberlerde ara"></header>
+      <div class="help"><nav id="helpToc" class="toc" aria-label="İçindekiler"></nav><article id="helpBody" class="doc"></article></div>
+    </section>
+  </main>
+</div>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm"><h3 id="dlgTitle"></h3><div id="dlgBody"></div><div class="dlg-actions" id="dlgActions"></div></form></dialog>
+<div id="toast" class="toast" role="status"></div>
+
+<script src="/vendor/xterm.js"></script>
+<script src="/vendor/addon-fit.js"></script>
+<script src="/vendor/novnc.bundle.js"></script>
+<script src="/i18n.js"></script>
+<script src="/i18n2.js"></script>
+<script src="/i18n3.js"></script>
+<script src="/i18n4.js"></script>
+<script src="/icons.js"></script>
+<script src="/app.js"></script>
+<script src="/pages.js"></script>
+<script src="/pages2.js"></script>
+<script src="/pages3.js"></script>
+<script src="/help.js"></script>
+<script src="/help2.js"></script>
+<script src="/help3.js"></script>
+<script src="/help_en.js"></script>
+<script src="/boot.js"></script>
+</body>
+</html>

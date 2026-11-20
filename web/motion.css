@@ -1,0 +1,139 @@
+/* Hareket ve etkilesim: kartlar, dugmeler, gecisler. prefers-reduced-motion'da kapanir. */
+:root { --ease: cubic-bezier(.2, .8, .2, 1); --spring: cubic-bezier(.2, .9, .3, 1.25); }
+
+@keyframes viewIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(16px) scale(.97); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: translateY(8px) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ripple { to { transform: scale(4); opacity: 0; } }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); } 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes shimmer { 0% { background-position: -300px 0; } 100% { background-position: 300px 0; } }
+@keyframes slideUp { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.view-in { animation: viewIn .38s var(--ease); }
+.enter > * { animation: rise .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
+.stat { animation: rise .5s var(--ease) both; animation-delay: calc(var(--i, 0) * 45ms); }
+.alerts > * { animation: pop .35s var(--spring) both; }
+
+.cards .card, .stat, a.alert { transition: transform .22s var(--ease), box-shadow .22s var(--ease), border-color .22s, background .22s; will-change: transform; }
+.cards .card:hover, .stat:hover { transform: translateY(-3px); box-shadow: 0 12px 28px rgba(10, 20, 40, .16); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.cards .card:active { transform: translateY(-1px) scale(.992); }
+a.alert:hover { transform: translateX(3px); }
+.ava { transition: transform .3s var(--spring); }
+.card:hover .ava { transform: rotate(-6deg) scale(1.08); }
+
+.btn { position: relative; overflow: hidden; transition: transform .14s var(--ease), background .2s, box-shadow .2s, filter .2s, border-color .2s; }
+.btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 14px rgba(10, 20, 40, .14); }
+.btn:active:not(:disabled) { transform: translateY(0) scale(.96); box-shadow: none; }
+.btn.primary:hover:not(:disabled) { box-shadow: 0 8px 18px color-mix(in srgb, var(--accent) 35%, transparent); }
+.btn .ripple { position: absolute; border-radius: 50%; background: currentColor; opacity: .28; transform: scale(0); animation: ripple .6s ease-out forwards; pointer-events: none; }
+
+.side nav a { position: relative; transition: background .2s, color .2s, transform .18s var(--ease), box-shadow .2s; }
+.side nav a:hover { transform: translateX(3px); }
+.side nav a.active { box-shadow: inset 3px 0 0 var(--accent); }
+.side nav a svg { transition: transform .25s var(--spring); } .side nav a:hover svg { transform: scale(1.15); }
+
+.dot.on { animation: pulse 2.2s infinite; }
+.spin { width: 13px; height: 13px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; display: inline-block; animation: spin .8s linear infinite; }
+
+dialog[open] { animation: pop .26s var(--spring); }
+dialog::backdrop { animation: fade .22s ease-out; }
+.toast { transition: opacity .25s, transform .35s var(--spring); }
+.sheet #moreList { animation: slideUp .28s var(--spring); }
+.bar a { transition: color .2s, transform .15s var(--ease); } .bar a:active { transform: scale(.9); }
+
+.skel { background: linear-gradient(90deg, var(--panel) 0, var(--panel2) 40%, var(--panel) 80%); background-size: 600px 100%; animation: shimmer 1.3s infinite linear; min-height: 120px; border-radius: 12px; border: 1px solid var(--line); }
+
+/* yeni bilesenler */
+.pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 11px; border-radius: 99px; font-size: 12.5px; background: var(--panel2); border: 1px solid var(--line); }
+.pill.ok { border-color: color-mix(in srgb, var(--ok) 45%, var(--line)); } .pill.bad { border-color: color-mix(in srgb, var(--bad) 55%, var(--line)); } .pill.warn { border-color: color-mix(in srgb, var(--warn) 55%, var(--line)); }
+.pill.info { color: var(--muted); }
+.scr-status { margin-bottom: 12px; }
+.scr-status .chips { margin-bottom: 8px; }
+.opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; cursor: pointer; transition: border-color .2s, background .2s; }
+.opt:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
+.opt > span { display: grid; gap: 2px; } .opt input { margin-top: 3px; }
+.steps-out { margin-top: 8px; }
+.row-gap { display: flex; align-items: center; gap: 8px; }
+.app-desc { margin: 0; color: var(--text); font-size: 13px; }
+.card.appc { align-content: start; }
+.pad { padding: 24px; }
+.bars { display: flex; gap: 2px; height: 28px; align-items: flex-end; }
+.bars i { flex: 0 0 auto; width: 100%; max-width: 12px; height: 100%; border-radius: 2px; background: var(--ok); opacity: .85; transition: transform .2s; transform-origin: bottom; }
+.bars i.down { background: var(--bad); } .bars i:hover { transform: scaleY(1.2); }
+.mon .res { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); min-height: 18px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---- tasmalar, kaydirma cubuklari, yeni bilesenler ---- */
+:root { color-scheme: light; --sb-thumb: #c3ccda; --sb-thumb-hover: #9aa7bd; }
+:root[data-theme="dark"] { color-scheme: dark; --sb-thumb: #2f3b50; --sb-thumb-hover: #46566f; }
+* { scrollbar-width: thin; scrollbar-color: var(--sb-thumb) transparent; }
+@supports not (scrollbar-color: auto) {
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
+  *::-webkit-scrollbar-thumb:hover { background: var(--sb-thumb-hover); background-clip: content-box; }
+}
+html { scrollbar-gutter: stable; }
+.side { overflow-y: auto; }
+.side nav { flex: none; }
+
+.svc-top > div, .grow { min-width: 0; }
+.grow { flex: 1 1 auto; }
+.svc-top .state { flex: none; white-space: nowrap; margin-left: 0; }
+.ell { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mon { min-width: 0; overflow: hidden; }
+.bars { overflow: hidden; width: 100%; }
+.bars i { flex: 1 1 0; min-width: 2px; width: auto; max-width: 12px; }
+.mon .res { min-width: 0; }
+
+.check.unit { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; justify-content: space-between; }
+.row-gap.wrap { flex-wrap: wrap; }
+.sub { margin: 14px 0 8px; font-size: 13px; color: var(--muted); }
+.pref { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.pref select, .pref input[type=number], .row-gap input[type=number], .row-gap select { font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+.row-gap input[type=number] { width: 90px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--panel2); flex-wrap: wrap; }
+.seg-b { font: inherit; font-size: 13px; border: 0; background: transparent; color: var(--muted); padding: 6px 12px; cursor: pointer; transition: background .2s, color .2s; }
+.seg-b:hover { color: var(--text); }
+.seg-b.on { background: var(--accent); color: var(--accent-ink); }
+.swatches { display: flex; gap: 8px; }
+.sw { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; transition: transform .2s var(--spring); }
+.sw:hover { transform: scale(1.15); } .sw.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--text); }
+
+/* yogunluk ve animasyon tercihleri */
+:root[data-density="compact"] .main { padding: 14px 16px 30px; }
+:root[data-density="compact"] .card, :root[data-density="compact"] .stat { padding: 9px 12px; }
+:root[data-density="compact"] .cards, :root[data-density="compact"] .stats, :root[data-density="compact"] .grid2 { gap: 8px; }
+:root[data-density="compact"] .side nav a { padding: 6px 10px; }
+:root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after { animation: none !important; transition: none !important; }
+
+.srv { display: grid; gap: 10px; align-content: start; }
+.srv .res { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); min-height: 18px; }
+.srv .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+
+/* uygulama marketi */
+.market-bar { display: grid; gap: 10px; margin-bottom: 14px; }
+.market-q { font: inherit; width: 100%; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: var(--text); }
+button.chip.pick { cursor: pointer; font: inherit; font-size: 13px; color: var(--text); transition: background .2s, border-color .2s, color .2s; }
+button.chip.pick:hover { border-color: var(--accent); }
+button.chip.pick.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+
+/* terminal araclari ve servis karti duzeni */
+.term-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 10px; }
+.term-sep { width: 1px; height: 20px; background: var(--line); margin: 0 4px; }
+.term-opt { font-size: 13px; color: var(--muted); margin-left: auto; }
+.svc { display: flex; flex-direction: column; gap: 10px; }
+.svc .acts { margin-top: auto; }
+.svc .acts.sub { margin-top: 0; padding-top: 8px; border-top: 1px solid var(--line); }
+.cards { align-items: stretch; }
+.cards .card, .stat, a.alert { will-change: auto; }
+#svcExtra { margin-top: 16px; }
+.srv .grow, .svc-top .grow { min-width: 0; }
+.callout + .cards { margin-top: 4px; }
+.term { height: calc(100vh - 178px); }
+@media (max-width: 760px) { .term { height: calc(100vh - 260px); } .term-opt { margin-left: 0; } }

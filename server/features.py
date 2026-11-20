@@ -1,0 +1,567 @@
+"""Homelab Panel - ek ozellikler: hesap ayarlari, yedekler, guvenlik, ag, uyarilar, olay gunlugu, Docker bakim.
+
+app.py tarafindan `register(app, core)` ile baglanir. `core` = app modulu (run, check_password, DATA, ...).
+Hicbir parola/deger gunluge yazilmaz.
+"""
+import asyncio
+import json
+import os
+import pwd
+import re
+import secrets
+import shutil
+import time
+from pathlib import Path
+
+from aiohttp import web
+
+HOME = Path.home()
+EV = Path(os.environ.get("HLP_COMPOSE_DIR", str(HOME / "ev-sunucusu")))
+ENV_FILE = Path(os.environ.get("HLP_ENV", str(EV / ".env")))
+BACKUP_DIR = Path(os.environ.get("HLP_BACKUP_DIR", str(HOME / "backups")))
+DRYRUN = bool(os.environ.get("HLP_DRYRUN"))
+SUDO = ["sudo", "-n"]
+BK_SUDO = [] if os.environ.get("HLP_NO_SUDO") else SUDO
+USER = pwd.getpwuid(os.getuid()).pw_name
+NAME_RE = re.compile(r"^homelab-\d{8}-\d{6}\.tar\.gz$")
+DEFAULT_ITEMS = [EV / "vaultwarden-data", EV / "adguard-conf", EV / "caddy", EV / "docker-compose.yml", EV / ".env",
+                 EV / "samba", EV / "syncthing-data" / "config", EV / "uptime-kuma-data", EV / "qbittorrent-config",
+                 EV / "tailscale-data"]
+CRITICAL = ("caddy", "samba", "adguardhome")
+
+
+def items_to_backup(core):
+    extra = os.environ.get("HLP_BACKUP_ITEMS")
+    base = [Path(p) for p in extra.split(os.pathsep) if p] if extra else DEFAULT_ITEMS + [core.DATA / n for n in ("auth.json", "monitors.json", "servers.json", "settings.json")]
+    return [p for p in base if p.exists() or p.is_symlink()]
+
+
+# ---------------------------------------------------------------- ayarlar dosyasi
+def settings(core) -> dict:
+    s = {"auto_backup": False, "retention": 7, "auto_hour": 4}
+    try:
+        s.update(json.loads((core.DATA / "settings.json").read_text()))
+    except (OSError, ValueError):
+        pass
+    return s
+
+
+def save_settings(core, s: dict):
+    core.DATA.mkdir(parents=True, exist_ok=True)
+    tmp = core.DATA / "settings.json.tmp"
+    tmp.write_text(json.dumps(s))
+    os.chmod(tmp, 0o600)
+    tmp.replace(core.DATA / "settings.json")
+
+
+# ---------------------------------------------------------------- yardimcilar
+async def sh(*cmd, timeout=20, stdin: str | None = None, sudo=False, mut=False):
+    """Komut calistirir. DRYRUN'da yalnizca kaydeder (testler icin)."""
+    argv = ([*SUDO] if sudo else []) + list(cmd)
+    if DRYRUN and mut:
+        with open(os.environ.get("HLP_DRYLOG", "/tmp/hlp-dryrun.log"), "a") as f:
+            f.write(json.dumps({"argv": argv, "stdin": stdin}) + "\n")
+        return 0, "(dry-run)"
+    try:
+        proc = await asyncio.create_subprocess_exec(*argv, stdin=asyncio.subprocess.PIPE if stdin is not None else None,
+                                                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+                                                    env={**os.environ, "LC_ALL": "C"})
+    except (FileNotFoundError, PermissionError):   # komut bu sunucuda yok
+        return 127, f"{cmd[0]}: komut bulunamadı"
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(stdin.encode() if stdin is not None else None), timeout)
+    except asyncio.TimeoutError:
+        proc.kill()
+        return 124, "zaman aşımı"
+    return proc.returncode, out.decode(errors="replace")
+
+
+async def reauth(core, request, pw: str):
+    """Hassas islemler icin panel parolasini yeniden dogrular (ayni kilit sayaci)."""
+    ip = core.client_ip(request)
+    cnt, until = core.FAILS.get(ip, (0, 0.0))
+    if until > time.time():
+        raise web.HTTPTooManyRequests(text=json.dumps({"error": "Çok fazla deneme."}), content_type="application/json")
+    ok = await asyncio.get_running_loop().run_in_executor(None, core.check_password, pw or "")
+    if not ok:
+        cnt += 1
+        core.FAILS[ip] = (cnt, time.time() + (300 if cnt >= 5 else 0))
+        raise web.HTTPUnauthorized(text=json.dumps({"error": "Panel parolası hatalı."}), content_type="application/json")
+    core.FAILS.pop(ip, None)
+
+
+def bad(msg, status=400):
+    return web.json_response({"error": msg}, status=status)
+
+
+def valid_new_password(p: str, minlen=8):
+    if not isinstance(p, str) or len(p) < minlen:
+        return f"Parola en az {minlen} karakter olmalı."
+    if len(p) > 128 or "\n" in p or "\r" in p or "\x00" in p:
+        return "Parolada satır sonu karakteri olamaz (en çok 128 karakter)."
+    return None
+
+
+# ---------------------------------------------------------------- hesap ayarlari
+def register(app, core):
+    r = app.router
+    audit = core.audit
+
+    async def settings_info(request):
+        s = settings(core)
+        return web.json_response({"linux_user": USER, "sessions": len([1 for e in core.SESSIONS.values() if e > time.time()]),
+                                  "env_file": ENV_FILE.exists(), "compose_dir": str(EV), "auto_backup": s["auto_backup"],
+                                  "retention": s["retention"]})
+
+    async def set_panel_password(request):
+        b = await request.json()
+        await reauth(core, request, b.get("current", ""))
+        err = valid_new_password(b.get("new", ""), 10)
+        if err:
+            return bad(err)
+        salt = secrets.token_bytes(16)
+        core.DATA.mkdir(parents=True, exist_ok=True)
+        tmp = core.DATA / "auth.json.tmp"
+        tmp.write_text(json.dumps({"salt": salt.hex(), "hash": core._hash(b["new"], salt).hex()}))
+        os.chmod(tmp, 0o600)
+        tmp.replace(core.DATA / "auth.json")
+        mine = request.cookies.get("hl_session")
+        for t in list(core.SESSIONS):
+            if t != mine:
+                core.SESSIONS.pop(t, None)
+        audit(request, "ayar.panel_parolasi", "değiştirildi; diğer oturumlar kapatıldı")
+        return web.json_response({"ok": True})
+
+    async def set_linux_password(request):
+        b = await request.json()
+        await reauth(core, request, b.get("panel_password", ""))
+        err = valid_new_password(b.get("new", ""), 8)
+        if err:
+            return bad(err)
+        if ":" in USER:
+            return bad("Geçersiz kullanıcı.")
+        rc, out = await sh("chpasswd", stdin=f"{USER}:{b['new']}\n", sudo=True, mut=True)
+        audit(request, "ayar.linux_parolasi", f"kullanıcı {USER}: {'tamam' if rc == 0 else 'hata'}")
+        if rc != 0:
+            return bad("Parola değiştirilemedi: " + out.strip()[:200], 500)
+        return web.json_response({"ok": True})
+
+    async def set_samba_password(request):
+        b = await request.json()
+        await reauth(core, request, b.get("panel_password", ""))
+        new = b.get("new", "")
+        err = valid_new_password(new, 8)
+        if err:
+            return bad(err)
+        if "'" in new:
+            return bad("Samba parolasında tek tırnak (') kullanılamaz.")
+        lines = ENV_FILE.read_text().splitlines() if ENV_FILE.exists() else []
+        out, done = [], False
+        for ln in lines:
+            if re.match(r"^\s*SMB_PASSWORD\s*=", ln):
+                out.append(f"SMB_PASSWORD='{new}'")
+                done = True
+            else:
+                out.append(ln)
+        if not done:
+            out.append(f"SMB_PASSWORD='{new}'")
+        tmp = ENV_FILE.with_name(ENV_FILE.name + ".tmp")
+        tmp.write_text("\n".join(out) + "\n")
+        os.chmod(tmp, 0o600)
+        tmp.replace(ENV_FILE)
+        rc, o = await sh("docker", "compose", "--project-directory", str(EV), "up", "-d", "--force-recreate", "--no-deps", "samba", timeout=120, mut=True)
+        audit(request, "ayar.samba_parolasi", "tamam" if rc == 0 else "hata")
+        if rc != 0:
+            return bad("Samba yeniden oluşturulamadı: " + o.strip()[-200:], 500)
+        return web.json_response({"ok": True})
+
+    async def revoke_sessions(request):
+        mine = request.cookies.get("hl_session")
+        n = 0
+        for t in list(core.SESSIONS):
+            if t != mine:
+                core.SESSIONS.pop(t, None)
+                n += 1
+        audit(request, "ayar.oturumlar_kapatildi", f"{n} oturum")
+        return web.json_response({"ok": True, "closed": n})
+
+    r.add_get("/api/settings/info", settings_info)
+    r.add_post("/api/settings/panel-password", set_panel_password)
+    r.add_post("/api/settings/linux-password", set_linux_password)
+    r.add_post("/api/settings/samba-password", set_samba_password)
+    r.add_post("/api/settings/revoke-sessions", revoke_sessions)
+
+    # ------------------------------------------------------------ olay gunlugu
+    async def api_audit(request):
+        try:
+            lim = max(10, min(1000, int(request.query.get("limit", "200"))))
+        except ValueError:
+            lim = 200
+        f = core.DATA / "audit.log"
+        rows = []
+        if f.exists():
+            for ln in f.read_text(errors="replace").splitlines()[-lim:]:
+                try:
+                    rows.append(json.loads(ln))
+                except ValueError:
+                    pass
+        return web.json_response(rows[::-1])
+
+    r.add_get("/api/audit", api_audit)
+
+    # ------------------------------------------------------------ yedekler
+    job = {"state": "idle", "name": None, "started": 0, "error": None}
+    tokens: dict[str, tuple[str, float]] = {}
+
+    def list_backups():
+        BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+        os.chmod(BACKUP_DIR, 0o700)
+        out = []
+        for p in BACKUP_DIR.iterdir():
+            if NAME_RE.match(p.name):
+                st = p.stat()
+                out.append({"name": p.name, "size": st.st_size, "mtime": int(st.st_mtime)})
+        out.sort(key=lambda x: x["mtime"], reverse=True)
+        return out
+
+    def prune_old():
+        keep = max(1, int(settings(core)["retention"]))
+        for b in list_backups()[keep:]:
+            try:
+                (BACKUP_DIR / b["name"]).unlink()
+            except OSError:
+                pass
+
+    async def do_backup(reason: str, request=None):
+        BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+        os.chmod(BACKUP_DIR, 0o700)
+        name = time.strftime("homelab-%Y%m%d-%H%M%S.tar.gz")
+        part = BACKUP_DIR / (name + ".part")
+        job.update(state="running", name=name, started=int(time.time()), error=None)
+        try:
+            items = items_to_backup(core)
+            rel = [str(p.relative_to("/")) if p.is_absolute() else str(p) for p in items]
+            rc, out = await sh("nice", "-n", "19", "ionice", "-c", "3", *BK_SUDO, "tar", "-czf", str(part), "--ignore-failed-read",
+                               "--warning=no-file-changed", "-C", "/", *rel, timeout=1800, mut=True)
+            if DRYRUN:
+                part.write_bytes(b"dry-run")
+            elif rc not in (0, 1):  # tar 1 = dosya degisti uyarisi
+                raise RuntimeError(out.strip()[-300:] or f"tar kodu {rc}")
+            if BK_SUDO and not DRYRUN:
+                await sh("chown", f"{USER}:{USER}", str(part), sudo=True, mut=True)
+            os.chmod(part, 0o600)
+            part.replace(BACKUP_DIR / name)
+            prune_old()
+            job.update(state="done")
+            core.audit(request, "yedek.olusturuldu", f"{name} ({reason})") if request else core.audit_sys("yedek.olusturuldu", f"{name} ({reason})")
+        except Exception as e:  # noqa: BLE001
+            job.update(state="error", error=str(e)[:300])
+            try:
+                part.unlink()
+            except OSError:
+                pass
+            core.audit_sys("yedek.hata", str(e)[:200])
+
+    async def backups_get(request):
+        s = settings(core)
+        total = sum(b["size"] for b in list_backups())
+        return web.json_response({"items": list_backups(), "job": job, "auto_backup": s["auto_backup"], "retention": s["retention"],
+                                  "auto_hour": s["auto_hour"], "dir": str(BACKUP_DIR), "total": total,
+                                  "includes": [str(p) for p in items_to_backup(core)]})
+
+    async def backups_run(request):
+        if job["state"] == "running":
+            return bad("Yedekleme zaten sürüyor.", 409)
+        asyncio.create_task(do_backup("elle", request))
+        await asyncio.sleep(0.2)
+        return web.json_response({"ok": True})
+
+    async def backups_settings(request):
+        b = await request.json()
+        s = settings(core)
+        if "auto_backup" in b:
+            s["auto_backup"] = bool(b["auto_backup"])
+        if "retention" in b:
+            s["retention"] = max(1, min(60, int(b["retention"])))
+        if "auto_hour" in b:
+            try:
+                s["auto_hour"] = int(b["auto_hour"])
+            except (TypeError, ValueError):
+                return bad("Saat 0-23 arasında olmalı.")
+            if not 0 <= s["auto_hour"] <= 23:
+                return bad("Saat 0-23 arasında olmalı.")
+        save_settings(core, s)
+        audit(request, "yedek.ayar", f"otomatik={s['auto_backup']} saklama={s['retention']} saat={s['auto_hour']}")
+        return web.json_response({"ok": True})
+
+    async def backups_token(request):
+        b = await request.json()
+        name = b.get("name", "")
+        if not NAME_RE.match(name) or not (BACKUP_DIR / name).is_file():
+            return bad("Yedek bulunamadı.", 404)
+        await reauth(core, request, b.get("password", ""))
+        tok = secrets.token_urlsafe(24)
+        tokens[tok] = (name, time.time() + 60)
+        audit(request, "yedek.indirme_izni", name)
+        return web.json_response({"token": tok})
+
+    async def backups_download(request):
+        tok = request.query.get("token", "")
+        name, exp = tokens.pop(tok, (None, 0))
+        if not name or exp < time.time():
+            raise web.HTTPForbidden()
+        return web.FileResponse(BACKUP_DIR / name, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+    async def backups_delete(request):
+        b = await request.json()
+        name = b.get("name", "")
+        if not NAME_RE.match(name):
+            return bad("Geçersiz ad.")
+        try:
+            (BACKUP_DIR / name).unlink()
+        except FileNotFoundError:
+            return bad("Yedek bulunamadı.", 404)
+        audit(request, "yedek.silindi", name)
+        return web.json_response({"ok": True})
+
+    r.add_get("/api/backups", backups_get)
+    r.add_post("/api/backups/run", backups_run)
+    r.add_post("/api/backups/settings", backups_settings)
+    r.add_post("/api/backups/token", backups_token)
+    r.add_get("/api/backups/download", backups_download)
+    r.add_post("/api/backups/delete", backups_delete)
+
+    async def scheduler(app_):
+        async def loop():
+            while True:
+                await asyncio.sleep(60)
+                try:
+                    s = settings(core)
+                    if not s["auto_backup"] or job["state"] == "running":
+                        continue
+                    lt = time.localtime()
+                    last = list_backups()
+                    due = lt.tm_hour == int(s["auto_hour"]) and (not last or time.time() - last[0]["mtime"] > 20 * 3600)
+                    if due:
+                        await do_backup("otomatik")
+                except Exception as e:  # noqa: BLE001
+                    core.audit_sys("yedek.zamanlayici_hata", str(e)[:200])
+
+        t = asyncio.create_task(loop())
+        yield
+        t.cancel()
+
+    app.cleanup_ctx.append(scheduler)
+
+    # ------------------------------------------------------------ guvenlik
+    sec_cache = {"t": 0.0, "data": None}
+
+    async def collect_security():
+        res = {}
+        # guncellemeler
+        rc, out = await sh("apt", "list", "--upgradable", timeout=40)
+        lines = [ln for ln in out.splitlines() if "/" in ln and "upgradable" in ln]
+        res["updates"] = len(lines)
+        res["security_updates"] = len([ln for ln in lines if "security" in ln.lower()])
+        res["reboot_required"] = Path("/var/run/reboot-required").exists()
+        # ufw
+        rc, out = await sh("ufw", "status", sudo=True)
+        rules = []
+        active = "Status: active" in out or "Durum: etkin" in out
+        for ln in out.splitlines():
+            m = re.match(r"^(\S+(?: \(v6\))?)\s+(ALLOW(?: IN)?|DENY|REJECT|LIMIT)\s+(.+?)\s*(#.*)?$", ln)
+            if m:
+                rules.append({"to": m.group(1), "action": m.group(2), "from": m.group(3).strip(), "note": (m.group(4) or "").lstrip("# ")})
+        res["ufw_active"] = active
+        res["ufw_rules"] = rules
+        res["ufw_open_any"] = [x for x in rules if x["from"].startswith("Anywhere") and not x["to"].endswith("(v6)")]
+        # sshd
+        rc, out = await sh("sshd", "-T", sudo=True)
+        ssh = {}
+        for ln in out.splitlines():
+            k, _, v = ln.partition(" ")
+            if k in ("passwordauthentication", "permitrootlogin", "pubkeyauthentication", "port"):
+                ssh[k] = v
+        res["ssh"] = ssh
+        # sudo
+        rc, out = await sh("sudo", "-n", "-l", timeout=8)
+        res["sudo_nopasswd_all"] = "NOPASSWD: ALL" in out
+        # fail2ban
+        rc, out = await sh("systemctl", "is-active", "fail2ban", timeout=5)
+        res["fail2ban"] = out.strip() == "active"
+        # basarisiz girisler
+        rc, out = await sh("journalctl", "-u", "ssh", "-u", "sshd", "--since", "7 days ago", "--no-pager", "-q", timeout=20)
+        fails = [ln for ln in out.splitlines() if "Failed password" in ln or "Invalid user" in ln]
+        ips: dict[str, int] = {}
+        for ln in fails:
+            m = re.search(r"from (\S+)", ln)
+            if m:
+                ips[m.group(1)] = ips.get(m.group(1), 0) + 1
+        res["failed_logins"] = len(fails)
+        res["failed_ips"] = sorted(ips.items(), key=lambda x: -x[1])[:8]
+        # dinleyen portlar
+        rc, out = await sh("ss", "-tlnH", timeout=8)
+        ports = {}
+        for ln in out.splitlines():
+            c = ln.split()
+            if len(c) >= 4:
+                addr, _, port = c[3].rpartition(":")
+                local = addr.startswith("127.") or addr in ("[::1]", "::1")
+                ports.setdefault(port, local)
+                ports[port] = ports[port] and local
+        res["ports"] = sorted(({"port": int(p), "local": v} for p, v in ports.items() if p.isdigit()), key=lambda x: x["port"])
+        rc, out = await sh("who", timeout=5)
+        res["sessions"] = [ln.split()[0] + " " + ln.split()[1] for ln in out.splitlines() if ln.strip()][:10]
+        res["t"] = int(time.time())
+        return res
+
+    async def security_get(request):
+        force = request.query.get("force") == "1"
+        if force or not sec_cache["data"] or time.time() - sec_cache["t"] > 300:
+            sec_cache["data"] = await collect_security()
+            sec_cache["t"] = time.time()
+        return web.json_response(sec_cache["data"])
+
+    r.add_get("/api/security", security_get)
+
+    # ------------------------------------------------------------ ag
+    async def network_get(request):
+        res = {}
+        rc, out = await sh("ip", "-j", "addr", timeout=6)
+        ifaces = []
+        try:
+            for i in json.loads(out):
+                name = i.get("ifname")
+                if name in ("lo",) or name.startswith(("veth", "br-", "docker")):
+                    continue
+                spd = None
+                try:
+                    spd = int(Path(f"/sys/class/net/{name}/speed").read_text())
+                except (OSError, ValueError):
+                    pass
+                ifaces.append({"name": name, "state": i.get("operstate"), "speed": spd if spd and spd > 0 else None,
+                               "addrs": [a["local"] for a in i.get("addr_info", []) if a.get("family") == "inet"]})
+        except ValueError:
+            pass
+        res["ifaces"] = ifaces
+        rc, out = await sh("ip", "route", "show", "default", timeout=5)
+        m = re.search(r"default via (\S+) dev (\S+)", out)
+        gw, dev = (m.group(1), m.group(2)) if m else (None, None)
+        res["gateway"], res["default_dev"] = gw, dev
+        if gw:
+            rc, out = await sh("ping", "-c", "5", "-i", "0.2", "-W", "1", gw, timeout=15)
+            loss = re.search(r"([\d.]+)% packet loss", out)
+            rtt = re.search(r"= ([\d.]+)/([\d.]+)/([\d.]+)", out)
+            res["ping"] = {"loss": float(loss.group(1)) if loss else None, "avg": float(rtt.group(2)) if rtt else None,
+                           "max": float(rtt.group(3)) if rtt else None}
+        # wifi
+        if dev:
+            rc, out = await sh("iwconfig", dev, timeout=5)
+            if "ESSID" in out:
+                w = {}
+                for key, rx in (("essid", r'ESSID:"([^"]*)"'), ("freq", r"Frequency[:=]([\d.]+) GHz"), ("rate", r"Bit Rate[:=]([\d.]+) Mb/s"),
+                                ("signal", r"Signal level[=:](-?\d+) dBm")):
+                    mm = re.search(rx, out)
+                    if mm:
+                        w[key] = mm.group(1)
+                if "freq" in w:
+                    mhz = float(w["freq"]) * 1000
+                    w["dfs"] = 5250 <= mhz <= 5730
+                res["wifi"] = w
+        rc, out = await sh("journalctl", "-u", "wpa_supplicant", "--since", "7 days ago", "--no-pager", "-q", timeout=20)
+        ev = [ln for ln in out.splitlines() if re.search(r"BEACON-LOSS|DISCONNECTED|CHANNEL_SWITCH|FREQ_CONFLICT", ln)]
+        counts = {"beacon_loss": sum("BEACON-LOSS" in x for x in ev), "disconnect": sum("DISCONNECTED" in x for x in ev),
+                  "channel_switch": sum("CHANNEL_SWITCH" in x for x in ev)}
+        res["wifi_events"] = {"counts": counts, "last": [re.sub(r"^\S+ \S+ \S+ ", "", x)[:140] for x in ev[-8:]]}
+        # dns
+        t0 = time.time()
+        try:
+            await asyncio.wait_for(asyncio.get_running_loop().getaddrinfo("example.com", 80), 5)
+            res["dns"] = {"ok": True, "ms": round((time.time() - t0) * 1000)}
+        except Exception:  # noqa: BLE001
+            res["dns"] = {"ok": False, "ms": None}
+        # tailscale
+        ps, _ = await core.docker_state()
+        ts = next((c for c in ps if c.get("Names") == "tailscale"), None)
+        res["tailscale"] = {"state": (ts or {}).get("State", "missing"), "status": ""}
+        if ts and ts.get("State") == "running":
+            rc, out = await sh("docker", "exec", "tailscale", "tailscale", "status", timeout=8)
+            res["tailscale"]["status"] = out.strip()[:600]
+        return web.json_response(res)
+
+    r.add_get("/api/network", network_get)
+
+    # ------------------------------------------------------------ uyarilar
+    async def alerts_compute():
+        m = core.METRICS.latest
+        out = []
+        th = core.thresholds() if hasattr(core, "thresholds") else {"disk_warn": 80, "disk_bad": 90, "temp_warn": 75, "temp_bad": 85, "mem_warn": 92}
+
+        def add(level, title, detail, view=None):
+            out.append({"level": level, "title": title, "detail": detail, "view": view})
+
+        if m:
+            dp = 100 * m["disk_used"] / m["disk_total"] if m["disk_total"] else 0
+            if dp > th["disk_bad"]:
+                add("bad", "Disk dolmak üzere", f"%{dp:.0f} dolu", "services")
+            elif dp > th["disk_warn"]:
+                add("warn", "Disk doluluğu yüksek", f"%{dp:.0f} dolu", "services")
+            if m.get("temp") and m["temp"] > th["temp_bad"]:
+                add("bad", "Sıcaklık çok yüksek", f"{m['temp']:.0f} °C")
+            elif m.get("temp") and m["temp"] > th["temp_warn"]:
+                add("warn", "Sıcaklık yüksek", f"{m['temp']:.0f} °C")
+            if m["swap_total"] and 100 * m["swap_used"] / m["swap_total"] > 70:
+                add("warn", "Swap yoğun kullanılıyor", f"{m['swap_used']} / {m['swap_total']} MB (bellek yetersiz olabilir)")
+            if 100 * m["mem_used"] / m["mem_total"] > th["mem_warn"]:
+                add("warn", "Bellek neredeyse dolu", f"{m['mem_used']} / {m['mem_total']} MB")
+        ps, _ = await core.docker_state()
+        by = {c.get("Names"): c.get("State") for c in ps}
+        for n in CRITICAL:
+            if n in by and by.get(n) != "running":   # bu sunucuda hic kurulmamis servis icin uyari verilmez
+                add("bad", f"{core.SERVICES[n]['label']} çalışmıyor", core.SERVICES[n]["critical"] or "", "services")
+        mons = getattr(core, "MONITORS", None)
+        if mons:
+            for m in mons.down():
+                add("bad", f"İzleme: {m['name']} yanıt vermiyor", f"{m['type']} {m['target']}", "monitors")
+        bl = list_backups()
+        if not bl:
+            add("warn", "Hiç yedek alınmamış", "Yedekler sayfasından ilk yedeği alın.", "backups")
+        elif time.time() - bl[0]["mtime"] > 7 * 86400:
+            add("warn", "Son yedek eski", f"{int((time.time() - bl[0]['mtime']) / 86400)} gün önce", "backups")
+        sd = sec_cache["data"]
+        if sd:
+            if sd["security_updates"]:
+                add("warn", "Güvenlik güncellemeleri bekliyor", f"{sd['security_updates']} güvenlik, toplam {sd['updates']} güncelleme", "security")
+            if sd["reboot_required"]:
+                add("warn", "Yeniden başlatma gerekiyor", "Güncellemeler için sunucu yeniden başlatılmalı", "security")
+        return out
+
+    async def alerts_get(request):
+        return web.json_response(await alerts_compute())
+
+    core.compute_alerts = alerts_compute
+    r.add_get("/api/alerts", alerts_get)
+
+    # ------------------------------------------------------------ docker bakim
+    async def docker_df(request):
+        rc, out = await sh("docker", "system", "df", "--format", "{{json .}}", timeout=30)
+        rows = []
+        for ln in out.splitlines():
+            try:
+                rows.append(json.loads(ln))
+            except ValueError:
+                pass
+        return web.json_response(rows)
+
+    async def docker_prune(request):
+        kind = (await request.json()).get("kind")
+        cmds = {"builder": ["docker", "builder", "prune", "-f"], "dangling": ["docker", "image", "prune", "-f"],
+                "images": ["docker", "image", "prune", "-a", "-f"]}
+        if kind not in cmds:
+            return bad("Geçersiz tür.")
+        rc, out = await sh(*cmds[kind], timeout=300, mut=True)
+        audit(request, "docker.temizlik", kind)
+        return web.json_response({"ok": rc == 0, "output": out.strip()[-400:]})
+
+    r.add_get("/api/docker/df", docker_df)
+    r.add_post("/api/docker/prune", docker_prune)

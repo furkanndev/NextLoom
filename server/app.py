@@ -1,0 +1,761 @@
+#!/usr/bin/env python3
+"""Homelab Panel sunucusu.
+
+Yalnizca 127.0.0.1'de dinler; disariya Caddy (HTTPS) acar.
+Tek bagimlilik: aiohttp. Parola ilk kurulumda `python3 app.py set-password` ile belirlenir.
+"""
+import asyncio
+import fcntl
+import getpass
+import hashlib
+import hmac
+import json
+import os
+import pty
+import re
+import secrets
+import shutil
+import signal
+import socket
+import struct
+import sys
+import termios
+import time
+from collections import deque
+from pathlib import Path
+from urllib.parse import quote, urlparse
+
+from aiohttp import WSMsgType, web
+
+BASE = Path(__file__).resolve().parent
+WEB = BASE.parent / "web"
+DATA = Path(os.environ.get("HLP_DATA", str(Path.home() / ".homelab-panel")))
+_LEGACY_FILES = Path.home() / "ev-sunucusu" / "downloads"   # ilk kurulumdaki klasor varsa o kullanilir; yoksa ~/homelab-files
+FILES_ROOT = Path(os.environ.get("HLP_FILES") or (_LEGACY_FILES if _LEGACY_FILES.exists() else Path.home() / "homelab-files")).resolve()
+try:
+    FILES_ROOT.mkdir(parents=True, exist_ok=True)
+except OSError:
+    pass
+HOST = os.environ.get("HLP_HOST", "127.0.0.1")
+PORT = int(os.environ.get("HLP_PORT", "8765"))
+VNC_ADDR = ("127.0.0.1", int(os.environ.get("HLP_VNC_PORT", "5900")))
+SESSION_TTL = 12 * 3600
+SAMPLE_EVERY = 5
+HISTORY_LEN = 720  # 5 sn x 720 = 1 saat
+
+# ---------------------------------------------------------------- servis katalogu
+# critical: durdurulursa paneli ya da ag erişimini etkileyen servisler (arayuz onay ister)
+SERVICES = {
+    "adguardhome": {"label": "AdGuard Home", "desc": "DNS ve reklam engelleme", "port": 18080, "critical": "DNS çözümlemesi durur."},
+    "caddy": {"label": "Caddy", "desc": "HTTPS ters vekil (bu panel dahil)", "port": None, "critical": "Bu panel ve tüm web arayüzleri erişilemez olur."},
+    "samba": {"label": "Samba", "desc": "Windows ağ paylaşımı (NAS)", "port": None, "critical": None},
+    "stremio-server": {"label": "Stremio", "desc": "Medya akış motoru", "port": 8088, "critical": None},
+    "jellyfin": {"label": "Jellyfin", "desc": "Kişisel medya sunucusu", "port": 18096, "critical": None},
+    "qbittorrent": {"label": "qBittorrent", "desc": "İndirme merkezi", "port": 18085, "critical": None},
+    "open-webui": {"label": "Open WebUI", "desc": "Yerel yapay zeka arayüzü", "port": 18089, "critical": None},
+    "vaultwarden": {"label": "Vaultwarden", "desc": "Parola kasası", "port": 18086, "critical": None},
+    "vault-sync": {"label": "Vault Sync", "desc": "Kasa senkronizasyon API", "port": None, "critical": None},
+    "syncthing": {"label": "Syncthing", "desc": "Dosya eşitleme", "port": 18384, "critical": None},
+    "portainer": {"label": "Portainer", "desc": "Docker yönetimi", "port": 19000, "critical": None},
+    "uptime-kuma": {"label": "Uptime Kuma", "desc": "Servis izleme", "port": 13001, "critical": None},
+    "tailscale": {"label": "Tailscale", "desc": "Uzaktan erişim VPN", "port": None, "critical": None},
+}
+
+
+# ---------------------------------------------------------------- kimlik dogrulama
+def _auth_file() -> Path:
+    return DATA / "auth.json"
+
+
+def _hash(password: str, salt: bytes) -> bytes:
+    return hashlib.scrypt(password.encode(), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
+
+
+def auth_configured() -> bool:
+    return _auth_file().exists()
+
+
+def check_password(password: str) -> bool:
+    try:
+        rec = json.loads(_auth_file().read_text())
+        salt = bytes.fromhex(rec["salt"])
+        want = bytes.fromhex(rec["hash"])
+    except Exception:
+        return False
+    return hmac.compare_digest(_hash(password, salt), want)
+
+
+def set_password_cli() -> None:
+    DATA.mkdir(parents=True, exist_ok=True)
+    os.chmod(DATA, 0o700)
+    p1 = getpass.getpass("Yeni panel parolası (en az 10 karakter): ")
+    if len(p1) < 10:
+        sys.exit("Parola en az 10 karakter olmali.")
+    if p1 != getpass.getpass("Tekrar: "):
+        sys.exit("Parolalar eslesmiyor.")
+    salt = secrets.token_bytes(16)
+    tmp = _auth_file().with_suffix(".tmp")
+    tmp.write_text(json.dumps({"salt": salt.hex(), "hash": _hash(p1, salt).hex()}))
+    os.chmod(tmp, 0o600)
+    tmp.replace(_auth_file())
+    print("Parola kaydedildi.")
+
+
+SESSIONS: dict[str, float] = {}
+FAILS: dict[str, tuple[int, float]] = {}
+
+
+def audit_sys(action: str, detail: str = "", ip: str = "sistem") -> None:
+    """Olay gunlugu (JSON satirlari). Parola veya hassas deger yazilmaz."""
+    try:
+        DATA.mkdir(parents=True, exist_ok=True)
+        f = DATA / "audit.log"
+        if f.exists() and f.stat().st_size > 1_000_000:
+            f.replace(DATA / "audit.log.1")
+        with open(f, "a") as fh:
+            fh.write(json.dumps({"t": int(time.time()), "ip": ip, "action": action, "detail": detail}, ensure_ascii=False) + "\n")
+        os.chmod(f, 0o600)
+    except OSError:
+        pass
+
+
+def audit(request, action: str, detail: str = "") -> None:
+    audit_sys(action, detail, client_ip(request) if request is not None else "sistem")
+
+
+def client_ip(request: web.Request) -> str:
+    xff = request.headers.get("X-Forwarded-For", "")
+    return (xff.split(",")[0].strip() or request.remote or "?")
+
+
+def session_ok(request: web.Request) -> bool:
+    tok = request.cookies.get("hl_session")
+    exp = SESSIONS.get(tok or "")
+    if not exp:
+        return False
+    if exp < time.time():
+        SESSIONS.pop(tok, None)
+        return False
+    return True
+
+
+def same_origin(request: web.Request) -> bool:
+    origin = request.headers.get("Origin")
+    if not origin:
+        return request.method in ("GET", "HEAD") and request.headers.get("Upgrade", "").lower() != "websocket"
+    return urlparse(origin).netloc == request.host
+
+
+PUBLIC = {"/api/ping", "/api/login", "/api/me"}
+
+
+@web.middleware
+async def guard(request: web.Request, handler):
+    path = request.path
+    api = path.startswith("/api/") or path.startswith("/ws/")
+    if api and not same_origin(request):
+        return web.json_response({"error": "origin"}, status=403)
+    if api and path not in PUBLIC and not session_ok(request):
+        return web.json_response({"error": "auth"}, status=401)
+    resp = await handler(request)
+    resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+    resp.headers.setdefault("Referrer-Policy", "no-referrer")
+    resp.headers.setdefault("X-Frame-Options", "DENY")
+    resp.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; connect-src 'self' wss: ws:; frame-ancestors 'none'",
+    )
+    if api:
+        resp.headers["Cache-Control"] = "no-store"
+    else:
+        resp.headers.setdefault("Cache-Control", "no-cache")
+    return resp
+
+
+async def api_ping(request):
+    return web.json_response({"ok": True})
+
+
+async def api_me(request):
+    return web.json_response({"authenticated": session_ok(request), "configured": auth_configured()})
+
+
+async def api_login(request):
+    if not auth_configured():
+        return web.json_response({"error": "Parola henüz belirlenmedi (sunucuda set-password çalıştırın)."}, status=503)
+    ip = client_ip(request)
+    cnt, until = FAILS.get(ip, (0, 0.0))
+    if until > time.time():
+        return web.json_response({"error": f"Çok fazla deneme. {int(until - time.time())} sn bekleyin."}, status=429)
+    try:
+        body = await request.json()
+        pw = str(body.get("password", ""))
+    except Exception:
+        return web.json_response({"error": "geçersiz istek"}, status=400)
+    ok = await asyncio.get_running_loop().run_in_executor(None, check_password, pw)
+    if not ok:
+        cnt += 1
+        FAILS[ip] = (cnt, time.time() + (300 if cnt >= 5 else 0))
+        audit(request, "giris.basarisiz", f"deneme {cnt}")
+        await asyncio.sleep(1)
+        return web.json_response({"error": "Parola hatalı."}, status=401)
+    FAILS.pop(ip, None)
+    audit(request, "giris.basarili")
+    tok = secrets.token_urlsafe(32)
+    SESSIONS[tok] = time.time() + SESSION_TTL
+    resp = web.json_response({"ok": True})
+    resp.set_cookie("hl_session", tok, max_age=SESSION_TTL, httponly=True, secure=True, samesite="Strict", path="/")
+    return resp
+
+
+async def api_logout(request):
+    audit(request, "cikis")
+    SESSIONS.pop(request.cookies.get("hl_session", ""), None)
+    resp = web.json_response({"ok": True})
+    resp.del_cookie("hl_session", path="/")
+    return resp
+
+
+# ---------------------------------------------------------------- sistem metrikleri
+class Metrics:
+    def __init__(self):
+        self.hist: deque = deque(maxlen=HISTORY_LEN)
+        self.latest: dict = {}
+        self._cpu = None
+        self._net = None
+        self.ncpu = os.cpu_count() or 1
+
+    @staticmethod
+    def _cpu_times():
+        with open("/proc/stat") as f:
+            parts = [int(x) for x in f.readline().split()[1:]]
+        idle = parts[3]
+        iowait = parts[4] if len(parts) > 4 else 0
+        return sum(parts), idle, iowait
+
+    @staticmethod
+    def _default_iface():
+        try:
+            with open("/proc/net/route") as f:
+                next(f)
+                for line in f:
+                    c = line.split()
+                    if c[1] == "00000000":
+                        return c[0]
+        except Exception:
+            pass
+        return None
+
+    @staticmethod
+    def _temp():
+        best = None
+        base = Path("/sys/class/hwmon")
+        try:
+            for h in base.iterdir():
+                name = (h / "name").read_text().strip() if (h / "name").exists() else ""
+                if name in ("coretemp", "k10temp", "cpu_thermal"):
+                    return int((h / "temp1_input").read_text()) / 1000
+        except Exception:
+            pass
+        try:
+            best = int(Path("/sys/class/thermal/thermal_zone0/temp").read_text()) / 1000
+        except Exception:
+            pass
+        return best
+
+    @staticmethod
+    def _wifi(iface):
+        try:
+            with open("/proc/net/wireless") as f:
+                for line in f.readlines()[2:]:
+                    if line.split(":")[0].strip() == iface:
+                        return float(line.split()[3].rstrip("."))
+        except Exception:
+            pass
+        return None
+
+    def sample(self):
+        now = time.time()
+        total, idle, iow = self._cpu_times()
+        cpu = iowait = 0.0
+        if self._cpu:
+            dt = total - self._cpu[0]
+            if dt > 0:
+                cpu = 100 * (1 - (idle - self._cpu[1]) / dt)
+                iowait = 100 * (iow - self._cpu[2]) / dt
+        self._cpu = (total, idle, iow)
+
+        mem = {}
+        with open("/proc/meminfo") as f:
+            for line in f:
+                k, v = line.split(":")
+                mem[k] = int(v.split()[0])
+        mem_total = mem["MemTotal"] / 1024
+        mem_used = (mem["MemTotal"] - mem["MemAvailable"]) / 1024
+        swap_total = mem.get("SwapTotal", 0) / 1024
+        swap_used = (mem.get("SwapTotal", 0) - mem.get("SwapFree", 0)) / 1024
+
+        iface = self._default_iface()
+        rx = tx = 0.0
+        if iface:
+            with open("/proc/net/dev") as f:
+                for line in f:
+                    if line.strip().startswith(iface + ":"):
+                        c = line.split(":")[1].split()
+                        crx, ctx = int(c[0]), int(c[8])
+                        if self._net and self._net[0] == iface and now > self._net[3]:
+                            d = now - self._net[3]
+                            rx, tx = (crx - self._net[1]) / d, (ctx - self._net[2]) / d
+                        self._net = (iface, crx, ctx, now)
+                        break
+
+        st = os.statvfs("/")
+        disk_total = st.f_blocks * st.f_frsize / 1e9
+        disk_used = (st.f_blocks - st.f_bfree) * st.f_frsize / 1e9
+        with open("/proc/uptime") as f:
+            up = float(f.read().split()[0])
+        load = os.getloadavg()
+        s = {
+            "t": int(now),
+            "cpu": round(max(0.0, min(100.0, cpu)), 1),
+            "iowait": round(max(0.0, iowait), 1),
+            "mem_used": round(mem_used), "mem_total": round(mem_total),
+            "swap_used": round(swap_used), "swap_total": round(swap_total),
+            "rx": round(max(rx, 0)), "tx": round(max(tx, 0)), "iface": iface,
+            "temp": self._temp(), "wifi_dbm": self._wifi(iface) if iface else None,
+            "disk_used": round(disk_used, 1), "disk_total": round(disk_total, 1),
+            "uptime": int(up), "load": [round(x, 2) for x in load], "ncpu": self.ncpu,
+        }
+        self.latest = s
+        self.hist.append([s["t"], s["cpu"], round(100 * mem_used / mem_total, 1), s["rx"], s["tx"], s["temp"], s["iowait"]])
+
+
+METRICS = Metrics()
+
+
+async def sampler(app):
+    async def loop():
+        while True:
+            try:
+                METRICS.sample()
+            except Exception as e:  # sampler hicbir zaman dusmemeli
+                print("sampler:", e, file=sys.stderr)
+            await asyncio.sleep(SAMPLE_EVERY)
+
+    app["sampler"] = asyncio.create_task(loop())
+    yield
+    app["sampler"].cancel()
+
+
+async def api_metrics(request):
+    return web.json_response({"latest": METRICS.latest, "history": list(METRICS.hist),
+                              "cols": ["t", "cpu", "mem", "rx", "tx", "temp", "iowait"]})
+
+
+# ---------------------------------------------------------------- docker
+async def run(*cmd, timeout=20):
+    try:
+        proc = await asyncio.create_subprocess_exec(*cmd, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    except (FileNotFoundError, PermissionError):   # ornegin bu sunucuda docker kurulu degil
+        return 127, f"{cmd[0]}: komut bulunamadı"
+    try:
+        out, _ = await asyncio.wait_for(proc.communicate(), timeout)
+    except asyncio.TimeoutError:
+        proc.kill()
+        return 124, "zaman aşımı"
+    return proc.returncode, out.decode(errors="replace")
+
+
+_cache = {"ps": (0.0, []), "stats": (0.0, {})}
+_cache_lock = asyncio.Lock()
+
+
+async def docker_state():
+    async with _cache_lock:
+        now = time.time()
+        if now - _cache["ps"][0] > 3:
+            rc, out = await run("docker", "ps", "-a", "--format", "{{json .}}")
+            items = []
+            if rc == 0:
+                for line in out.splitlines():
+                    try:
+                        items.append(json.loads(line))
+                    except ValueError:
+                        pass
+            _cache["ps"] = (now, items)
+        if now - _cache["stats"][0] > 10:
+            rc, out = await run("docker", "stats", "--no-stream", "--format", "{{json .}}", timeout=25)
+            stats = {}
+            if rc == 0:
+                for line in out.splitlines():
+                    try:
+                        d = json.loads(line)
+                        stats[d["Name"]] = d
+                    except (ValueError, KeyError):
+                        pass
+            _cache["stats"] = (now, stats)
+        return _cache["ps"][1], _cache["stats"][1]
+
+
+CONTAINER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+
+
+async def known_container(name: str) -> bool:
+    """Eylem ve log istekleri yalnizca sunucuda gercekten var olan konteynerler icin kabul edilir."""
+    if not CONTAINER_RE.match(name or ""):
+        return False
+    ps, _ = await docker_state()
+    return any(c.get("Names") == name for c in ps)
+
+
+def discovered_meta(c: dict) -> dict:
+    """Bilinmeyen konteynerler icin ad, aciklama ve (varsa) ev agina acik port."""
+    port = None
+    for m in re.finditer(r"(?:0\.0\.0\.0|\[::\]):(\d+)->", c.get("Ports") or ""):
+        port = int(m.group(1))
+        break
+    img = (c.get("Image") or "").split("/")[-1].split("@")[0]
+    return {"label": c.get("Names"), "desc": img or "Docker konteyneri", "port": port, "critical": None, "scheme": "http"}
+
+
+async def api_services(request):
+    ps, stats = await docker_state()
+    by = {c.get("Names"): c for c in ps}
+    names = [n for n in SERVICES if n in by] + sorted(n for n in by if n not in SERVICES)
+    out = []
+    for name in names:
+        c = by[name]
+        meta = SERVICES.get(name) or discovered_meta(c)
+        st = stats.get(name, {})
+        out.append({
+            "name": name, **{k: meta[k] for k in ("label", "desc", "port", "critical")},
+            "scheme": meta.get("scheme", "https"),
+            "state": c.get("State", "missing"),
+            "status": c.get("Status", ""), "compose": "com.docker.compose.project.working_dir=" in (c.get("Labels") or ""),
+            "cpu": st.get("CPUPerc"), "mem": (st.get("MemUsage") or "").split("/")[0].strip() or None,
+        })
+    return web.json_response(out)
+
+
+async def api_service_action(request):
+    name, action = request.match_info["name"], request.match_info["action"]
+    if action not in ("start", "stop", "restart") or not await known_container(name):
+        return web.json_response({"error": "geçersiz"}, status=400)
+    rc, out = await run("docker", action, name, timeout=90)
+    audit(request, "servis." + action, f"{name}: {'tamam' if rc == 0 else 'hata'}")
+    _cache["ps"] = (0.0, _cache["ps"][1])
+    return web.json_response({"ok": rc == 0, "output": out.strip()[-500:]}, status=200 if rc == 0 else 500)
+
+
+async def api_service_logs(request):
+    name = request.match_info["name"]
+    if not await known_container(name):
+        return web.json_response({"error": "geçersiz"}, status=400)
+    try:
+        tail = max(10, min(1000, int(request.query.get("tail", "200"))))
+    except ValueError:
+        tail = 200
+    rc, out = await run("docker", "logs", "--tail", str(tail), "--timestamps", name, timeout=20)
+    return web.json_response({"ok": rc == 0, "log": out[-200000:]})
+
+
+def port_listening(port: int) -> bool:
+    """/proc/net/tcp okunur; x11vnc'ye bos baglanti acip log kirletmez."""
+    hexp = f"{port:04X}"
+    for f in ("/proc/net/tcp", "/proc/net/tcp6"):
+        try:
+            for ln in open(f).read().splitlines()[1:]:
+                c = ln.split()
+                if c[3] == "0A" and c[1].endswith(":" + hexp):
+                    return True
+        except OSError:
+            pass
+    return False
+
+
+async def api_info(request):
+    ps, _ = await docker_state()
+    vnc = port_listening(VNC_ADDR[1])
+    kernel = os.uname()
+    names = {c.get("Names") for c in ps}
+    have = shutil.which
+    try:
+        osname = re.search(r'PRETTY_NAME="([^"]+)"', Path("/etc/os-release").read_text()).group(1)
+    except Exception:  # noqa: BLE001
+        osname = kernel.sysname
+    lan = "-"
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("10.255.255.255", 1))
+        lan = s.getsockname()[0]
+        s.close()
+    except OSError:
+        pass
+    caps = {  # arayuz, bu sunucuda olmayan ozellikleri gizler
+        "docker": bool(have("docker")),
+        "caddy": "caddy" in names,
+        "samba": "samba" in names,
+        "apt": bool(have("apt-get")),
+        "ufw": bool(have("ufw")),
+        "xrdp": Path("/usr/sbin/xrdp").exists(),
+        "desktop": vnc or any(have(x) for x in ("lightdm", "gdm3", "sddm", "lxdm", "x11vnc", "Xorg")) or Path("/usr/sbin/lightdm").exists(),
+    }
+    return web.json_response({
+        "hostname": socket.gethostname(), "kernel": kernel.release, "vnc": vnc, "os": osname, "ip": lan, "user": os.environ.get("USER") or Path.home().name,
+        "containers": len(ps), "running": sum(1 for c in ps if c.get("State") == "running"), "caps": caps,
+    })
+
+
+async def api_power(request):
+    action = request.match_info["action"]
+    if action not in ("reboot", "poweroff"):
+        return web.json_response({"error": "geçersiz"}, status=400)
+    try:
+        pw = str((await request.json()).get("password", ""))
+    except Exception:
+        pw = ""
+    if not await asyncio.get_running_loop().run_in_executor(None, check_password, pw):
+        return web.json_response({"error": "Parola hatalı."}, status=401)
+    audit(request, "guc." + action)
+    asyncio.get_running_loop().call_later(1.0, lambda: asyncio.create_task(run("sudo", "-n", "systemctl", action)))
+    return web.json_response({"ok": True})
+
+
+# ---------------------------------------------------------------- terminal
+async def ws_terminal(request):
+    ws = web.WebSocketResponse(heartbeat=20)
+    await ws.prepare(request)
+    pid, fd = pty.fork()
+    if pid == 0:
+        os.environ.update(TERM="xterm-256color", LANG=os.environ.get("LANG", "C.UTF-8"))
+        os.chdir(str(Path.home()))
+        os.execvp("bash", ["bash", "-l"])
+    loop = asyncio.get_running_loop()
+    q: asyncio.Queue = asyncio.Queue()
+
+    def on_read():
+        try:
+            data = os.read(fd, 65536)
+        except OSError:
+            data = b""
+        q.put_nowait(data)
+        if not data:
+            loop.remove_reader(fd)
+
+    loop.add_reader(fd, on_read)
+
+    async def pump():
+        while True:
+            data = await q.get()
+            if not data:
+                await ws.close()
+                return
+            await ws.send_bytes(data)
+
+    task = asyncio.create_task(pump())
+    try:
+        async for msg in ws:
+            if msg.type == WSMsgType.BINARY:
+                os.write(fd, msg.data)
+            elif msg.type == WSMsgType.TEXT:
+                try:
+                    r = json.loads(msg.data).get("resize")
+                    if r:
+                        fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", int(r[1]), int(r[0]), 0, 0))
+                except Exception:
+                    pass
+    finally:
+        task.cancel()
+        try:
+            loop.remove_reader(fd)
+        except Exception:
+            pass
+        try:
+            os.kill(pid, signal.SIGHUP)
+        except ProcessLookupError:
+            pass
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+        await asyncio.get_running_loop().run_in_executor(None, lambda: os.waitpid(pid, 0))
+    return ws
+
+
+# ---------------------------------------------------------------- uzak ekran (VNC koprusu)
+async def ws_vnc(request):
+    ws = web.WebSocketResponse(protocols=("binary",), heartbeat=20)
+    await ws.prepare(request)
+    try:
+        reader, writer = await asyncio.open_connection(*VNC_ADDR)
+    except OSError:
+        await ws.close(code=1011, message=b"vnc kapali")
+        return ws
+
+    async def tcp2ws():
+        try:
+            while True:
+                data = await reader.read(65536)
+                if not data:
+                    break
+                await ws.send_bytes(data)
+        finally:
+            await ws.close()
+
+    task = asyncio.create_task(tcp2ws())
+    try:
+        async for msg in ws:
+            if msg.type == WSMsgType.BINARY:
+                writer.write(msg.data)
+                await writer.drain()
+    finally:
+        task.cancel()
+        writer.close()
+    return ws
+
+
+# ---------------------------------------------------------------- dosya yoneticisi
+def safe(rel: str, *, parent_only=False) -> Path:
+    rel = (rel or "").lstrip("/")
+    p = FILES_ROOT / rel
+    target = p.parent if parent_only else p
+    real = Path(os.path.realpath(target))
+    if real != FILES_ROOT and FILES_ROOT not in real.parents:
+        raise web.HTTPForbidden(text="yol dışında")
+    return p
+
+
+async def api_files(request):
+    p = safe(request.query.get("path", ""))
+    if not p.is_dir():
+        raise web.HTTPNotFound()
+    items = []
+    for e in os.scandir(p):
+        try:
+            s = e.stat()
+            items.append({"name": e.name, "dir": e.is_dir(), "size": s.st_size, "mtime": int(s.st_mtime)})
+        except OSError:
+            pass
+    items.sort(key=lambda x: (not x["dir"], x["name"].lower()))
+    du = shutil.disk_usage(FILES_ROOT)
+    return web.json_response({"path": str(p.relative_to(FILES_ROOT)) if p != FILES_ROOT else "", "items": items,
+                              "free": du.free, "total": du.total})
+
+
+async def api_download(request):
+    p = safe(request.query.get("path", ""))
+    if not p.is_file():
+        raise web.HTTPNotFound()
+    return web.FileResponse(p, headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(p.name)}"})
+
+
+async def api_upload(request):
+    d = safe(request.query.get("path", ""))
+    if not d.is_dir():
+        raise web.HTTPNotFound()
+    reader = await request.multipart()
+    saved = []
+    async for part in reader:
+        if part.filename:
+            name = os.path.basename(part.filename)
+            if not name or name in (".", ".."):
+                continue
+            dest = d / name
+            safe(str(dest.relative_to(FILES_ROOT)), parent_only=True)
+            tmp = dest.with_name(dest.name + ".part")
+            with open(tmp, "wb") as f:
+                while chunk := await part.read_chunk(1 << 20):
+                    f.write(chunk)
+            tmp.replace(dest)
+            saved.append(name)
+            audit(request, "dosya.yukle", str(dest.relative_to(FILES_ROOT)))
+    return web.json_response({"ok": True, "saved": saved})
+
+
+async def api_file_op(request):
+    body = await request.json()
+    op, rel = body.get("op"), body.get("path", "")
+    if op in ("mkdir", "delete", "rename"):
+        audit(request, "dosya." + op, rel)
+    if op == "mkdir":
+        p = safe(rel, parent_only=True)
+        safe(rel).mkdir(exist_ok=False)
+    elif op == "delete":
+        p = safe(rel, parent_only=True)
+        t = FILES_ROOT / rel.lstrip("/")
+        if t == FILES_ROOT:
+            raise web.HTTPForbidden()
+        if t.is_symlink() or t.is_file():
+            t.unlink()
+        elif t.is_dir():
+            shutil.rmtree(t)
+        else:
+            raise web.HTTPNotFound()
+    elif op == "rename":
+        safe(rel, parent_only=True)
+        new = os.path.basename(body.get("to", ""))
+        if not new or new in (".", ".."):
+            raise web.HTTPBadRequest()
+        src = FILES_ROOT / rel.lstrip("/")
+        if not src.exists() or src == FILES_ROOT:
+            raise web.HTTPNotFound()
+        dst = src.with_name(new)
+        if dst.exists():
+            return web.json_response({"error": "aynı isimde öğe var"}, status=409)
+        src.rename(dst)
+    else:
+        raise web.HTTPBadRequest()
+    return web.json_response({"ok": True})
+
+
+# ---------------------------------------------------------------- statik
+async def index(request):
+    return web.FileResponse(WEB / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+def make_app():
+    import features
+    app = web.Application(middlewares=[guard], client_max_size=1024 ** 4)
+    r = app.router
+    r.add_get("/api/ping", api_ping)
+    r.add_get("/api/me", api_me)
+    r.add_post("/api/login", api_login)
+    r.add_post("/api/logout", api_logout)
+    r.add_get("/api/metrics", api_metrics)
+    r.add_get("/api/info", api_info)
+    r.add_get("/api/services", api_services)
+    r.add_post("/api/services/{name}/{action}", api_service_action)
+    r.add_get("/api/services/{name}/logs", api_service_logs)
+    r.add_post("/api/power/{action}", api_power)
+    r.add_get("/api/files", api_files)
+    r.add_get("/api/files/download", api_download)
+    r.add_post("/api/files/upload", api_upload)
+    r.add_post("/api/files/op", api_file_op)
+    r.add_get("/ws/terminal", ws_terminal)
+    r.add_get("/ws/vnc", ws_vnc)
+    import catalog
+    import system
+    import servers
+    import notify
+    import updates
+    import autoreboot
+    features.register(app, sys.modules[__name__])
+    catalog.register(app, sys.modules[__name__])
+    system.register(app, sys.modules[__name__])
+    servers.register(app, sys.modules[__name__])
+    notify.register(app, sys.modules[__name__])
+    updates.register(app, sys.modules[__name__])
+    autoreboot.register(app, sys.modules[__name__])
+    r.add_get("/", index)
+    r.add_static("/", WEB, follow_symlinks=False)
+    app.cleanup_ctx.append(sampler)
+    return app
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "set-password":
+        set_password_cli()
+    else:
+        FILES_ROOT.mkdir(parents=True, exist_ok=True)
+        web.run_app(make_app(), host=HOST, port=PORT, print=lambda *_: None)

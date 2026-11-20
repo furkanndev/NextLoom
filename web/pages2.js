@@ -1,0 +1,203 @@
+"use strict";
+/* Uzak ekran sihirbazi, Uygulama Katalogu, Sistem, Calisma Durumu (izleme). Sunucu verisi yalnizca DOM dugumu olarak yazilir. */
+
+/* ---------- Uzak Ekran ---------- */
+function pill(ok, yes, no, warnIfNot) { return h("span", { class: "pill " + (ok ? "ok" : warnIfNot ? "warn" : "bad") }, h("span", { class: "dot " + (ok ? "on" : warnIfNot ? "warn" : "bad") }), ok ? yes : no); }
+PAGES.screen = async () => {
+  const s = await getJson("/api/screen/status");
+  const box = $("#scrStatus");
+  if (!s) { box.replaceChildren(); return; }
+  const ready = s.port && s.monitor_session;
+  $("#scrMeta").textContent = ready ? "Ekran paylaşımı hazır" : "Kurulum gerekiyor";
+  const items = [
+    pill(s.installed, "x11vnc kurulu", "x11vnc kurulu değil"), pill(s.active, "Servis çalışıyor", "Servis kapalı"), pill(s.enabled, "Açılışta başlar", "Açılışta başlamaz", true),
+    pill(s.port, "Port hazır", "Port kapalı"), pill(s.monitor_session, "Monitörde oturum açık", "Monitörde oturum yok"),
+    s.mode ? h("span", { class: "pill info" }, s.mode === "none" ? "Ek parola yok" : "VNC parolası var" + (s.password_file ? "" : " (dosya yok!)")) : null,
+  ];
+  const hints = [];
+  if (!s.installed || !s.active || !s.port) hints.push("Ekran paylaşımı çalışmıyor: 'Kurulum / onarım' düğmesiyle tek adımda kurup başlatabilirsiniz.");
+  if (s.active && s.port && !s.monitor_session) hints.push("Servis çalışıyor ama monitörde bir masaüstü oturumu açık değil; gösterilecek ekran yok. 'Otomatik girişi aç' ile sunucu açılınca masaüstü kendiliğinden açılır.");
+  if (s.mode === "password" && !s.password_file) hints.push("VNC parola dosyası eksik: sihirbazdan yeniden parola belirleyin.");
+  if (s.log_tail && s.log_tail.length) hints.push("Son hata kaydı: " + s.log_tail[s.log_tail.length - 1]);
+  box.replaceChildren(h("div", { class: "card scr-status" },
+    h("div", { class: "chips" }, ...items),
+    ...hints.map((x) => h("p", { class: "muted small" }, x)),
+    h("div", { class: "acts-row" },
+      h("button", { class: "btn small primary", onclick: () => screenWizard(s) }, "Kurulum / onarım"),
+      s.installed ? h("button", { class: "btn small", onclick: async () => { const r = await postJson("/api/screen/service", { action: "restart" }); toast(r.ok ? "Servis yeniden başlatıldı" : "Başarısız"); setTimeout(PAGES.screen, 1500); } }, "Servisi yeniden başlat") : null,
+      h("button", { class: "btn small", onclick: () => autologin(!s.autologin) }, s.autologin ? "Otomatik girişi kapat" : "Otomatik girişi aç"))));
+  if (ready && !rfb) scrConnect();
+};
+async function screenWizard(s) {
+  const mode = { v: s.mode || "password" };
+  const vp = h("input", { type: "password", placeholder: "VNC parolası (1-8 karakter)", autocomplete: "off", maxlength: 8 });
+  const pp = h("input", { type: "password", placeholder: "Panel parolası (doğrulama)", autocomplete: "current-password" });
+  const radio = (v, title, desc) => h("label", { class: "opt" }, h("input", { type: "radio", name: "vmode", value: v, checked: mode.v === v, onchange: () => { mode.v = v; vp.disabled = v === "none"; } }), h("span", {}, h("b", {}, title), h("span", { class: "muted small" }, desc)));
+  vp.disabled = mode.v === "none";
+  const out = h("div", { class: "steps-out" });
+  const r = await modal("Uzak ekran kurulumu", [
+    h("p", { class: "muted" }, "Sunucuya x11vnc kurar, servisi oluşturur ve başlatır. Servis yalnızca sunucunun içinden erişilebilir; panel ona bağlanır, dışarıya port açılmaz."),
+    radio("password", "VNC parolası kullan (önerilen)", "Panel parolasına ek olarak ikinci bir parola sorulur. Sunucuda çalışan diğer programlardan korur."),
+    radio("none", "Ek parola isteme", "Yalnızca panel parolası yeterli olur. Daha kolaydır; ama sunucudaki bir konteyner ele geçirilirse ekranı görebilir."),
+    vp, pp, out], [{ label: "Vazgeç", value: "no" }, { label: "Kur ve başlat", value: "go", kind: "primary" }]);
+  if (r !== "go") return;
+  toast("Kuruluyor...");
+  const res = await postJson("/api/screen/setup", { panel_password: pp.value, mode: mode.v, vnc_password: mode.v === "password" ? vp.value : "" });
+  const lines = (res.steps || []).map((x) => (x.ok ? "[tamam] " : "[hata] ") + x.step + (x.detail ? ": " + x.detail : "")).join("\n");
+  await modal(res.ok ? "Kurulum tamam" : "Kurulum tamamlanamadı", h("pre", { class: "log small" }, (lines || res.error || "") + (res.ok ? "\n\nUzak Ekran sayfası şimdi bağlanabilir." : "")), [{ label: "Kapat", value: "x", kind: "primary" }]);
+  PAGES.screen();
+}
+async function autologin(enable) {
+  const pw = await askPassword(enable ? "Otomatik girişi aç" : "Otomatik girişi kapat", enable ? "Sunucu açılınca masaüstü oturumu parolasız açılır (monitörde ekran görünür). Fiziksel erişimi olan biri masaüstünü görür." : null); if (!pw) return;
+  const r = await postJson("/api/screen/autologin", { panel_password: pw, enable });
+  toast(r.ok ? r.note : r.error || "Başarısız"); setTimeout(PAGES.screen, 800);
+}
+
+/* ---------- Uygulamalar (katalog) ---------- */
+const CAT_COLOR = { "Araçlar": "#2563eb", "Ağ": "#0d9488", "Verimlilik": "#7c3aed", "Medya": "#db2777", "Ev ve Yaşam": "#ea580c", "Geliştirme": "#4f46e5", "Bildirim": "#0891b2" };
+const market = { q: "", cat: "", onlyInstalled: false, data: null };
+PAGES.apps = () => { every(loadApps, 4000); };
+async function loadApps() {
+  const c = await getJson("/api/catalog"); if (!c) return;
+  market.data = c;
+  $("#appMeta").textContent = `${c.apps.length} uygulama · ${c.apps.filter((a) => a.installed).length} kurulu` + (c.free_ram != null ? ` · Boş bellek: ${fmtBytes(c.free_ram * 1048576)}` : "");
+  if (!$("#appBody .market-bar")) {
+    const q = h("input", { type: "search", class: "market-q", placeholder: "Uygulama ara...", "aria-label": "Uygulama ara", oninput: (e) => { market.q = e.target.value; renderMarket(); } });
+    $("#appBody").replaceChildren(
+      h("div", { class: "callout note" }, h("b", {}, "Bilgi"), h("span", {}, "Uygulamalar Docker ile kendi klasörlerinde çalışır ve HTTPS ile erişime açılır. Kurulum sırasında Caddy birkaç saniye yeniden başlar. Sunucunuzun belleği sınırlıdır; her kartta tahmini bellek ihtiyacı yazar.")),
+      h("div", { class: "market-bar" }, q, h("div", { class: "chips", id: "marketCats" })),
+      h("div", { class: "cards", id: "marketGrid" }));
+  }
+  renderMarket();
+}
+function renderMarket() {
+  const c = market.data; if (!c) return;
+  const cats = [...new Set(c.apps.map((a) => a.category))].sort((x, y) => x.localeCompare(y, LANG));
+  const chip = (label, val, count) => h("button", { type: "button", class: "chip pick" + (market.cat === val && !market.onlyInstalled ? " on" : ""), onclick: () => { market.cat = val; market.onlyInstalled = false; renderMarket(); } }, `${label} (${count})`);
+  $("#marketCats").replaceChildren(chip("Tümü", "", c.apps.length), ...cats.map((k) => chip(k, k, c.apps.filter((a) => a.category === k).length)),
+    h("button", { type: "button", class: "chip pick" + (market.onlyInstalled ? " on" : ""), onclick: () => { market.onlyInstalled = !market.onlyInstalled; renderMarket(); } }, `Kurulu (${c.apps.filter((a) => a.installed).length})`));
+  const q = market.q.trim().toLocaleLowerCase(LANG);
+  const list = c.apps.filter((a) => (!market.cat || a.category === market.cat) && (!market.onlyInstalled || a.installed) && (!q || (a.name + " " + a.category + " " + a.desc).toLocaleLowerCase(LANG).includes(q)))
+    .sort((x, y) => (y.installed - x.installed) || x.name.localeCompare(y.name, LANG));
+  const busy = c.apps.some((a) => a.job === "running");
+  $("#marketGrid").replaceChildren(...(list.length ? list.map((a, i) => appCard(a, c.free_ram, busy, i)) : [h("p", { class: "muted" }, "Eşleşen uygulama yok.")]));
+  markSeen($("#marketGrid"));
+}
+function appCard(a, free, busy, i) {
+  const heavy = free != null && a.ram > free * 0.6;
+  const run = a.job === "running";
+  const tile = h("div", { class: "ava", style: `background:${CAT_COLOR[a.category] || "#475569"}` }, iconSvg("apps", 20));
+  return h("div", { class: "card svc appc", style: `--i:${i}` },
+    h("div", { class: "svc-top" }, tile, h("div", {}, h("b", {}, a.name), h("span", { class: "muted" }, a.category)),
+      h("span", { class: "state" }, run ? h("span", { class: "spin" }) : h("span", { class: "dot " + (a.installed ? (a.running ? "on" : "off") : "off") }), run ? "işleniyor" : a.installed ? (a.running ? "çalışıyor" : "durdu") : "kurulu değil")),
+    h("p", { class: "app-desc" }, a.desc),
+    h("div", { class: "res" }, h("span", {}, "~" + a.ram + " MB bellek"), heavy ? h("span", { class: "warn-t" }, "boş belleğe göre ağır") : null),
+    a.step && (run || a.job === "error") ? h("p", { class: "small " + (a.job === "error" ? "err" : "muted") }, a.step) : null,
+    a.installed ? h("p", { class: "muted small" }, a.first) : null,
+    h("div", { class: "acts" },
+      a.installed ? [h("a", { class: "btn small primary", href: `https://${location.hostname}:${a.port}`, target: "_blank", rel: "noopener" }, "Aç"),
+        h("button", { class: "btn small danger", disabled: run, onclick: () => removeApp(a) }, "Kaldır")]
+        : h("button", { class: "btn small primary", disabled: run || busy, onclick: () => installApp(a, heavy) }, "Kur")));
+}
+async function installApp(a, heavy) {
+  const pw = await askPassword(a.name + " kurulsun mu?", `İmaj indirilir ve uygulama başlatılır (birkaç dakika sürebilir). Caddy kısa süre yeniden başlar; panel bağlantısı bir an kesilebilir. ${heavy ? "Dikkat: boş belleğiniz bu uygulama için az olabilir. " : ""}İlk açılış notu: ${a.first}`); if (!pw) return;
+  const r = await postJson(`/api/catalog/${a.id}/install`, { password: pw });
+  toast(r.ok ? "Kurulum başladı" : r.error || "Başlatılamadı"); loadApps();
+}
+async function removeApp(a) {
+  const wipe = h("input", { type: "checkbox" });
+  const r = await modal(a.name + " kaldırılsın mı?", [h("p", {}, "Konteyner durdurulur ve HTTPS erişimi kapatılır."), h("label", { class: "inline" }, wipe, " Uygulama verilerini de kalıcı olarak sil")], [{ label: "Vazgeç", value: "no" }, { label: "Kaldır", value: "ok", kind: "danger" }]);
+  if (r !== "ok") return;
+  const pw = await askPassword("Panel parolası", null); if (!pw) return;
+  const res = await postJson(`/api/catalog/${a.id}/remove`, { password: pw, wipe: wipe.checked });
+  toast(res.ok ? "Kaldırılıyor" : res.error || "Başarısız"); loadApps();
+}
+
+/* ---------- Sistem ---------- */
+PAGES.system = () => { sysLoad(); };
+async function sysLoad() {
+  const s = await getJson("/api/system"); if (!s) { $("#sysBody").textContent = "Veri alınamadı."; return; }
+  $("#sysMeta").textContent = `${s.os} | çekirdek ${s.kernel}`;
+  const LBL = { start: "Başlat", stop: "Durdur", restart: "Yeniden başlat", enable: "Açılışta başlat", disable: "Açılışta başlatma" };
+  const unitAct = async (u, act) => {
+    const body = { unit: u.unit, action: act };
+    if (act === "stop" || act === "disable") {
+      const pw = await askPassword(`${u.label}: ${LBL[act]}`, u.warn || (act === "stop" ? "Servis durdurulur; yeniden başlatana kadar çalışmaz." : "Servis bir sonraki açılışta kendiliğinden başlamaz.")); if (!pw) return;
+      body.password = pw;
+    } else if (act === "restart" && u.warn && !(await confirmBox(u.label + " yeniden başlatılsın mı?", u.warn, "Yeniden başlat"))) return;
+    const r = await postJson("/api/system/unit", body); toast(r.ok ? "Komut gönderildi" : r.error || "Başarısız"); setTimeout(sysLoad, 2500);
+  };
+  const unitJournal = async (u) => {
+    const pre = h("pre", { class: "log" }, "Yükleniyor...");
+    const p = modal(u.label + " günlüğü", pre, [{ label: "Kapat", value: "x" }]);
+    const j = await getJson("/api/system/journal?unit=" + encodeURIComponent(u.unit)); pre.textContent = j ? (j.log || "(boş)") : "Alınamadı."; pre.scrollTop = pre.scrollHeight; await p;
+  };
+  const unitRow = (u) => {
+    const on = u.state === "active", has = (a) => u.actions.includes(a);
+    return h("div", { class: "check unit" }, h("div", { class: "grow" }, h("b", {}, u.label), h("div", { class: "muted small" }, u.unit + " · " + (u.enabled ? "Açılışta açık" : "Açılışta kapalı"))),
+      h("div", { class: "row-gap wrap" }, badge(on ? "ok" : "info", on ? "çalışıyor" : "durduruldu"),
+        on ? null : has("start") ? h("button", { class: "btn small primary", onclick: () => unitAct(u, "start") }, "Başlat") : null,
+        on && has("stop") ? h("button", { class: "btn small danger", onclick: () => unitAct(u, "stop") }, "Durdur") : null,
+        has("restart") ? h("button", { class: "btn small", onclick: () => unitAct(u, "restart") }, "Yeniden başlat") : null,
+        has("enable") ? h("button", { class: "btn small ghost", onclick: () => unitAct(u, u.enabled ? "disable" : "enable") }, u.enabled ? "Açılışta başlatma" : "Açılışta başlat") : null,
+        h("button", { class: "btn small ghost", onclick: () => unitJournal(u) }, "Günlük")));
+  };
+  const ports = await getJson("/api/system/ports") || [];
+  const pw_ = s.power || [], bat = pw_.find((x) => x.kind === "battery"), ac = pw_.find((x) => x.kind === "ac");
+  const sm = s.smart;
+  $("#sysBody").replaceChildren(
+    s.failed.length ? h("div", { class: "alert bad" }, h("span", { class: "dot bad" }), h("b", {}, "Başarısız systemd servisleri"), h("span", { class: "muted" }, s.failed.join(", "))) : null,
+    s.reboot_required ? h("div", { class: "alert warn" }, h("span", { class: "dot bad" }), h("b", {}, "Yeniden başlatma gerekli"), h("span", { class: "muted" }, "Güncellemeler için sunucunun yeniden başlatılması gerekiyor.")) : null,
+    h("div", { class: "grid2" },
+      card("Sistem servisleri", ...s.units.map(unitRow)),
+      card("Güç ve batarya",
+        ac ? row("Şebeke (AC)", ac.online ? "Bağlı" : "Bağlı değil", ac.online ? "ok" : "warn") : null,
+        bat ? row("Pil", `%${bat.pct} · ${({ Charging: "Şarj oluyor", Discharging: "Boşalıyor", Full: "Dolu" })[bat.status] || bat.status}`, bat.status === "Discharging" ? "warn" : "ok") : null,
+        !ac && !bat ? h("p", { class: "muted" }, "Güç bilgisi okunamadı.") : null,
+        s.scheduled ? h("p", { class: "muted small" }, "Zamanlanmış işlem var: ayrıntı Ayarlar > Güç bölümünde.") : null,
+        h("p", { class: "muted small" }, "Sunucu dizüstü bilgisayar olduğu için elektrik kesilirse pille çalışmaya devam eder; pil boşalırken uyarı için Çalışma Durumu'na bir izleme ekleyebilirsiniz.")),
+      card("Dinlenen portlar", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Port", "Adres", "Süreç adı", ""].map((x) => h("th", {}, x)))),
+        h("tbody", {}, ...ports.map((p) => h("tr", {}, h("td", {}, p.port), h("td", {}, p.host), h("td", {}, p.proc || "-"), h("td", {}, badge(p.public ? "warn" : "ok", p.public ? "Dışa açık" : "Yalnız bu makine"))))))),
+        h("p", { class: "muted small" }, "'Dışa açık' olanlar ağdaki diğer cihazlardan görülebilir. Beklemediğiniz bir port görürseniz Güvenlik sayfasına bakın.")),
+      null),
+    h("div", { class: "grid2" },
+      card("En çok kaynak kullananlar", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Süreç", "Kullanıcı", "CPU %", "Bellek"].map((x) => h("th", {}, x)))),
+        h("tbody", {}, ...s.procs.map((p) => h("tr", {}, h("td", {}, p.name), h("td", {}, p.user), h("td", {}, p.cpu), h("td", {}, fmtBytes(p.rss))))))))),
+    h("div", { class: "grid2" },
+      card("Diskler", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Bağlantı noktası", "Tür", "Boyut", "Kullanılan", "Doluluk"].map((x) => h("th", {}, x)))),
+        h("tbody", {}, ...s.disks.map((d) => h("tr", {}, h("td", {}, d.mount), h("td", {}, d.type), h("td", {}, d.size), h("td", {}, d.used), h("td", {}, d.pct)))))),
+        h("p", { class: "muted small" }, "Fiziksel sürücüler: " + (s.drives.map((d) => `${d.name} ${d.size} ${d.rota ? "(mekanik)" : "(SSD)"} ${d.model}`).join("; ") || "-"))),
+      card("Disk sağlığı (SMART)", sm.installed
+        ? (sm.drives.length ? sm.drives.map((d) => h("div", { class: "kv" }, h("span", { class: "k" }, "/dev/" + d.name), h("span", { class: "v" }, badge(d.health === "PASSED" ? "ok" : "bad", trw(d.health)), d.hours != null ? ` ${d.hours} saat` : "", d.temp != null ? ` ${d.temp} C` : "", d.realloc ? ` yeniden eşlenen: ${d.realloc}` : ""))) : h("p", { class: "muted" }, "Sürücü bulunamadı."))
+        : [h("p", { class: "muted" }, "SMART araçları kurulu değil. Mekanik disk ömrünü izlemek için kurmanız önerilir."), h("button", { class: "btn small", onclick: () => { window.__termPrefill = "sudo apt install -y smartmontools"; location.hash = "#terminal"; } }, "Kurulum komutunu terminale yaz")],
+        h("p", { class: "muted small" }, "Mekanik disklerde 'yeniden eşlenen sektör' sayısı artıyorsa disk ölüyor demektir; hemen yedek alın."))),
+    card("Son açılış/kapanışlar", h("pre", { class: "log small" }, s.boots.join("\n") || "-")));
+}
+$("#sysRefresh").onclick = () => sysLoad();
+
+/* ---------- Calisma Durumu (izleme) ---------- */
+PAGES.monitors = () => { every(monLoad, 8000); };
+async function monLoad() {
+  const m = await getJson("/api/monitors"); if (!m) return;
+  $("#monBody").replaceChildren(...m.map((x, i) => h("div", { class: "card mon", style: `--i:${i}` },
+    h("div", { class: "svc-top" }, h("div", { class: "ava", style: `background:${x.ok === false ? "#dc2626" : x.ok ? "#16a34a" : "#64748b"}` }, iconSvg("monitors", 20)),
+      h("div", { class: "grow", title: x.type.toUpperCase() + " " + x.target }, h("b", { class: "ell" }, ["router", "internet", "dns"].includes(x.id) ? tr(x.name) : document.createTextNode(x.name)), h("span", { class: "muted ell" }, x.type.toUpperCase() + " " + x.target)),
+      h("span", { class: "state" }, h("span", { class: "dot " + (x.paused ? "off" : x.ok ? "on" : x.ok === false ? "bad" : "off") }), x.paused ? "duraklatıldı" : x.ok ? "çevrimiçi" : x.ok === false ? "yanıt yok" : "bekleniyor")),
+    h("div", { class: "bars" }, ...x.bars.map((b) => h("i", { class: b ? "up" : "down" }))),
+    h("div", { class: "res" }, h("span", {}, x.ms != null ? Math.round(x.ms) + " ms" : "-"), h("span", {}, x.uptime != null ? "%" + x.uptime + " erişilebilir" : ""), x.avg ? h("span", {}, "ort. " + Math.round(x.avg) + " ms") : null),
+    h("div", { class: "acts" }, h("button", { class: "btn small", onclick: () => monForm(x) }, "Düzenle"), h("button", { class: "btn small", onclick: async () => { await postJson("/api/monitors/pause", { id: x.id, paused: !x.paused }); monLoad(); } }, x.paused ? "Sürdür" : "Duraklat"), h("button", { class: "btn small danger", onclick: async () => { if (await confirmBox(x.name + " silinsin mi?", "İzleme geçmişi de silinir.", "Sil")) { await postJson("/api/monitors/delete", { id: x.id }); monLoad(); } } }, "Sil")))));
+  markSeen($("#monBody"));
+}
+$("#monAdd").onclick = () => monForm(null);
+async function monForm(edit) {
+  const name = h("input", { type: "text", placeholder: "Ad (örn. Jellyfin)", value: edit ? edit.name : "" });
+  const type = h("select", {}, ...[["http", "HTTP/HTTPS adresi"], ["ping", "Ping (IP veya ad)"], ["tcp", "TCP port (adres:port)"], ["dns", "DNS çözümleme"]].map(([v, l]) => h("option", { value: v, selected: !!edit && edit.type === v }, l)));
+  const target = h("input", { type: "text", placeholder: `https://${location.hostname}:18096`, value: edit ? edit.target : "" });
+  type.onchange = () => { target.placeholder = { http: `https://${location.hostname}:18096`, ping: "192.168.1.1", tcp: location.hostname + ":445", dns: "example.com" }[type.value]; };
+  const r = await modal(edit ? "İzlemeyi düzenle" : "İzleme ekle", [h("p", { class: "muted" }, "Sunucu bu hedefi her 30 saniyede bir dener ve geçmişi tutar. Hedef yanıt vermezse Genel Bakış'ta uyarı çıkar."), h("label", { class: "fld" }, h("span", {}, "Ad"), name), h("label", { class: "fld" }, h("span", {}, "Tür"), type), h("label", { class: "fld" }, h("span", {}, "Hedef"), target)],
+    [{ label: "Vazgeç", value: "no" }, { label: edit ? "Kaydet" : "Ekle", value: "ok", kind: "primary" }]);
+  if (r !== "ok") return;
+  const body = { name: name.value, type: type.value, target: target.value };
+  const res = await postJson(edit ? "/api/monitors/edit" : "/api/monitors/add", edit ? { ...body, id: edit.id } : body);
+  toast(res.ok ? (edit ? "Kaydedildi" : "Eklendi") : res.error || "Eklenemedi"); monLoad();
+}

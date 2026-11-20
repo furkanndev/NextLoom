@@ -1,0 +1,17 @@
+[Unit]
+Description=Homelab Panel (127.0.0.1:@PORT@, TLS vekil arkasinda)
+After=network.target docker.service
+
+[Service]
+Type=simple
+User=@USER@
+WorkingDirectory=@APP@/server
+ExecStart=/usr/bin/python3 app.py
+Restart=on-failure
+RestartSec=3
+Environment=HLP_PORT=@PORT@
+EnvironmentFile=-/etc/default/homelab-panel
+NoNewPrivileges=false
+
+[Install]
+WantedBy=multi-user.target

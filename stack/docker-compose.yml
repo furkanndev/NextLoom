@@ -1,0 +1,239 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ============================================================================
+  # 1. ADGUARD HOME - DNS Tabanli Ag Reklam ve Guvenlik Duvari
+  # ============================================================================
+  adguardhome:
+    image: adguard/adguardhome:latest
+    container_name: adguardhome
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      - "127.0.0.1:3000:3000/tcp"
+      - "127.0.0.1:8080:80/tcp"
+    volumes:
+      - ./adguard-work:/opt/adguardhome/work
+      - ./adguard-conf:/opt/adguardhome/conf
+
+  # ============================================================================
+  # 2. STREMIO SERVER - Medya Akis & Torrent Streaming Motoru
+  # ============================================================================
+  stremio-server:
+    image: tsaridas/stremio-docker:latest
+    container_name: stremio-server
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host
+    environment:
+      - IPADDRESS=192.168.1.10
+      - WEBUI_INTERNAL_PORT=8088
+      - NO_CORS=1
+    volumes:
+      - ./stremio-cache:/root/.stremio-server
+
+  # ============================================================================
+  # 3. PORTAINER CE - Gorsel Docker Yonetim ve Takip Paneli
+  # ============================================================================
+  portainer:
+    image: portainer/portainer-ce:latest
+    container_name: portainer
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "127.0.0.1:9000:9000"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./portainer-data:/data
+
+  # ============================================================================
+  # 4. UPTIME KUMA v2 - Servis & Internet Saglik/Kesinti Izleme
+  # ============================================================================
+  uptime-kuma:
+    image: louislam/uptime-kuma:2
+    container_name: uptime-kuma
+    restart: unless-stopped
+    logging: *default-logging
+    ports:
+      - "127.0.0.1:3001:3001"
+    volumes:
+      - ./uptime-kuma-data:/app/data
+
+  # ============================================================================
+  # 5. QBITTORRENT - 7/24 Arka Plan Indirme Merkezi (Web UI)
+  # ============================================================================
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: qbittorrent
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/Istanbul
+      - WEBUI_PORT=8085
+      - TORRENTING_PORT=6881
+    ports:
+      - "127.0.0.1:8085:8085"
+      - "6881:6881"
+      - "6881:6881/udp"
+    volumes:
+      - ./qbittorrent-config:/config
+      - ./downloads:/downloads
+
+  # ============================================================================
+  # 6. JELLYFIN - Kisisel Medya Sunucusu (Kisisel Netflix)
+  # ============================================================================
+  jellyfin:
+    image: lscr.io/linuxserver/jellyfin:latest
+    container_name: jellyfin
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=Europe/Istanbul
+    ports:
+      - "127.0.0.1:8096:8096"
+    volumes:
+      - ./jellyfin-config:/config
+      - ./downloads:/data/media
+
+  # ============================================================================
+  # 7. VAULTWARDEN - Kisisel Sifre ve 2FA Kasasi (Bitwarden Sunucusu)
+  # ============================================================================
+  vaultwarden:
+    image: vaultwarden/server:latest
+    container_name: vaultwarden
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      - WEBSOCKET_ENABLED=true
+      - SIGNUPS_ALLOWED=false
+    ports:
+      - "127.0.0.1:8086:80"
+    volumes:
+      - ./vaultwarden-data:/data
+
+  # ============================================================================
+  # 8. SAMBA - Windows Ag Dosya Paylasimi (NAS Depolama)
+  # ============================================================================
+  samba:
+    image: dockurr/samba:latest
+    container_name: samba
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      - TZ=Europe/Istanbul
+      - USER=homeuser
+      - PASS=${SMB_PASSWORD}
+      - UID=1000
+      - GID=1000
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 445"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+    ports:
+      - "139:139"
+      - "445:445"
+    volumes:
+      - ./downloads:/storage
+      - ./samba/smb.conf:/etc/samba/smb.conf:ro
+
+  # ============================================================================
+  # 9. OPEN WEBUI - Kisisel Yapay Zeka Arayuzu (Ollama Entegre ChatGPT)
+  # ============================================================================
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: open-webui
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host
+    environment:
+      - PORT=8089
+      - HOST=127.0.0.1
+      - OLLAMA_BASE_URL=http://127.0.0.1:11434
+    volumes:
+      - ./open-webui-data:/app/backend/data
+
+  # ============================================================================
+  # 10. SYNCTHING - Cihazlar Arasi Otomatik Dosya & Fotograf Eşitleme
+  # ============================================================================
+  syncthing:
+    image: syncthing/syncthing:latest
+    container_name: syncthing
+    restart: unless-stopped
+    logging: *default-logging
+    environment:
+      - PUID=1000
+      - PGID=1000
+    ports:
+      - "127.0.0.1:8384:8384"
+      - "22000:22000/tcp"
+      - "22000:22000/udp"
+      - "21027:21027/udp"
+    volumes:
+      - ./syncthing-data:/var/syncthing
+      - ./downloads:/var/syncthing/downloads
+
+  # ============================================================================
+  # 11. TAILSCALE - Guvenli Uzaktan Erisim Mesh VPN (Sifir Port Acma)
+  # ============================================================================
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: tailscale
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host
+    environment:
+      - TS_STATE_DIR=/var/lib/tailscale
+      - TS_USERSPACE=false
+    volumes:
+      - ./tailscale-data:/var/lib/tailscale
+      - /dev/net/tun:/dev/net/tun
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        if [ -n "$$TS_AUTHKEY" ] || grep -q '"profile-' /var/lib/tailscale/tailscaled.state 2>/dev/null; then
+          exec /usr/local/bin/containerboot
+        fi
+        mkdir -p /var/run/tailscale
+        (
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            [ -S /tmp/tailscaled.sock ] && break
+            sleep 1
+          done
+          ln -sf /tmp/tailscaled.sock /var/run/tailscale/tailscaled.sock
+          tailscale up --timeout=8s 2>&1 || true
+        ) &
+        exec /usr/local/bin/tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/tmp/tailscaled.sock
+
+  # ============================================================================
+  # 12. CADDY - Tum web arayuzleri icin HTTPS (dahili CA, TLS 1.2+); arka uclar yalnizca 127.0.0.1
+  # ============================================================================
+  caddy:
+    image: caddy:2
+    container_name: caddy
+    user: "1000:1000"
+    restart: unless-stopped
+    logging: *default-logging
+    network_mode: host
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy/data:/data
+      - ./caddy/config:/config

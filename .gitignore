@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+# derlenmis masaustu uygulamasi (README'deki PyInstaller komutuyla yeniden uretilir)
+dist/
+build/
+*.spec
+panel_config.json
