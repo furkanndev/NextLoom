@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title HOMELAB // YENİ BİLGİSAYAR OTOMATİK EŞLEŞTİRME VE BAĞLANTI ARACI
+title NEXTLOOM // YENİ BİLGİSAYAR OTOMATİK EŞLEŞTİRME VE BAĞLANTI ARACI
 color 0E
 
 set SERVER_NAME=
@@ -50,11 +50,11 @@ if %ERRORLEVEL% equ 0 (
     echo ======================================================================
     echo    TEBRİKLER! BAĞLANTI BAŞARIYLA TAMAMLANDI!
     echo ======================================================================
-    echo Homelab Kontrol Paneli başlatılıyor...
+    echo NextLoom başlatılıyor...
     echo.
     timeout /t 2 >nul
-    if exist "%~dp0..\dist\Homelab-Panel.exe" (
-        start "" "%~dp0..\dist\Homelab-Panel.exe"
+    if exist "%~dp0..\dist\NextLoom.exe" (
+        start "" "%~dp0..\dist\NextLoom.exe"
     ) else (
         start "" "https://%SERVER_IP%:18000"
     )

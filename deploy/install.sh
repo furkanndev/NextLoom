@@ -1,5 +1,5 @@
 #!/bin/bash
-# Homelab Panel kurulum / guncelleme betigi. Herhangi bir Debian/Ubuntu tabanli sunucuda calisir; tekrar calistirmak guvenlidir
+# NextLoom kurulum / guncelleme betigi. Herhangi bir Debian/Ubuntu tabanli sunucuda calisir; tekrar calistirmak guvenlidir
 # (parola, izleme listesi, yedekler ve kurulu uygulamalar korunur).
 #
 #   bash deploy/install.sh                  panel + systemd servisi
@@ -44,17 +44,26 @@ fi
 if [ "$DO_SUDO" = 1 ]; then
   say "Parolasiz sudo ayari (panelin servis, Docker ve guc islemleri icin gerekir)"
   f=$(mktemp); echo "$RUN_USER ALL=(root) NOPASSWD: ALL" > "$f"
-  if sudo visudo -cf "$f" >/dev/null; then sudo install -m 0440 -o root -g root "$f" /etc/sudoers.d/homelab-panel; else echo "sudoers dosyasi gecersiz, atlandi"; fi
+  if sudo visudo -cf "$f" >/dev/null; then sudo install -m 0440 -o root -g root "$f" /etc/sudoers.d/nextloom; else echo "sudoers dosyasi gecersiz, atlandi"; fi
   rm -f "$f"
 elif ! sudo -n true 2>/dev/null; then
   echo "UYARI: '$RUN_USER' parolasiz sudo kullanamiyor. Panelin servis/guc/guvenlik duvari islemleri calismaz."
   echo "       Cozum: bu betigi --sudo ile yeniden calistirin."
 fi
 
+# eski ad (homelab-panel) ile kurulmus bir sunucuyu NextLoom'a tasi
+if [ -f /etc/systemd/system/homelab-panel.service ]; then
+  say "Eski 'homelab-panel' servisi NextLoom'a tasiniyor"
+  sudo systemctl disable --now homelab-panel >/dev/null 2>&1 || true
+  sudo rm -f /etc/systemd/system/homelab-panel.service /etc/sudoers.d/homelab-panel
+  [ -f /etc/default/homelab-panel ] && [ ! -f /etc/default/nextloom ] && sudo mv /etc/default/homelab-panel /etc/default/nextloom
+fi
+if [ -d "$RUN_HOME/.homelab-panel" ] && [ ! -e "$RUN_HOME/.nextloom" ]; then mv "$RUN_HOME/.homelab-panel" "$RUN_HOME/.nextloom"; fi
+
 say "systemd servisi"
-sed -e "s|@USER@|$RUN_USER|g" -e "s|@APP@|$APP|g" -e "s|@PORT@|$PORT|g" "$APP/deploy/homelab-panel.service.in" | sudo tee /etc/systemd/system/homelab-panel.service >/dev/null
+sed -e "s|@USER@|$RUN_USER|g" -e "s|@APP@|$APP|g" -e "s|@PORT@|$PORT|g" "$APP/deploy/nextloom.service.in" | sudo tee /etc/systemd/system/nextloom.service >/dev/null
 sudo systemctl daemon-reload
-sudo systemctl enable homelab-panel >/dev/null 2>&1
+sudo systemctl enable nextloom >/dev/null 2>&1
 
 block() { sed -e "s|@IP@|$LAN_IP|g" -e "s|@PUBPORT@|$PUBPORT|g" -e "s|@PORT@|$PORT|g" "$APP/deploy/Caddyfile.snippet"; }
 if [ "$DO_CADDY" = 1 ]; then
@@ -78,14 +87,14 @@ if command -v ufw >/dev/null && sudo ufw status | grep -q "Status: active"; then
   SUBNET="$(ip -o -4 addr show scope global | awk -v ip="$LAN_IP" '$4 ~ "^"ip"/" {print $4}' | head -1)"
   NET="$(python3 -c "import ipaddress,sys;print(ipaddress.ip_interface(sys.argv[1]).network)" "$SUBNET")"
   say "Guvenlik duvari: $NET -> $PUBPORT/tcp (yalnizca ev agi)"
-  sudo ufw allow from "$NET" to any port "$PUBPORT" proto tcp comment "Homelab Panel" >/dev/null
+  sudo ufw allow from "$NET" to any port "$PUBPORT" proto tcp comment "NextLoom" >/dev/null
 fi
 
-if [ ! -f "$RUN_HOME/.homelab-panel/auth.json" ]; then
+if [ ! -f "$RUN_HOME/.nextloom/auth.json" ]; then
   say "Panel parolasi belirleyin (en az 10 karakter)"
   if [ -t 0 ]; then python3 "$APP/server/app.py" set-password; else echo "Etkilesimli degil: sonra 'python3 $APP/server/app.py set-password' calistirin."; fi
 fi
 
-sudo systemctl restart homelab-panel
+sudo systemctl restart nextloom
 sleep 2
-if systemctl is-active --quiet homelab-panel; then say "Hazir: https://$LAN_IP:$PUBPORT  (ilk acilista tarayici sertifika uyarisi verir: Caddy'nin kendi imzali sertifikasidir)"; else echo "Servis baslamadi: journalctl -u homelab-panel -n 30"; exit 1; fi
+if systemctl is-active --quiet nextloom; then say "Hazir: https://$LAN_IP:$PUBPORT  (ilk acilista tarayici sertifika uyarisi verir: Caddy'nin kendi imzali sertifikasidir)"; else echo "Servis baslamadi: journalctl -u nextloom -n 30"; exit 1; fi

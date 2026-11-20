@@ -15,7 +15,7 @@ Bu rehber ve yapılandırma, Asus K55VD (Ubuntu Linux) üzerinde headless (ekran
 
 | Cihaz | IP Adresi | Rol |
 | :--- | :--- | :--- |
-| **Asus K55VD** | `192.168.1.10` | Homelab Sunucu (Docker & Host Network) |
+| **Asus K55VD** | `192.168.1.10` | NextLoom Sunucu (Docker & Host Network) |
 | **Ana Bilgisayar (DESKTOP-PC)** | `192.168.1.20` | İstemci (Windows 11) |
 
 ### Tüm Aktif Servisler ve Port Bilgileri:
@@ -31,7 +31,7 @@ Bu rehber ve yapılandırma, Asus K55VD (Ubuntu Linux) üzerinde headless (ekran
 10. **Vaultwarden (Şifrelenmiş Parola & 2FA Kasası - Bitwarden):** `https://192.168.1.10:18086` (Caddy HTTPS Proxy)
 11. **Vault-Sync Server (Sıfır Bilgi Şifreli Kasa Senkronizasyonu):** `https://192.168.1.10:8787/v1/health` (TLS 1.3)
 12. **Caddy HTTPS Proxy (Dahili CA Ters Vekil Geçidi):** `18080`, `18085`, `18086`, `18089`, `18096`, `18384`, `19000`, `13001`
-13. **Samba NAS (Windows Ağ Paylaşım Deposu):** `\\192.168.1.10\Homelab-Downloads` (Kullanıcı: `homeuser`, Şifre: `[sunucu sifresi]`)
+13. **Samba NAS (Windows Ağ Paylaşım Deposu):** `\\192.168.1.10\NextLoom-Downloads` (Kullanıcı: `homeuser`, Şifre: `[sunucu sifresi]`)
 14. **XRDP (Windows Uzak Masaüstü - Linux Mint XFCE):** `192.168.1.10:3389` (Kullanıcı: `homeuser`, Şifre: `[sunucu sifresi]`)
 15. **Cockpit Web Console (Linux Sunucu & Web Terminali):** `https://192.168.1.10:9090` (Kullanıcı: `homeuser`, Şifre: `[sunucu sifresi]`)
 

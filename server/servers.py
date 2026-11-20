@@ -1,4 +1,4 @@
-"""Homelab Panel - baska sunuculardaki panellerin listesi ve durum yoklamasi.
+"""NextLoom - baska sunuculardaki panellerin listesi ve durum yoklamasi.
 Her sunucu kendi panelini calistirir; burada yalnizca adres defteri tutulur ve /api/ping ile erisilebilirlik olculur.
 Baska panelin parolasi veya oturumu burada SAKLANMAZ; 'Ac' dugmesi o panelin kendi giris sayfasini acar."""
 import asyncio

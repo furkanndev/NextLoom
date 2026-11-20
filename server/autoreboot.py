@@ -1,4 +1,4 @@
-"""Homelab Panel - bosta otomatik yeniden baslatma.
+"""NextLoom - bosta otomatik yeniden baslatma.
 
 Secilen gun ve saatte yeniden baslatma "beklemeye" alinir. Sunucu kullanimdaysa beklenir;
 kesintisiz `idle_minutes` dakika bosta kalinca sunucu yeniden baslatilir (en yakin bos zaman).
@@ -161,7 +161,7 @@ def register(app, core):
         return out
 
     async def reboot_now():
-        rc, out = await F.sh("shutdown", "-r", "+1", "Homelab Panel: otomatik yeniden başlatma", sudo=True, timeout=10, mut=True)
+        rc, out = await F.sh("shutdown", "-r", "+1", "NextLoom: otomatik yeniden başlatma", sudo=True, timeout=10, mut=True)
         if rc != 0:                               # ornegin parolasiz sudo yok: sonsuza kadar "basliyor" gorunmesin
             st["idle_since"] = 0.0
             core.audit_sys("otomatik_yeniden_baslat.hata", ("shutdown başarısız: " + out.strip())[:200])

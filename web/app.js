@@ -1,5 +1,5 @@
 "use strict";
-/* Homelab Panel arayüzü. Sunucudan gelen hicbir veri innerHTML ile yazilmaz. */
+/* NextLoom arayüzü. Sunucudan gelen hicbir veri innerHTML ile yazilmaz. */
 
 const WS = location.protocol === "https:" ? "wss:" : "ws:";
 const $ = (s, r = document) => r.querySelector(s);
@@ -126,9 +126,16 @@ function route() {
 }
 addEventListener("hashchange", route);
 function every(fn, ms) { fn(); timers.push(setInterval(() => { if (!document.hidden) fn(); }, ms)); }
+let APP_VER = "";
+function showVersion() {
+  const el = $("#ver"); if (!el || !SERVER || !SERVER.version) return;
+  el.textContent = "NextLoom v" + SERVER.version + (APP_VER ? " · uygulama v" + APP_VER : "");
+  el.title = "Panel sürümü: " + SERVER.version + (APP_VER ? " | Masaüstü uygulaması: " + APP_VER : "");
+  el.hidden = false;
+}
 async function enter() {
   const i = await api("/api/info").then((r) => r.json()).catch(() => null);
-  if (i) { SERVER = i; $("#host").textContent = i.hostname; document.title = i.hostname + " - Homelab Panel"; }
+  if (i) { SERVER = i; $("#host").textContent = i.hostname; document.title = i.hostname + " - NextLoom"; showVersion(); }
   filterNav(); buildNav();
   $("#login").hidden = true; $("#app").hidden = false; cur = null; route();
 }
@@ -435,6 +442,7 @@ async function powerDialog() {
 /* ---------- masaustu kabugu (yalnizca Windows uygulamasinda) ---------- */
 addEventListener("pywebviewready", () => {
   const box = $("#local"); box.hidden = false;
+  try { window.pywebview.api.app_version().then((v) => { APP_VER = v || ""; showVersion(); }); } catch { /* eski uygulama */ }
   box.addEventListener("click", async (e) => {
     const act = e.target.dataset && e.target.dataset.act; if (!act) return;
     try { await window.pywebview.api[act](); toast({ rdp: "Uzak Masaüstü açılıyor", mount: "Parola penceresi açıldı", wake: "Uyandırma paketi gönderildi" }[act]); } catch { toast("İşlem başarısız"); }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-#   HOMELAB EV SUNUCUSU // OTOMATİK KURULUM VE YAPILANDIRMA BETİĞİ
+#   NEXTLOOM EV SUNUCUSU // OTOMATİK KURULUM VE YAPILANDIRMA BETİĞİ
 #   Desteklenen Dağıtımlar: Ubuntu, Debian, Linux Mint, Pop!_OS
 # ==============================================================================
 
@@ -14,7 +14,7 @@ NC='\033[0m' # No Color
 
 echo -e "${CYAN}"
 echo "======================================================================"
-echo "    HOMELAB ENGINE // TEK TIKLA SUNUCU KURULUMU (DEBIAN / UBUNTU)    "
+echo "    NEXTLOOM ENGINE // TEK TIKLA SUNUCU KURULUMU (DEBIAN / UBUNTU)    "
 echo "======================================================================"
 echo -e "${NC}"
 
@@ -40,8 +40,8 @@ apt-get install -y --no-install-recommends \
     software-properties-common ethtool avahi-daemon acpid
 
 echo -e "${GREEN}[2/8] Şifresiz Sudo (NOPASSWD) yetkisi tanımlanıyor...${NC}"
-echo "$TARGET_USER ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/99-homelab-$TARGET_USER"
-chmod 0440 "/etc/sudoers.d/99-homelab-$TARGET_USER"
+echo "$TARGET_USER ALL=(ALL) NOPASSWD:ALL" > "/etc/sudoers.d/99-nextloom-$TARGET_USER"
+chmod 0440 "/etc/sudoers.d/99-nextloom-$TARGET_USER"
 
 echo -e "${GREEN}[3/8] Resmi Docker Engine & Compose kuruluyor...${NC}"
 install -m 0755 -d /etc/apt/keyrings
@@ -121,14 +121,14 @@ if [ -f /etc/systemd/logind.conf ]; then
     systemctl restart systemd-logind 2>/dev/null || true
 fi
 
-echo -e "${GREEN}[8/8] Homelab Proje Klasörü Hazırlanıyor...${NC}"
-HOMELAB_DIR="$TARGET_HOME/ev-sunucusu"
-mkdir -p "$HOMELAB_DIR/caddy"
-mkdir -p "$HOMELAB_DIR/stremio-cache"
-mkdir -p "$HOMELAB_DIR/qbittorrent/downloads"
-mkdir -p "$HOMELAB_DIR/syncthing"
-mkdir -p "$HOMELAB_DIR/jellyfin/config"
-chown -R "$TARGET_USER:$TARGET_USER" "$HOMELAB_DIR"
+echo -e "${GREEN}[8/8] NextLoom Proje Klasörü Hazırlanıyor...${NC}"
+NEXTLOOM_DIR="$TARGET_HOME/ev-sunucusu"
+mkdir -p "$NEXTLOOM_DIR/caddy"
+mkdir -p "$NEXTLOOM_DIR/stremio-cache"
+mkdir -p "$NEXTLOOM_DIR/qbittorrent/downloads"
+mkdir -p "$NEXTLOOM_DIR/syncthing"
+mkdir -p "$NEXTLOOM_DIR/jellyfin/config"
+chown -R "$TARGET_USER:$TARGET_USER" "$NEXTLOOM_DIR"
 
 # Detect IP addresses
 PRIMARY_IP=$(hostname -I | awk '{print $1}')
@@ -148,8 +148,8 @@ echo -e " Uzak Masaüstü (RDP): ${GREEN}PORT 3389 (XFCE)${NC}"
 echo -e " Cockpit Web Konsol:  ${GREEN}https://$PRIMARY_IP:9090${NC}"
 echo ""
 echo -e "${YELLOW}ŞİMDİ NE YAPMALISINIZ?${NC}"
-echo "1. Homelab Panel'i kurun: homelab-panel/README.md dosyasindaki 'Ilk kurulum' adimlarini izleyin."
-echo "2. Panel parolasini belirleyip https://$PRIMARY_IP:18000 adresini (ya da Homelab-Panel.exe'yi) acin."
+echo "1. NextLoom'i kurun: nextloom/README.md dosyasindaki 'Ilk kurulum' adimlarini izleyin."
+echo "2. Panel parolasini belirleyip https://$PRIMARY_IP:18000 adresini (ya da NextLoom.exe'yi) acin."
 echo "3. Windows'tan şifresiz bağlanmak için YENI_BILGISAYAR_BAGLANTI_KUR.bat dosyasını çalıştırın."
 echo ""
 

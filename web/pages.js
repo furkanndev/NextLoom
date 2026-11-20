@@ -239,6 +239,7 @@ async function autoRebootCard() {
   const en = h("input", { type: "checkbox", checked: a.enabled });
   const dayBtns = DAYS.map((d, i) => h("button", { type: "button", class: "seg-b" + (days.has(i) ? " on" : ""), "aria-pressed": days.has(i) ? "true" : "false",
     onclick: (e) => { days.has(i) ? days.delete(i) : days.add(i); e.currentTarget.classList.toggle("on", days.has(i)); e.currentTarget.setAttribute("aria-pressed", days.has(i)); } }, d));
+  const everyDay = h("button", { type: "button", class: "btn ghost small", onclick: () => { const all = days.size < 7; days.clear(); if (all) for (let i = 0; i < 7; i++) days.add(i); dayBtns.forEach((b, i) => { b.classList.toggle("on", days.has(i)); b.setAttribute("aria-pressed", days.has(i)); }); } }, "Her gün");
   const time = h("input", { type: "time", value: a.time, "aria-label": "Saat" });
   const idle = h("input", { type: "number", min: "1", max: "120", value: String(a.idle_minutes), "aria-label": "Boşta kalma süresi (dakika)" });
   const need = h("input", { type: "checkbox", checked: a.only_if_required });
@@ -254,7 +255,7 @@ async function autoRebootCard() {
     h("p", { class: "muted small" }, "Seçtiğiniz gün ve saatte sunucu kullanımda değilse yeniden başlatılır. Kullanımdaysa beklenir ve boşalır boşalmaz yeniden başlatılır. Kullanım: açık terminal, SSH/RDP/VNC bağlantısı, Samba'da açık dosya, yoğun işlemci ya da ağ trafiği, yedekleme veya güncelleme."),
     status,
     h("label", { class: "inline" }, en, " Otomatik yeniden başlatma açık"),
-    h("div", { class: "seg", role: "group" }, ...dayBtns),
+    h("div", { class: "seg", role: "group" }, ...dayBtns), everyDay,
     h("div", { class: "row-gap wrap" }, h("span", { class: "muted" }, "Saat"), time, h("span", { class: "muted" }, "Boşta kalma süresi (dakika)"), idle),
     h("label", { class: "inline" }, need, " Yalnızca güncelleme yeniden başlatma istiyorsa"),
     h("label", { class: "fld" }, h("span", {}, "Panel parolası"), pw), msg,

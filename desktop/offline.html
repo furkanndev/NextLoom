@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Homelab Panel</title>
+<title>NextLoom</title>
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
@@ -23,7 +23,7 @@
 </head>
 <body>
 <main class="card">
-  <h1>Homelab Panel</h1>
+  <h1>NextLoom</h1>
   <div class="row" id="pick" hidden><select id="srv" aria-label="Sunucu"></select><button id="rm" title="Bu sunucuyu listeden kaldır">Kaldır</button></div>
   <div id="statusBox">
     <div class="st"><span id="dot" class="dot"></span><span id="state">Kontrol ediliyor...</span></div>
@@ -43,7 +43,7 @@
       <label>Panel portu<input id="fPort" value="18000" inputmode="numeric"></label>
       <label>SSH kullanıcısı (isteğe bağlı)<input id="fUser" placeholder="kullanici"></label>
       <label>MAC adresi (uyandırma için, isteğe bağlı)<input id="fMac" placeholder="AA:BB:CC:DD:EE:FF"></label>
-      <label>Sertifika yolu (isteğe bağlı)<input id="fCa" placeholder="~/homelab-panel/caddy/data/caddy/pki/authorities/local/root.crt"></label>
+      <label>Sertifika yolu (isteğe bağlı)<input id="fCa" placeholder="~/nextloom/caddy/data/caddy/pki/authorities/local/root.crt"></label>
       <button class="p" type="submit" style="grid-column:1/-1">Ekle ve bağlan</button>
     </form>
   </details>

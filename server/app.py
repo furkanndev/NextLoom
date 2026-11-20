@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Homelab Panel sunucusu.
+"""NextLoom sunucusu.
 
 Yalnizca 127.0.0.1'de dinler; disariya Caddy (HTTPS) acar.
 Tek bagimlilik: aiohttp. Parola ilk kurulumda `python3 app.py set-password` ile belirlenir.
@@ -29,9 +29,21 @@ from aiohttp import WSMsgType, web
 
 BASE = Path(__file__).resolve().parent
 WEB = BASE.parent / "web"
-DATA = Path(os.environ.get("HLP_DATA", str(Path.home() / ".homelab-panel")))
-_LEGACY_FILES = Path.home() / "ev-sunucusu" / "downloads"   # ilk kurulumdaki klasor varsa o kullanilir; yoksa ~/homelab-files
-FILES_ROOT = Path(os.environ.get("HLP_FILES") or (_LEGACY_FILES if _LEGACY_FILES.exists() else Path.home() / "homelab-files")).resolve()
+def _data_dir() -> Path:
+    """Veri klasoru ~/.nextloom; eski adla (~/.homelab-panel) kurulmus sunucularda o klasor kullanilmaya devam eder."""
+    if os.environ.get("HLP_DATA"):
+        return Path(os.environ["HLP_DATA"])
+    new, old = Path.home() / ".nextloom", Path.home() / ".homelab-panel"
+    return old if (old.exists() and not new.exists()) else new
+
+
+DATA = _data_dir()
+try:
+    VERSION = (BASE.parent / "VERSION").read_text(encoding="utf-8").strip() or "?"
+except OSError:
+    VERSION = "?"
+_LEGACY_FILES = Path.home() / "ev-sunucusu" / "downloads"   # ilk kurulumdaki klasor varsa o kullanilir; yoksa ~/nextloom-files (eski ~/homelab-files varsa o)
+FILES_ROOT = Path(os.environ.get("HLP_FILES") or (_LEGACY_FILES if _LEGACY_FILES.exists() else (Path.home() / "homelab-files" if (Path.home() / "homelab-files").exists() else Path.home() / "nextloom-files"))).resolve()
 try:
     FILES_ROOT.mkdir(parents=True, exist_ok=True)
 except OSError:
@@ -502,7 +514,7 @@ async def api_info(request):
         "desktop": vnc or any(have(x) for x in ("lightdm", "gdm3", "sddm", "lxdm", "x11vnc", "Xorg")) or Path("/usr/sbin/lightdm").exists(),
     }
     return web.json_response({
-        "hostname": socket.gethostname(), "kernel": kernel.release, "vnc": vnc, "os": osname, "ip": lan, "user": os.environ.get("USER") or Path.home().name,
+        "hostname": socket.gethostname(), "version": VERSION, "kernel": kernel.release, "vnc": vnc, "os": osname, "ip": lan, "user": os.environ.get("USER") or Path.home().name,
         "containers": len(ps), "running": sum(1 for c in ps if c.get("State") == "running"), "caps": caps,
     })
 

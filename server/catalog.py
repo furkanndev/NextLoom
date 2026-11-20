@@ -1,4 +1,4 @@
-"""Homelab Panel - Uygulama Katalogu: secilmis uygulamalari tek tikla kurar/kaldirir.
+"""NextLoom - Uygulama Katalogu: secilmis uygulamalari tek tikla kurar/kaldirir.
 
 Her uygulama kendi docker compose projesi olarak ~/ev-sunucusu/apps/<id>/ altinda calisir (proje adi hlapp-<id>).
 Ana ag erisimi Caddy uzerinden HTTPS ile (<sunucu-ip>:<port>) acilir; Caddyfile'a isaretli blok eklenir.
@@ -21,7 +21,8 @@ CADDYFILE = Path(os.environ.get("HLP_CADDYFILE", str(F.EV / "caddy" / "Caddyfile
 FIRST_PUBLIC = 18200
 FIRST_HOST = 28200
 EXTRA_SOURCES = ("169.254.0.0/16", "100.64.0.0/10")   # kablo-link adresleri ve Tailscale
-MARK = "homelab-app"
+MARK = "nextloom-app"
+LEGACY_MARK = "homelab-app"   # eski surumde eklenen Caddy bloklari da taninir
 
 # Her uygulama: aciklama yeni baslayanlar icindir. compose: {service govdesi}; {data} = veri klasoru, {media} = downloads
 CATALOG = [
@@ -256,7 +257,9 @@ def caddy_block(app_id: str, ip: str, pubport: int, hostport: int) -> str:
 
 
 def strip_block(text: str, app_id: str) -> str:
-    return re.sub(rf"\n?# BEGIN {MARK} {re.escape(app_id)}\n.*?# END {MARK} {re.escape(app_id)}\n", "\n", text, flags=re.S)
+    for mk in (MARK, LEGACY_MARK):
+        text = re.sub(rf"\n?# BEGIN {mk} {re.escape(app_id)}\n.*?# END {mk} {re.escape(app_id)}\n", "\n", text, flags=re.S)
+    return text
 
 
 async def lan_ip() -> str:
@@ -350,7 +353,7 @@ def register(app, core):
             text = strip_block(CADDYFILE.read_text(), aid).rstrip("\n") + "\n\n" + caddy_block(aid, ip, pub, host)
             await caddy_apply(text)
             for src in await lan_sources():
-                await F.sh("ufw", "allow", "from", src, "to", "any", "port", str(pub), "proto", "tcp", "comment", f"Homelab App {aid}", sudo=True, mut=True)
+                await F.sh("ufw", "allow", "from", src, "to", "any", "port", str(pub), "proto", "tcp", "comment", f"NextLoom App {aid}", sudo=True, mut=True)
             st[aid] = {"pubport": pub, "hostport": host, "installed": int(time.time())}
             save_state(core, st)
             register_services(core)
@@ -369,7 +372,7 @@ def register(app, core):
                 args = ["docker", "compose", "-p", svc_name(aid), "-f", str(d / "docker-compose.yml"), "down"] + (["-v"] if wipe else [])
                 await F.sh(*args, timeout=120, mut=True)
             info = st.get(aid)
-            if CADDYFILE.exists() and f"BEGIN {MARK} {aid}" in CADDYFILE.read_text():
+            if CADDYFILE.exists() and any(f"BEGIN {mk} {aid}" in CADDYFILE.read_text() for mk in (MARK, LEGACY_MARK)):
                 await caddy_apply(strip_block(CADDYFILE.read_text(), aid).rstrip("\n") + "\n")
             if info:
                 for src in await lan_sources():

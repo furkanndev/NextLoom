@@ -2,9 +2,9 @@
 /* Teknik rehberlerin Ingilizce metinleri. Anahtar = rehber kimligi; tx = rehberdeki metin bloklarinin sirayla karsiliklari
    (kod bloklari atlanir ve oldugu gibi kalir; liste/adim bloklari dizi, 'svc' bloklari metin ya da {n, t}). */
 const GUIDE_EN = {
-  giris: { title: "What is a homelab? (for beginners)", tags: "homelab what is beginner start basics", tx: [
-    "A homelab means running your own small 'cloud' at home: your files, password vault, movies, ad blocker and more live on a computer on your desk instead of a company's server. It is both educational and very good for your privacy.",
-    "Homelab layers: hardware at the bottom, the interfaces you see on top.",
+  giris: { title: "What is NextLoom? (for beginners)", tags: "nextloom what is homelab beginner start basics", tx: [
+    "NextLoom turns a computer at home into your own small 'cloud' and lets you manage it from a single panel (this is also called a 'homelab'): your files, password vault, movies, ad blocker and more live on a computer on your desk instead of a company's server. It is both educational and very good for your privacy.",
+    "NextLoom layers: hardware at the bottom, the interfaces you see on top.",
     "What do you have right now?",
     ["Server: your always-on computer ({host}). Its screen can stay off; you manage it from the panel.", "Services: the apps running with Docker on your server (ad blocking, media, password vault, file sharing and so on). They are listed automatically on the Services page.", "This panel: one interface that manages, monitors and backs up all of it."],
     "Why is it useful?",
@@ -13,7 +13,7 @@ const GUIDE_EN = {
     ["Make backups. Everything can break; without a backup the data is gone.", "Choose strong, different passwords and never expose the server directly to the internet (use Tailscale for remote access).", "Do not install many things at once. Add one app, see it working, then move on to the next."],
     "Next guides: Glossary, Roadmap (first 30 days), Networking basics, Docker and Linux basics."] },
   sozluk: { title: "Glossary: common terms", tags: "glossary terms docker container image volume compose dns dhcp vpn nas ssh tls proxy", tx: [
-    "Terms you will hear often in the homelab world and what they mean in this setup:",
+    "Terms you will hear often around servers and what they mean in this setup:",
     { n: "Server", t: "A computer that runs 24/7 and serves others. Your server: {host}." },
     { n: "IP address", t: "The address of a device on the network (e.g. {ip}). Home addresses are usually of the form 192.168.1.x." },
     { n: "Port", t: "A 'door number' on an IP. Each service listens on its own port (e.g. the panel on 18000, Samba on 445)." },
@@ -49,15 +49,15 @@ const GUIDE_EN = {
     "Week 4: resilience",
     ["Turn on the nightly backup.", "Extract a backup to a temporary folder and try restoring (see the Backup guide).", "Review the Activity page; check for any login you do not recognize.", "Add the maintenance calendar to your own calendar."] ] },
   baslarken: { title: "Getting started and overall architecture", tags: "architecture what is purpose caddy", tx: [
-    "Homelab Panel is a web panel written to manage and visually monitor the server at home from one place. On Windows you open the same interface as a desktop app, on your phone in the browser.",
+    "NextLoom is a web panel written to manage and visually monitor the server at home from one place. On Windows you open the same interface as a desktop app, on your phone in the browser.",
     "The panel runs on the server; Caddy exposes it over HTTPS. The Windows app shows the same page in a window.",
     "Pages in the menu",
     ["Overview: CPU, memory, disk, temperature, network charts and alerts.", "Network: router latency, Wi-Fi quality, disconnect events, DNS, Tailscale.", "System: start/stop system services, disk health, open ports, battery.", "Security: firewall, SSH settings, updates, open ports.", "Activity: a record of who did what in the panel.", "Services: start/stop/update every Docker service, logs, Docker disk cleanup.", "Servers: lists the panels of several servers and shows whether they are up.", "Updates: see and install pending system updates.", "Terminal: the server shell in the browser.", "Remote Screen: the desktop on the server's monitor.", "Files: manage the downloads folder.", "Backups: configuration and data backups.", "Settings: appearance, language, power, notifications, passwords and sessions."],
     "The panel is reachable only from your home network. For access from outside your home see the 'Tailscale' guide."] },
   kurulum: { title: "Installing the panel from scratch", tags: "install setup systemd aiohttp password caddy ufw", tx: [
-    "The panel needs just one dependency: Python's aiohttp library. The steps below install the panel on a new server. The files are in the homelab-panel directory of the project.",
+    "The panel needs just one dependency: Python's aiohttp library. The steps below install the panel on a new server. The files are in the nextloom directory of the project.",
     "You will see this login screen when the installation finishes.",
-    ["Copy the files to the server: put the server, web and deploy folders under ~/homelab-panel on the server (with scp).", "Run the install script (it installs aiohttp with apt and adds the systemd service). Use --sudo for the passwordless-sudo setting and --caddy to also set up HTTPS in Docker.", "Set the panel password. There is no default password; enter at least 10 characters.", "Start the service and enable it at boot (the script does this).", "Add the panel's block to the Caddy config and restart Caddy (the script generates the block; with an existing Caddy use --caddyfile PATH).", "In the firewall allow port 18000 only from your home network (the script does this when UFW is active)."],
+    ["Copy the files to the server: put the server, web and deploy folders under ~/nextloom on the server (with scp).", "Run the install script (it installs aiohttp with apt and adds the systemd service). Use --sudo for the passwordless-sudo setting and --caddy to also set up HTTPS in Docker.", "Set the panel password. There is no default password; enter at least 10 characters.", "Start the service and enable it at boot (the script does this).", "Add the panel's block to the Caddy config and restart Caddy (the script generates the block; with an existing Caddy use --caddyfile PATH).", "In the firewall allow port 18000 only from your home network (the script does this when UFW is active)."],
     "The Caddy block is generated by install.sh (deploy/Caddyfile.snippet); if you already have a Caddy, append it to the end of the Caddyfile by hand. If Caddy's admin interface is off we restart the container instead of reloading.",
     "While Caddy restarts, all web interfaces are unreachable for a few seconds. The panel service itself is not affected."] },
   sertifika: { title: "Certificate trust (Windows, Android, iPhone)", tags: "certificate https not private warning ca root", tx: [
@@ -72,8 +72,8 @@ const GUIDE_EN = {
     ["Download root.crt with Safari or send it by AirDrop.", "Install the profile under Settings > General > VPN & Device Management.", "Enable the certificate under Settings > General > About > Certificate Trust Settings."],
     "The root certificate's private key stays on the server. Install the certificate only on your own devices; never trust a CA that comes from someone else."] },
   masaustu: { title: "Windows desktop app", tags: "exe window wol wake offline config servers", tx: [
-    "Homelab-Panel.exe opens the panel page in its own window and does three things specific to this computer: launching Remote Desktop (mstsc), mapping a network drive and waking the server with Wake-on-LAN. These buttons appear only in the app, in the 'This computer' section under the side menu.",
-    ["If the server is off the app shows an offline page; press 'Wake' and wait, the panel opens by itself.", "When mapping the network drive the password is typed only into the command window that opens; it is not saved anywhere.", "The server list (IP, MAC, drive letter) is in %APPDATA%\\HomelabPanel\\config.json; from the app's start screen you can add new servers and switch between them."],
+    "NextLoom.exe opens the panel page in its own window and does three things specific to this computer: launching Remote Desktop (mstsc), mapping a network drive and waking the server with Wake-on-LAN. These buttons appear only in the app, in the 'This computer' section under the side menu.",
+    ["If the server is off the app shows an offline page; press 'Wake' and wait, the panel opens by itself.", "When mapping the network drive the password is typed only into the command window that opens; it is not saved anywhere.", "The server list (IP, MAC, drive letter) is in %APPDATA%\\NextLoom\\config.json; from the app's start screen you can add new servers and switch between them."],
     "Wake-on-LAN works only while the server's Ethernet card is connected to the computer/router. A USB Wi-Fi adapter cannot wake a switched-off server.",
     "Rebuilding"] },
   "uzak-ekran": { title: "Remote screen (x11vnc) setup", tags: "vnc x11vnc monitor screen auto login lightdm", tx: [
@@ -91,7 +91,7 @@ const GUIDE_EN = {
     "If the keyboard types wrong",
     "If special characters come out wrong in the password box, running things with 'sudo' in the terminal (if configured passwordless) avoids needing the window password."] },
   samba: { title: "Mapping a network drive (Samba)", tags: "samba nas drive net use t: network drive smb", tx: [
-    "Samba shows the server's downloads folder in Windows as a drive letter (e.g. T:). The share name is Homelab-Downloads, with a path of the form \\\\{ip}\\Homelab-Downloads.",
+    "Samba shows the server's downloads folder in Windows as a drive letter (e.g. T:). The share name is NextLoom-Downloads, with a path of the form \\\\{ip}\\NextLoom-Downloads.",
     "Once mapped, the drive appears under 'This PC'.",
     ["Press 'Map network drive' in the app's side menu.", "Type the Samba password in the command window that opens.", "Open the T: drive in File Explorer."],
     "If you cannot connect",
@@ -168,7 +168,7 @@ const GUIDE_EN = {
     "This affects the server; do it with physical access (keyboard and monitor) or a second root session and take a backup first."] },
   sorun: { title: "Troubleshooting", tags: "problem error 502 samba wi-fi disconnect lag password not accepted not opening", tx: [
     "Panel does not open",
-    ["If you see 502 in the browser the panel service is off: sudo systemctl status homelab-panel", "If the page does not open at all check Caddy: docker ps and docker logs caddy.", "For a certificate warning see the Certificate guide."],
+    ["If you see 502 in the browser the panel service is off: sudo systemctl status nextloom", "If the page does not open at all check Caddy: docker ps and docker logs caddy.", "For a certificate warning see the Certificate guide."],
     "Cannot reach the network drive (Samba)",
     ["Is Samba running on the Services page? If it is off, start it.", "If the drive is mapped to the cable address (169.254...) remove it and map it again with the LAN address.", "After the server restarts verify on Services that Samba came up by itself."],
     "Wi-Fi disconnects often",
@@ -185,7 +185,7 @@ const GUIDE_EN = {
     "Remote screen will not connect",
     ["Look at the colored status card on the Remote Screen page: is the service running, is the port ready, is a session open on the monitor?", "If it says 'No session on the monitor' press 'Turn on auto-login' and restart the server.", "If it says 'VNC password not accepted' set a new 1-8 character password with the wizard (do not use Turkish letters or spaces) or choose the no-password mode."],
     "Forgot the panel password",
-    ["Connect to the server over SSH and run: python3 ~/homelab-panel/server/app.py set-password."] ] },
+    ["Connect to the server over SSH and run: python3 ~/nextloom/server/app.py set-password."] ] },
   servisler: { title: "Service guide: what each app does", tags: "service adguard jellyfin qbittorrent syncthing vaultwarden portainer uptime stremio", tx: [
     "On the Services page, the 'Open' button on each card takes you to the app's own interface. Keeping unused services off saves RAM. Containers that are not in this list are shown too, with their image name.",
     "Network-wide ad and tracker blocking (DNS).",
@@ -199,7 +199,7 @@ const GUIDE_EN = {
     "Be prepared so that you can bring your data back even if the disk breaks or the operating system will not start.",
     "Recovery flow: fresh install + extracting the backup.",
     "Prepare in advance",
-    ["Take regular backups and keep at least one off-site.", "Keep a Linux Mint installation USB ready.", "Keep a copy of the project folder's example stack (stack/sunucu_kur.sh) and the homelab-panel files in a safe place.", "Note down the router settings and the server's MAC address."],
+    ["Take regular backups and keep at least one off-site.", "Keep a Linux Mint installation USB ready.", "Keep a copy of the project folder's example stack (stack/sunucu_kur.sh) and the nextloom files in a safe place.", "Note down the router settings and the server's MAC address."],
     "If it breaks",
     ["Install Linux Mint on a new disk and use the same username.", "Run the setup script (installs Docker, SSH, RDP, Cockpit and so on).", "Copy the panel's files and install it (the 'Installing the panel from scratch' guide).", "Copy the backup archive to the server and extract it completely: sudo tar -xzf backup.tar.gz -C /", "Start the services: cd ~/ev-sunucusu && docker compose up -d", "Because the password vault and the Caddy certificates come back, your devices do not have to install the certificate again."],
     "The backup holds Caddy certificate keys and passwords. Put backup files on an encrypted disk or an encrypted cloud."] },

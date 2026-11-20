@@ -1,4 +1,4 @@
-"""Homelab Panel - sistem guncellemeleri (apt) ve konteyner imaji guncelleme."""
+"""NextLoom - sistem guncellemeleri (apt) ve konteyner imaji guncelleme."""
 import asyncio
 import re
 import time

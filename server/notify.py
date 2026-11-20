@@ -1,4 +1,4 @@
-"""Homelab Panel - uyari esikleri ve bildirimler (ntfy, Telegram, genel webhook)."""
+"""NextLoom - uyari esikleri ve bildirimler (ntfy, Telegram, genel webhook)."""
 import asyncio
 import ipaddress
 import json
@@ -156,7 +156,7 @@ def register(app, core):
     async def api_test(request):
         b = await request.json()
         await F.reauth(core, request, str(b.get("password", "")))
-        ok, info = await send(load().get("notify") or {}, "Homelab Panel", "Test bildirimi: kanal çalışıyor.")
+        ok, info = await send(load().get("notify") or {}, "NextLoom", "Test bildirimi: kanal çalışıyor.")
         return web.json_response({"ok": ok, "info": info})
 
     r.add_get("/api/settings/notify", api_get)

@@ -1,13 +1,13 @@
-# Homelab Panel
+# NextLoom
 
 Evdeki bir Linux sunucusunu tarayıcıdan ya da Windows uygulamasından yönetmek ve görsel olarak izlemek için web paneli. Tek bir sunucuya bağlı değildir: Debian/Ubuntu tabanlı (Linux Mint, Raspberry Pi OS dahil) herhangi bir sunucuya `deploy/install.sh` ile kurulur; her sunucu kendi panelini çalıştırır, **Sunucular** sayfası ve masaüstü uygulaması birden fazla sunucu arasında geçişi sağlar.
 
 | Parça | Yer | Görev |
 | :--- | :--- | :--- |
-| `server/` | Sunucu, systemd servisi `homelab-panel` | API, kimlik doğrulama, metrikler, Docker, terminal, VNC köprüsü, dosyalar, yedekler, güvenlik, ağ, uyarılar ve bildirimler, güncellemeler, sunucu listesi |
+| `server/` | Sunucu, systemd servisi `nextloom` | API, kimlik doğrulama, metrikler, Docker, terminal, VNC köprüsü, dosyalar, yedekler, güvenlik, ağ, uyarılar ve bildirimler, güncellemeler, sunucu listesi |
 | `web/` | Sunucudan sunulur | Arayüz (derleme adımı yok; xterm.js ve noVNC yerel pakettedir). Türkçe ve İngilizce |
 | `desktop/shell.py` | Windows | Arayüzü pencerede açar; çoklu sunucu profili, Wake-on-LAN, RDP, ağ sürücüsü, sertifika kurulumu |
-| `dist/Homelab-Panel.exe` | Windows | Derlenmiş masaüstü uygulaması |
+| `dist/NextLoom.exe` | Windows | Derlenmiş masaüstü uygulaması |
 | `deploy/` | Sunucu | Kurulum betiği ve şablonlar (systemd, Caddy) |
 | `stack/` | Referans | Panelin geliştirildiği sunucunun örnek Docker yığını |
 | `tools/` | Windows | İsteğe bağlı yardımcılar (SSH anahtar eşleştirme, Windows Wake-on-LAN onarımı) |
@@ -15,9 +15,9 @@ Evdeki bir Linux sunucusunu tarayıcıdan ya da Windows uygulamasından yönetme
 ## Kurulum (herhangi bir sunucuda)
 
 ```bash
-scp -r homelab-panel kullanici@SUNUCU_IP:~
+scp -r nextloom kullanici@SUNUCU_IP:~
 ssh kullanici@SUNUCU_IP
-bash ~/homelab-panel/deploy/install.sh --sudo --caddy
+bash ~/nextloom/deploy/install.sh --sudo --caddy
 ```
 
 Betik: bağımlılığı (`python3-aiohttp`) kurar, systemd servisini kullanıcıya göre üretir, panel parolasını sorar (en az 10 karakter; varsayılan parola yoktur), HTTPS için Docker'da Caddy kurar (`--caddy`) ya da var olan Caddyfile'a blok ekler (`--caddyfile YOL`), UFW açıksa panel portunu yalnızca yerel ağa açar. **Güvenlik duvarını kendiliğinden açmaz.** Tekrar çalıştırmak güvenlidir (parola, izleme listesi, yedekler, uygulamalar korunur). `--sudo` panelin ihtiyaç duyduğu parolasız sudo ayarını doğrulanmış bir sudoers dosyasıyla yapar.
@@ -39,7 +39,7 @@ Gereksinim: Python 3.10+ ve aiohttp 3.8+ (Debian 12 ve Ubuntu 22.04 temiz kurulu
 
 ## Güvenlik
 
-- Parola scrypt ile özetlenir (`~/.homelab-panel/auth.json`, 0600). Depoda parola yoktur.
+- Parola scrypt ile özetlenir (`~/.nextloom/auth.json`, 0600). Depoda parola yoktur.
 - Oturum çerezi: HttpOnly, Secure, SameSite=Strict, 12 saat. Girişte 5 hatalı denemede 5 dakika kilit.
 - Tüm durum değiştiren isteklerde ve WebSocket bağlantılarında Origin denetimi yapılır; durdurma, güncelleme, güç ve bildirim ayarları panel parolasını yeniden ister.
 - Servis/konteyner adları isteğe göre sunucudaki gerçek listeyle doğrulanır; sistem servisleri için sabit bir izin listesi vardır (SSH, Docker ve panel durdurulamaz).
@@ -48,14 +48,18 @@ Gereksinim: Python 3.10+ ve aiohttp 3.8+ (Debian 12 ve Ubuntu 22.04 temiz kurulu
 ## Bakım
 
 ```bash
-sudo systemctl status homelab-panel
-journalctl -u homelab-panel -n 50 --no-pager
+sudo systemctl status nextloom
+journalctl -u nextloom -n 50 --no-pager
 ```
 
 Güncelleme: yeni dosyaları sunucuya kopyalayıp `bash deploy/install.sh` çalıştırın. Masaüstü uygulamasını yeniden derlemek için:
 
 ```bash
-python -m PyInstaller --noconfirm --onefile --windowed --name Homelab-Panel --icon desktop/icon.ico --add-data "desktop/offline.html;." --distpath dist desktop/shell.py
+python -m PyInstaller --noconfirm --onefile --windowed --name NextLoom --icon desktop/icon.ico --add-data "desktop/offline.html;." --add-data "VERSION;." --distpath dist desktop/shell.py
 ```
 
-Masaüstü uygulamasının sunucu listesi: `%APPDATA%\HomelabPanel\config.json` (açılış ekranından da eklenir).
+Masaüstü uygulamasının sunucu listesi: `%APPDATA%\NextLoom\config.json` (açılış ekranından da eklenir).
+
+## Sürüm
+
+Sürüm numarası kökteki `VERSION` dosyasındadır; panelde yan menünün altında (`NextLoom v…`, masaüstü uygulamasında ayrıca `uygulama v…`) ve masaüstü pencere başlığında görünür. Yeni sürümde `VERSION` dosyasını güncelleyip sunucuya kopyalayın ve uygulamayı yeniden derleyin.

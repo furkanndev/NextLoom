@@ -1,4 +1,4 @@
-"""Homelab Panel - ek ozellikler: hesap ayarlari, yedekler, guvenlik, ag, uyarilar, olay gunlugu, Docker bakim.
+"""NextLoom - ek ozellikler: hesap ayarlari, yedekler, guvenlik, ag, uyarilar, olay gunlugu, Docker bakim.
 
 app.py tarafindan `register(app, core)` ile baglanir. `core` = app modulu (run, check_password, DATA, ...).
 Hicbir parola/deger gunluge yazilmaz.
@@ -23,7 +23,7 @@ DRYRUN = bool(os.environ.get("HLP_DRYRUN"))
 SUDO = ["sudo", "-n"]
 BK_SUDO = [] if os.environ.get("HLP_NO_SUDO") else SUDO
 USER = pwd.getpwuid(os.getuid()).pw_name
-NAME_RE = re.compile(r"^homelab-\d{8}-\d{6}\.tar\.gz$")
+NAME_RE = re.compile(r"^(?:nextloom|homelab)-\d{8}-\d{6}\.tar\.gz$")   # homelab-: eski yedekler
 DEFAULT_ITEMS = [EV / "vaultwarden-data", EV / "adguard-conf", EV / "caddy", EV / "docker-compose.yml", EV / ".env",
                  EV / "samba", EV / "syncthing-data" / "config", EV / "uptime-kuma-data", EV / "qbittorrent-config",
                  EV / "tailscale-data"]
@@ -235,7 +235,7 @@ def register(app, core):
     async def do_backup(reason: str, request=None):
         BACKUP_DIR.mkdir(parents=True, exist_ok=True)
         os.chmod(BACKUP_DIR, 0o700)
-        name = time.strftime("homelab-%Y%m%d-%H%M%S.tar.gz")
+        name = time.strftime("nextloom-%Y%m%d-%H%M%S.tar.gz")
         part = BACKUP_DIR / (name + ".part")
         job.update(state="running", name=name, started=int(time.time()), error=None)
         try:

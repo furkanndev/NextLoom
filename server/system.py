@@ -1,4 +1,4 @@
-"""Homelab Panel - sistem sayfasi, uzak ekran (x11vnc) sihirbazi, canli loglar ve uptime izleme."""
+"""NextLoom - sistem sayfasi, uzak ekran (x11vnc) sihirbazi, canli loglar ve uptime izleme."""
 import asyncio
 import json
 import os
@@ -24,7 +24,7 @@ UNITS = {  # sistem servisleri: (etiket, uyari, izin verilen eylemler)
     "cockpit.socket": ("Cockpit web konsolu", None, FULL),
     "x11vnc": ("Ekran paylaşımı (x11vnc)", "Uzak Ekran bağlantısı kısa süre kesilir.", FULL),
     "docker": ("Docker motoru", "Tüm konteynerler kısa süre yeniden başlar (Caddy ve bu panelin erişimi dahil).", ("restart",)),
-    "homelab-panel": ("Homelab Panel", "Panel kısa süre kapanır, terminal oturumları kesilir ve yeniden giriş gerekir.", ("restart",)),
+    "nextloom": ("NextLoom", "Panel kısa süre kapanır, terminal oturumları kesilir ve yeniden giriş gerekir.", ("restart",)),
 }
 NEEDS_PW = ("stop", "disable")  # kesinti yaratan eylemler panel parolasi ister
 

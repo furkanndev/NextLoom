@@ -1,12 +1,12 @@
 "use strict";
-/* Yardim: yeni baslayanlar icin Homelab rehberleri. help.js'in GUIDES ve DIAGRAMS nesnelerini genisletir. */
+/* Yardim: yeni baslayanlar icin NextLoom rehberleri. help.js'in GUIDES ve DIAGRAMS nesnelerini genisletir. */
 
 DIAGRAMS.katman = () => svgBox(720, 300,
   box(110, 236, 500, 44, "Donanım", "dim", "Dizüstü bilgisayar: işlemci, bellek, disk, ağ kartı"),
   box(110, 184, 500, 44, "İşletim sistemi", "", "Linux Mint: sürücüler, ağ, kullanıcılar, güvenlik duvarı"),
   box(110, 132, 500, 44, "Docker", "", "Uygulamaları yalıtılmış konteynerlerde çalıştırır"),
   box(110, 80, 500, 44, "Servisler", "accent", "AdGuard, Jellyfin, Vaultwarden, Samba..."),
-  box(110, 28, 500, 44, "Erişim", "accent", "Caddy (HTTPS) + Homelab Panel + Tailscale"),
+  box(110, 28, 500, 44, "Erişim", "accent", "Caddy (HTTPS) + NextLoom + Tailscale"),
   sv("text", { x: 20, y: 150, class: "dg-s", transform: "rotate(-90 20 150)" }, "yukarı çıkıldıkça kullanıcıya yaklaşır"));
 
 DIAGRAMS.ag = () => svgBox(720, 240,
@@ -31,10 +31,10 @@ DIAGRAMS.kurtarma = () => svgBox(720, 150,
 
 const OLD_ORDER = GUIDES.map((g) => g.id);
 GUIDES.push(
-  { id: "giris", title: "Homelab nedir? (yeni başlayanlar için)", tags: "homelab nedir başlangıç yeni giriş temel kavram",
+  { id: "giris", title: "NextLoom nedir? (yeni başlayanlar için)", tags: "nextloom nedir homelab başlangıç yeni giriş temel kavram",
     blocks: [
-      P("Homelab, evinizde kendi küçük 'bulut'unuzu kurmanız demektir: dosyalarınız, parola kasanız, filmleriniz, reklam engelleyiciniz ve daha fazlası bir şirketin sunucusunda değil, sizin masanızdaki bilgisayarda durur. Hem öğretici hem de gizliliğiniz için çok değerlidir."),
-      IMG("katman", "Homelab katmanları: altta donanım, üstte size gösterilen arayüzler."),
+      P("NextLoom, evinizdeki bir bilgisayarı kendi küçük 'bulut'unuza çeviren ve tek bir panelden yöneten sistemdir (buna 'homelab' de denir): dosyalarınız, parola kasanız, filmleriniz, reklam engelleyiciniz ve daha fazlası bir şirketin sunucusunda değil, sizin masanızdaki bilgisayarda durur. Hem öğretici hem de gizliliğiniz için çok değerlidir."),
+      IMG("katman", "NextLoom katmanları: altta donanım, üstte size gösterilen arayüzler."),
       HH("Elinizde şu an ne var?"),
       L(["Sunucu: 7/24 çalışan bilgisayarınız ({host}). Ekranı kapalı olabilir; panelden yönetirsiniz.", "Servisler: sunucunuzda Docker ile çalışan uygulamalar (reklam engelleme, medya, parola kasası, dosya paylaşımı vb.). Servisler sayfasında otomatik listelenir.", "Bu panel: hepsini tek yerden yöneten, izleyen ve yedekleyen arayüz."]),
       HH("Neden faydalı?"),
@@ -45,7 +45,7 @@ GUIDES.push(
     ] },
   { id: "sozluk", title: "Sözlük: sık geçen terimler", tags: "sözlük terim docker konteyner imaj volume compose dns dhcp vpn nas ssh tls proxy",
     blocks: [
-      P("Homelab dünyasında sık duyacağınız terimler ve bu kurulumdaki karşılıkları:"),
+      P("Sunucu dünyasında sık duyacağınız terimler ve bu kurulumdaki karşılıkları:"),
       ...[
         ["Sunucu", "7/24 çalışan, başkalarına hizmet veren bilgisayar. Sizin sunucunuz: {host}."],
         ["IP adresi", "Ağdaki bir cihazın adresi (örn. {ip}). Evdeki adresler genelde 192.168.1.x biçimindedir."],
@@ -121,7 +121,7 @@ GUIDES.push(
       HH("Sistem durumu"),
       C("df -h                       # disk doluluğu\nfree -h                     # bellek ve swap\nuptime                      # ne kadardır açık, yük\nsensors                     # sıcaklıklar\nip -br addr                 # ağ arayüzleri ve IP'ler"),
       HH("Servisler (systemd)"),
-      C("sudo systemctl status homelab-panel\nsudo systemctl restart ssh\njournalctl -u homelab-panel -n 50 --no-pager   # servis günlüğü"),
+      C("sudo systemctl status nextloom\nsudo systemctl restart ssh\njournalctl -u nextloom -n 50 --no-pager   # servis günlüğü"),
       HH("Paketler"),
       C("sudo apt update            # liste yenile\nsudo apt upgrade           # güncellemeleri uygula\nsudo apt install paket     # kur"),
       HH("Altın kurallar"),
@@ -176,7 +176,7 @@ GUIDES.push(
       P("Disk bozulsa veya işletim sistemi açılmasa bile verilerinizi geri getirebilmeniz için hazırlıklı olun."),
       IMG("kurtarma", "Kurtarma akışı: yeni kurulum + yedeği açma."),
       HH("Önceden hazırlayın"),
-      L(["Düzenli yedek alın ve en az birini harici bir yerde tutun.", "Linux Mint kurulum USB'si hazır bulundurun.", "Örnek yığın klasöründeki (stack/sunucu_kur.sh) betiğin ve homelab-panel dosyalarının kopyası güvenli bir yerde olsun.", "Router ayarlarını ve sunucu MAC adresini bir yere not edin."]),
+      L(["Düzenli yedek alın ve en az birini harici bir yerde tutun.", "Linux Mint kurulum USB'si hazır bulundurun.", "Örnek yığın klasöründeki (stack/sunucu_kur.sh) betiğin ve nextloom dosyalarının kopyası güvenli bir yerde olsun.", "Router ayarlarını ve sunucu MAC adresini bir yere not edin."]),
       HH("Bozulursa"),
       S(["Yeni bir diske Linux Mint kurun ve aynı kullanıcı adını kullanın.", "sunucu_kur.sh betiğini çalıştırın (Docker, SSH, RDP, Cockpit vb. kurulur).", "Panelin dosyalarını kopyalayıp kurulumunu yapın (Panelin sıfırdan kurulumu rehberi).", "Yedek arşivini sunucuya kopyalayın ve komple açın: sudo tar -xzf yedek.tar.gz -C /", "Servisleri başlatın: cd ~/ev-sunucusu && docker compose up -d", "Parola kasası ve Caddy sertifikaları geri geldiği için cihazlarınız yeniden sertifika kurmak zorunda kalmaz."]),
       W("Yedekte Caddy sertifika anahtarları ve parolalar vardır. Yedek dosyalarını şifreli diske veya şifreli buluta koyun."),
@@ -188,7 +188,7 @@ GUIDES.push(
   const g = GUIDES.find((x) => x.id === "uzak-ekran");
   if (g) g.blocks.splice(1, 0, N("Kolay yol: Uzak Ekran sayfasındaki 'Kurulum / onarım' düğmesi x11vnc'yi kurar, parolayı belirler (ya da parolasız modu seçtirir), servisi başlatır ve istenirse otomatik girişi açar. Aşağıdaki elle kurulum yalnızca bilgi içindir."));
   const sorun = GUIDES.find((x) => x.id === "sorun");
-  if (sorun) sorun.blocks.push(HH("Uzak ekran bağlanmıyor"), L(["Uzak Ekran sayfasındaki durum kartına bakın: servis çalışıyor mu, port hazır mı, monitörde oturum açık mı?", "'Monitörde oturum yok' ise 'Otomatik girişi aç' deyin ve sunucuyu yeniden başlatın.", "'VNC parolası kabul edilmedi' ise sihirbazdan 1-8 karakterlik yeni parola belirleyin (Türkçe harf ve boşluk kullanmayın) ya da parolasız modu seçin."]), HH("Panel parolamı unuttum"), L(["SSH ile sunucuya bağlanıp şunu çalıştırın: python3 ~/homelab-panel/server/app.py set-password."]));
+  if (sorun) sorun.blocks.push(HH("Uzak ekran bağlanmıyor"), L(["Uzak Ekran sayfasındaki durum kartına bakın: servis çalışıyor mu, port hazır mı, monitörde oturum açık mı?", "'Monitörde oturum yok' ise 'Otomatik girişi aç' deyin ve sunucuyu yeniden başlatın.", "'VNC parolası kabul edilmedi' ise sihirbazdan 1-8 karakterlik yeni parola belirleyin (Türkçe harf ve boşluk kullanmayın) ya da parolasız modu seçin."]), HH("Panel parolamı unuttum"), L(["SSH ile sunucuya bağlanıp şunu çalıştırın: python3 ~/nextloom/server/app.py set-password."]));
   // yeni baslayanlari one al
   const order = ["giris", "sozluk", "yol-haritasi", "baslarken", "kurulum", "sertifika", "masaustu", "ag-temelleri", "uzak-ekran", "rdp", "samba", "adguard", "tailscale", "docker", "linux", "katalog", "izleme", "yedekleme", "guvenlik", "hesap", "bakim", "donanim", "kurtarma", "sorun", "servisler"];
   const byId = Object.fromEntries(GUIDES.map((x) => [x.id, x]));

@@ -1,4 +1,4 @@
-"""Homelab Panel - Windows masaustu kabugu.
+"""NextLoom - Windows masaustu kabugu.
 
 Sunucudaki web panelini bir pencerede acar ve yalnizca bu bilgisayara ozgu islemleri yapar:
 Wake-on-LAN, Uzak Masaustu (RDP), ag surucusu baglama, Caddy sertifikasini kurma.
@@ -19,9 +19,20 @@ from urllib.parse import urlparse
 import webview
 
 APP_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
-CFG_DIR = Path(os.environ.get("APPDATA", str(Path.home()))) / "HomelabPanel"
+try:
+    VERSION = (APP_DIR / "VERSION").read_text(encoding="utf-8").strip()
+except OSError:
+    VERSION = "?"
+_APPDATA = Path(os.environ.get("APPDATA", str(Path.home())))
+CFG_DIR = _APPDATA / "NextLoom"
+_OLD_DIR = _APPDATA / "HomelabPanel"   # eski ad: ayarlar bir kez tasinir
+if _OLD_DIR.exists() and not CFG_DIR.exists():
+    try:
+        _OLD_DIR.rename(CFG_DIR)
+    except OSError:
+        pass
 CFG_FILE = CFG_DIR / "config.json"
-PROFILE_DEFAULTS = {"name": "Sunucu", "server_ip": "", "panel_port": 18000, "ssh_user": "", "mac": "", "drive": "T", "share": "Homelab-Downloads", "ca_path": ""}
+PROFILE_DEFAULTS = {"name": "Sunucu", "server_ip": "", "panel_port": 18000, "ssh_user": "", "mac": "", "drive": "T", "share": "NextLoom-Downloads", "ca_path": ""}
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 HOST_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.\-]{0,100}[A-Za-z0-9])?$")
 SAFE_RE = re.compile(r"^[A-Za-z0-9._\-]{0,40}$")
@@ -41,7 +52,7 @@ def clean_profile(d: dict) -> dict | None:
         v = str(d.get(k, PROFILE_DEFAULTS[k])).strip()
         if not SAFE_RE.match(v):
             return None
-        p[k] = v
+        p[k] = "NextLoom-Downloads" if (k == "share" and v == "Homelab-Downloads") else v   # eski paylaşım adı
     drive = str(d.get("drive", "T")).strip().strip(":").upper()[:1]
     p["drive"] = drive if drive.isalpha() else "T"
     mac = str(d.get("mac", "")).strip()
@@ -129,6 +140,9 @@ def wol(mac: str, ip: str = "") -> None:
 
 class Api:
     """Arayuze acilan yerel islemler. Sunucu bilgisi yalnizca dogrulanmis profillerden gelir."""
+
+    def app_version(self):
+        return VERSION
 
     def status(self):
         return probe()
@@ -247,7 +261,7 @@ def main():
     global window
     state = probe()
     start = base_url() if state == "ok" else (APP_DIR / "offline.html").as_uri()
-    window = webview.create_window("Homelab Panel", start, js_api=Api(), width=1280, height=820,
+    window = webview.create_window(f"NextLoom v{VERSION}", start, js_api=Api(), width=1280, height=820,
                                    min_size=(900, 600), background_color="#0f141c")
     window.events.loaded += on_loaded
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True

@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Homelab Panel</title>
-<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<title>NextLoom</title>
+<link rel="icon" href="/icon.png" type="image/png">
 <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/style.css">
 <link rel="stylesheet" href="/pages.css">
@@ -13,7 +13,7 @@
 <body>
 <div id="login" class="login" hidden>
   <form id="loginForm" class="login-card" autocomplete="on">
-    <div class="brand"><span class="logo"></span><b>Homelab</b></div>
+    <div class="brand"><span class="logo"></span><b>NextLoom</b></div>
     <p id="loginMsg" class="muted">Panel parolanızı girin.</p>
     <input type="text" name="username" value="panel" autocomplete="username" hidden>
     <input id="pw" type="password" name="password" autocomplete="current-password" placeholder="Parola" required autofocus>
@@ -24,7 +24,7 @@
 
 <div id="app" class="app" hidden>
   <aside class="side">
-    <div class="brand"><span class="logo"></span><b>Homelab</b><span id="host" class="muted"></span></div>
+    <div class="brand"><span class="logo"></span><b>NextLoom</b><span id="host" class="muted"></span></div>
     <nav id="nav" aria-label="Ana menü"></nav>
     <div id="local" class="local" hidden>
       <span class="muted">Bu bilgisayar</span>
@@ -33,6 +33,7 @@
       <button class="btn ghost small" data-act="wake">Sunucuyu uyandır</button>
     </div>
     <div class="side-foot">
+      <div id="ver" class="ver muted" hidden></div>
       <button class="btn ghost" id="logoutBtn">Çıkış</button>
     </div>
   </aside>
