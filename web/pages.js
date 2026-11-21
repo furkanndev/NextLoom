@@ -209,6 +209,7 @@ function appearanceCard() {
     onclick: (e) => { setPref("accent", k); dots.querySelectorAll(".sw").forEach((b) => b.classList.remove("on")); e.currentTarget.classList.add("on"); } })));
   return card("Görünüm ve dil",
     h("p", { class: "muted small" }, "Bu tarayıcıda saklanır. Dil değişince sayfa yenilenir."),
+    prefRow("Görünüm stili", seg([["classic", "Klasik"], ["calm", "Sakin"], ["console", "Konsol"], ["bold", "Cesur"], ["apple", "Apple"], ["stone", "Taş"], ["flow", "Akış"]], prefs.style, (v) => setPref("style", v))),
     prefRow("Tema", seg([["auto", "Otomatik (sistem)"], ["light", "Açık tema"], ["dark", "Koyu tema"]], prefs.theme, (v) => setPref("theme", v))),
     prefRow("Vurgu rengi", dots),
     prefRow("Yoğunluk", seg([["comfortable", "Rahat"], ["compact", "Sıkışık"]], prefs.density, (v) => setPref("density", v))),

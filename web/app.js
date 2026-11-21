@@ -73,7 +73,8 @@ $("#logoutBtn").onclick = async () => { await fetch("/api/logout", { method: "PO
 
 /* ---------- gorunum tercihleri (bu tarayicida saklanir) ---------- */
 const ACCENTS = { blue: ["#2563eb", "#4c8dff"], green: ["#16a34a", "#34d399"], purple: ["#7c3aed", "#a78bfa"], orange: ["#ea580c", "#fb923c"], pink: ["#db2777", "#f472b6"] };
-const PREF_DEFAULT = { theme: "auto", accent: "blue", density: "comfortable", motion: "on", start: "overview" };
+const STYLES = ["classic", "calm", "console", "bold", "apple", "stone", "flow"];
+const PREF_DEFAULT = { style: "classic", theme: "auto", accent: "blue", density: "comfortable", motion: "on", start: "overview" };
 const prefs = { ...PREF_DEFAULT };
 try { Object.assign(prefs, JSON.parse(store.get("hl_prefs") || "{}")); } catch { /* yok say */ }
 if (store.get("hl_theme") && !store.get("hl_prefs")) prefs.theme = store.get("hl_theme");   // eski surumden tasi
@@ -83,6 +84,7 @@ function applyPrefs() {
   r.dataset.theme = dark ? "dark" : "light";
   const a = ACCENTS[prefs.accent] || ACCENTS.blue;
   r.style.setProperty("--accent", a[dark ? 1 : 0]); r.style.setProperty("--c1", a[dark ? 1 : 0]);
+  r.dataset.style = STYLES.includes(prefs.style) ? prefs.style : "classic";
   r.dataset.density = prefs.density; r.dataset.motion = prefs.motion;
 }
 function setPref(k, v) { prefs[k] = v; store.set("hl_prefs", JSON.stringify(prefs)); applyPrefs(); if (typeof drawCharts === "function") drawCharts(); }

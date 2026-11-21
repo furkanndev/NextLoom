@@ -1,0 +1,129 @@
+/* NextLoom gorunum stilleri (KeyStone'dan uyarlandi).
+   html[data-style]  = classic | calm | console | bold | apple | stone | flow
+   html[data-theme]  = light | dark   (app.js ayarlar)
+   Vurgu rengi (--accent) kullanicinin sectigi renk olarak kalir; stiller yalniz yuzey, yazi tipi,
+   kose yuvarlakligi ve duzen degistirir. "classic" mevcut gorunumdur ve hicbir kurali degismez. */
+
+/* ------------------------------------------------------------ renk ve olcu degiskenleri */
+:root[data-style="calm"] {
+  --bg: #F4F5F7; --panel: #FFFFFF; --panel2: #EEF0F3; --line: #E3E5E9; --line-strong: #CDD1D7;
+  --text: #15171A; --muted: #5D636E; --shadow: 0 1px 2px rgba(20, 23, 26, .06);
+  --radius: 8px; --radius-lg: 12px; --radius-xl: 14px; --pill: 999px;
+}
+:root[data-style="calm"][data-theme="dark"] {
+  --bg: #111316; --panel: #191C20; --panel2: #22262B; --line: #2A2F35; --line-strong: #3A4048;
+  --text: #ECEEF1; --muted: #A2A9B3; --shadow: 0 1px 2px rgba(0, 0, 0, .4);
+}
+
+:root[data-style="console"] {
+  --font: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif; --font-display: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  --bg: #F3F4EF; --panel: #FAFAF7; --panel2: #ECEEE7; --line: #D6D9CF; --line-strong: #BCC1B4;
+  --text: #171A15; --muted: #555C52; --shadow: none;
+  --radius: 2px; --radius-lg: 2px; --radius-xl: 2px; --pill: 2px;
+}
+:root[data-style="console"][data-theme="dark"] {
+  --bg: #0E100F; --panel: #121513; --panel2: #181C19; --line: #262A27; --line-strong: #353B36;
+  --text: #E6E8E3; --muted: #9AA198;
+}
+
+:root[data-style="bold"] {
+  --font-display: "Bricolage Grotesque", "Segoe UI Variable Display", system-ui, sans-serif;
+  --bg: #F3F1FF; --panel: #FFFFFF; --panel2: #EEEBFA; --line: #E3DEF7; --line-strong: #1B1B1F;
+  --text: #1B1B1F; --muted: #55556A; --shadow: none;
+  --radius: 12px; --radius-lg: 18px; --radius-xl: 22px; --pill: 999px;
+}
+:root[data-style="bold"][data-theme="dark"] {
+  --bg: #121019; --panel: #1C1925; --panel2: #262232; --line: #2E2A3B; --line-strong: #ECEAF5;
+  --text: #F2F0FA; --muted: #B3AFC6;
+}
+
+:root[data-style="apple"] {
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Inter", system-ui, sans-serif;
+  --bg: #F2F2F7; --panel: #FFFFFF; --panel2: #E9E9EE; --line: #E5E5EA; --line-strong: #D1D1D6;
+  --text: #1C1C1E; --muted: #6C6C70; --shadow: none;
+  --radius: 7px; --radius-lg: 10px; --radius-xl: 14px; --pill: 999px;
+}
+:root[data-style="apple"][data-theme="dark"] {
+  --bg: #000000; --panel: #1C1C1E; --panel2: #2C2C2E; --line: #38383A; --line-strong: #48484A;
+  --text: #F2F2F7; --muted: #AEAEB2;
+}
+
+:root[data-style="stone"] {
+  --font-display: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --bg: #E3E6E8; --panel: #F4F5F6; --panel2: #D9DDE0; --line: #C6CCD0; --line-strong: #9FA8AE;
+  --text: #1A1F23; --muted: #46525A;
+  --shadow: 0 1px 0 rgba(255, 255, 255, .7) inset, 0 1px 2px rgba(26, 31, 35, .08);
+  --radius: 4px; --radius-lg: 5px; --radius-xl: 6px; --pill: 4px;
+}
+:root[data-style="stone"][data-theme="dark"] {
+  --bg: #14171A; --panel: #1C2024; --panel2: #262B30; --line: #2D3338; --line-strong: #46505A;
+  --text: #E8EBED; --muted: #A5B0B7; --shadow: 0 1px 0 rgba(255, 255, 255, .04) inset;
+}
+
+:root[data-style="flow"] {
+  --bg: #ECEEF6; --panel: #FFFFFF; --panel2: #E2E5F1; --line: #D9DCEB; --line-strong: #B4B9D2;
+  --text: #14172B; --muted: #4C5273;
+  --shadow: 0 1px 2px rgba(20, 23, 43, .06), 0 6px 18px -8px rgba(20, 23, 43, .12);
+  --radius: 11px; --radius-lg: 16px; --radius-xl: 20px; --pill: 999px;
+}
+:root[data-style="flow"][data-theme="dark"] {
+  --bg: #0E1124; --panel: #171B36; --panel2: #20254A; --line: #272D57; --line-strong: #3E4680;
+  --text: #EEF0FB; --muted: #A9AFD6; --shadow: 0 1px 2px rgba(0, 0, 0, .4), 0 8px 22px -10px rgba(0, 0, 0, .6);
+}
+
+/* ------------------------------------------------------------ ortak bilesen kurallari (classic haric) */
+:root[data-style]:not([data-style="classic"]) body { font-family: var(--font, system-ui, "Segoe UI", Roboto, sans-serif); }
+:root[data-style]:not([data-style="classic"]) :is(h1, h3, .brand b, .stat .v) { font-family: var(--font-display, inherit); }
+:root[data-style]:not([data-style="classic"]) :is(.btn, input[type=text], input[type=password], input[type=number], select, .side nav a, .seg, .alert, .opt, .banner, .bar a) { border-radius: var(--radius); }
+:root[data-style]:not([data-style="classic"]) :is(.stat, .card, .skel, .term, .screen) { border-radius: var(--radius-lg); }
+:root[data-style]:not([data-style="classic"]) :is(dialog, .login-card) { border-radius: var(--radius-xl); }
+:root[data-style]:not([data-style="classic"]) :is(.chip, .pill, .toast) { border-radius: var(--pill); }
+:root[data-style]:not([data-style="classic"]) .ava { border-radius: var(--radius-lg); }
+:root[data-style]:not([data-style="classic"]) :is(.bar i, .bars i) { border-radius: min(var(--radius), 4px); }
+:root[data-style]:not([data-style="classic"]) .seg-b.on { border-radius: calc(var(--radius) - 1px); }
+
+/* ------------------------------------------------------------ konsol: monospace, duz, keskin */
+:root[data-style="console"] body { font-size: 13px; }
+:root[data-style="console"] .side nav a { font-family: var(--font-display); font-size: 12px; padding: 8px 10px; }
+:root[data-style="console"] .side nav a svg { display: none; }
+:root[data-style="console"] .side nav a.active { background: var(--accent); color: var(--accent-ink); box-shadow: none; }
+:root[data-style="console"] .nav-title { font-family: var(--font-display); text-transform: lowercase; }
+:root[data-style="console"] :is(.card, .stat, .btn, .side nav a):hover { transform: none; box-shadow: none; }
+:root[data-style="console"] :is(.brand b, h1, h3) { text-transform: lowercase; letter-spacing: .01em; }
+:root[data-style="console"] .stat .v { font-weight: 600; }
+
+/* ------------------------------------------------------------ cesur: kalin cerceve, sert golge */
+:root[data-style="bold"] :is(.card, .stat, .login-card, dialog, .btn:not(.ghost), .seg, input[type=text], input[type=password], select) { border-width: 2px; border-color: var(--line-strong); }
+:root[data-style="bold"] :is(.card, .stat) { box-shadow: 4px 4px 0 var(--line-strong); }
+:root[data-style="bold"] .cards .card:hover, :root[data-style="bold"] .stat:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--line-strong); border-color: var(--line-strong); }
+:root[data-style="bold"] .btn.primary { box-shadow: 3px 3px 0 var(--line-strong); }
+:root[data-style="bold"] :is(h1, .stat .v) { font-weight: 800; letter-spacing: -.02em; }
+:root[data-style="bold"] .side nav a.active { box-shadow: none; border: 2px solid var(--line-strong); }
+
+/* ------------------------------------------------------------ apple: bulanik yan menu, yumusak */
+:root[data-style="apple"] .side { background: color-mix(in srgb, var(--panel) 78%, transparent); -webkit-backdrop-filter: saturate(180%) blur(22px); backdrop-filter: saturate(180%) blur(22px); }
+:root[data-style="apple"] :is(.card, .stat) { border-color: transparent; box-shadow: none; }
+:root[data-style="apple"] .side nav a.active { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: none; }
+:root[data-style="apple"] .btn { border-color: transparent; background: var(--panel2); }
+:root[data-style="apple"] .btn.primary { background: var(--accent); }
+:root[data-style="apple"] .btn.ghost { background: transparent; }
+:root[data-style="apple"] body { font-size: 13.5px; }
+
+/* ------------------------------------------------------------ tas: granit, aktif ogede kilit tasi isareti */
+:root[data-style="stone"] .side nav a.active { box-shadow: none; background: color-mix(in srgb, var(--accent) 14%, transparent); }
+:root[data-style="stone"] .side nav a.active::after { content: ""; position: absolute; right: 10px; top: 50%; width: 9px; height: 11px; margin-top: -5px; background: var(--accent); clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+:root[data-style="stone"] :is(.card, .stat) { border-color: var(--line-strong); }
+:root[data-style="stone"] :is(h1, h3) { letter-spacing: .01em; }
+
+/* ------------------------------------------------------------ akis: ince ray, uzerine gelince acilir */
+@media (min-width: 761px) {
+  :root[data-style="flow"] .app { grid-template-columns: 72px 1fr; }
+  :root[data-style="flow"] .side { width: 72px; z-index: 30; overflow: hidden; transition: width .28s var(--ease, ease), box-shadow .28s; }
+  :root[data-style="flow"] .side:hover, :root[data-style="flow"] .side:focus-within { width: 232px; box-shadow: var(--shadow), 8px 0 28px -12px rgba(0, 0, 0, .35); }
+  :root[data-style="flow"] .side :is(.nav-title, .local, .side-foot, .brand b, .brand #host, .side nav a span) { opacity: 0; white-space: nowrap; transition: opacity .18s; }
+  :root[data-style="flow"] .side:is(:hover, :focus-within) :is(.nav-title, .local, .side-foot, .brand b, .brand #host, .side nav a span) { opacity: 1; transition-delay: .08s; }
+  :root[data-style="flow"] .side nav a { white-space: nowrap; }
+}
+:root[data-style="flow"] .btn { border-radius: var(--pill); }
+:root[data-style="flow"] .side nav a.active { background: color-mix(in srgb, var(--accent) 16%, transparent); box-shadow: none; }
+:root[data-style="flow"] :is(.card, .stat) { border-color: transparent; }

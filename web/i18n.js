@@ -43,6 +43,7 @@ const EN = {
   "Şebeke (AC)": "Mains (AC)", "Bağlı": "Plugged in", "Bağlı değil": "Unplugged", "Pil": "Battery", "Şarj oluyor": "Charging", "Boşalıyor": "Discharging", "Dolu": "Full",
   // ayarlar
   "Görünüm": "Appearance", "Dil": "Language", "Tema": "Theme", "Açık tema": "Light", "Koyu tema": "Dark", "Otomatik (sistem)": "Auto (system)", "Vurgu rengi": "Accent color", "Mavi": "Blue", "Yeşil": "Green", "Mor": "Purple", "Turuncu": "Orange", "Pembe": "Pink",
+  "Görünüm stili": "Visual style", "Klasik": "Classic", "Sakin": "Calm", "Konsol": "Console", "Cesur": "Bold", "Apple": "Apple", "Taş": "Stone", "Akış": "Flow",
   "Yoğunluk": "Density", "Rahat": "Comfortable", "Sıkışık": "Compact", "Animasyonlar": "Animations", "Animasyon açık": "Animations on", "Animasyon kapalı": "Animations off", "Açılış sayfası": "Start page",
   "Bu tarayıcıda saklanır.": "Saved in this browser.", "Dil değişince sayfa yenilenir.": "The page reloads when the language changes.",
   "Güç": "Power", "Sunucu gücü": "Server power", "Sunucuyu kapat": "Shut down server", "Zamanlı kapatma / yeniden başlatma": "Scheduled shutdown / restart", "Dakika sonra": "Minutes from now", "Zamanla": "Schedule", "Zamanlamayı iptal et": "Cancel schedule",
