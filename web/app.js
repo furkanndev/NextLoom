@@ -537,8 +537,9 @@ function addPwToggle() {
   document.querySelectorAll("input[type=password]:not([data-pw])").forEach((inp) => {
     inp.dataset.pw = "1";
     const wrap = h("span", { class: "pwwrap" });
-    const b = h("button", { type: "button", class: "pwtoggle", "aria-label": "Parolayı göster veya gizle", tabindex: "-1" }, "Göster");
-    b.onclick = () => { const show = inp.type === "password"; inp.type = show ? "text" : "password"; b.textContent = show ? "Gizle" : "Göster"; inp.focus(); };
+    const EYE = "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z", EYE_OFF = "M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 4l16 16";
+    const b = h("button", { type: "button", class: "pwtoggle", "aria-label": "Parolayı göster veya gizle", title: "Göster / gizle", tabindex: "-1" }, svgIcon(EYE));
+    b.onclick = () => { const show = inp.type === "password"; inp.type = show ? "text" : "password"; b.replaceChildren(svgIcon(show ? EYE_OFF : EYE)); inp.focus(); };
     inp.replaceWith(wrap); wrap.append(inp, b);
   });
 }
