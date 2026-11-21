@@ -167,12 +167,18 @@
   td:empty { display: none; }
   td.acts { justify-content: flex-end; flex-wrap: wrap; }
   td.wrap, table.mini td.wrap { min-width: 0; }
-  #v-files table { display: table; }
-  #v-files thead { display: table-header-group; } #v-files tbody { display: table-row-group; } #v-files tr { display: table-row; padding: 0; }
-  #v-files td, #v-files th { display: table-cell; text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  /* Dosyalar: her dosya bir kart; ad tam satir, altinda boyut + tarih, en altta dugmeler */
+  #v-files table, #v-files tbody { display: block; }
+  #v-files thead { display: none; }
+  #v-files tr { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
+  #v-files td { display: block; padding: 0; border: 0; text-align: left; white-space: normal; }
   #v-files td::before { content: none; }
-  #v-files td.name { display: flex; }
-  #v-files .files td { white-space: normal; overflow-wrap: anywhere; }
+  #v-files td.name { grid-column: 1 / -1; display: flex; justify-content: flex-start; align-items: center; gap: 8px; padding: 4px 0; font-size: 15px; overflow-wrap: anywhere; }
+  #v-files td:nth-child(2), #v-files td:nth-child(3) { color: var(--muted); font-size: 12px; }
+  #v-files td:empty { display: none; }
+  #v-files td.acts { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-start; padding-top: 6px; }
+  #v-files td.acts .btn { padding: 5px 12px; font-size: 13px; white-space: nowrap; }
+  #v-files td[colspan] { grid-column: 1 / -1; }
   .badge, .pill, .chip { white-space: nowrap; flex: none; }
   .check > :first-child { min-width: 0; flex: 1 1 auto; }
   .kv { flex-wrap: wrap; }
