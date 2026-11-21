@@ -5,3 +5,6 @@ dist/
 build/
 *.spec
 panel_config.json
+
+# Windows klasor meta dosyasi (kisisel yol icerir)
+desktop.ini
