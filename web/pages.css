@@ -63,3 +63,4 @@ svg.dg { width: 100%; height: auto; max-height: 300px; display: block; fill: non
 .toc-h { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 10px 10px 4px; } .toc-h:first-child { padding-top: 4px; }
 @media (max-width: 860px) { .toc-h { display: none; } }
 @media (max-width: 640px) { .fig { overflow-x: auto; } svg.dg { min-width: 560px; max-height: none; } }
+code.fp { display: block; font: 11px/1.5 ui-monospace, Consolas, monospace; word-break: break-all; background: var(--panel2); padding: 8px 10px; border-radius: 8px; }

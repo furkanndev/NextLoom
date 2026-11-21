@@ -1,4 +1,4 @@
-"""NextLoom - servis parolalari: panelden parola sifirlama (Gitea, Filebrowser, qBittorrent) ve digerleri icin yonlendirme.
+"""NextLoom - servis parolalari ve cihaz sertifikasi: panelden parola sifirlama (Gitea, Filebrowser, qBittorrent) ve digerleri icin yonlendirme.
 
 Her uygulama parolasini kendi veritabaninda tutar; panel yalnizca guvenilir bir komut satiri/yapilandirma yolu olanlari degistirir.
 Yeni parola hicbir yere (gunluk dahil) yazilmaz. Islem icin panel parolasi yeniden dogrulanir.
@@ -112,5 +112,35 @@ def register(app, core):
             return F.bad("Parola değiştirilemedi: " + out.replace(new, "***").strip()[-200:], 500)
         return web.json_response({"ok": True})
 
+    # ---- Caddy kok sertifikasi (cihaza kurulum icin). Yalnizca GENEL sertifika; ozel anahtar sunucuda kalir.
+    ca_path = F.EV / "caddy" / "data" / "caddy" / "pki" / "authorities" / "local" / "root.crt"
+
+    def ca_text():
+        try:
+            return ca_path.read_text()
+        except OSError:
+            return None
+
+    async def ca_download(request):
+        txt = ca_text()
+        if not txt or "BEGIN CERTIFICATE" not in txt:
+            raise web.HTTPNotFound(text="Sertifika bulunamadı.")
+        return web.Response(text=txt, content_type="application/x-x509-ca-cert",
+                            headers={"Content-Disposition": 'attachment; filename="NextLoom-Caddy-CA.crt"'})
+
+    async def ca_info(request):
+        txt = ca_text()
+        if not txt:
+            return web.json_response({"ok": False})
+        m = re.search(r"-----BEGIN CERTIFICATE-----(.+?)-----END CERTIFICATE-----", txt, re.S)
+        try:
+            der = base64.b64decode("".join(m.group(1).split()))
+        except Exception:  # noqa: BLE001
+            return web.json_response({"ok": False})
+        fp = hashlib.sha256(der).hexdigest().upper()
+        return web.json_response({"ok": True, "sha256": ":".join(fp[i:i + 2] for i in range(0, len(fp), 2))})
+
+    r.add_get("/ca.crt", ca_download)
+    r.add_get("/api/ca-info", ca_info)
     r.add_get("/api/svcpass", info)
     r.add_post("/api/svcpass/{name}", change)

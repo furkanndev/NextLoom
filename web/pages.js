@@ -183,6 +183,7 @@ PAGES.settings = async () => {
     card("Sunucu kullanıcı parolası", h("p", { class: "muted small" }, `Kullanıcı: ${info.linux_user || "-"}. SSH, Uzak Masaüstü (RDP) ve Cockpit girişi için geçerlidir.`), l4, l5, m2, b2,
       h("p", { class: "muted small" }, "Kullanıcı adı panelden değiştirilemez: panel, otomatik giriş, Samba ve Docker yolları bu ada bağlıdır. Güvenli adımlar için Yardım > Hesap yönetimi bölümüne bakın.")),
     card("Oturumlar", row("Açık oturum sayısı", String(info.sessions ?? "-")), ...sessionRows(info.session_list || []), h("p", { class: "muted small" }, "Oturumlar 12 saat sonra kendiliğinden kapanır. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve panel parolasını değiştirin."), rev),
+    await certCard(),
     appearanceCard(), powerCard(), await autoRebootCard(), await notifyCard()));
 };
 
@@ -197,6 +198,22 @@ function sessionRows(list) {
     s.current ? badge("ok", "Bu oturum") : h("button", { class: "btn small danger", onclick: async () => {
       const r = await postJson("/api/settings/revoke-session", { id: s.id }); toast(r.ok ? "Oturum kapatıldı" : r.error || "Başarısız"); PAGES.settings();
     } }, "Kapat")));
+}
+
+async function certCard() {
+  const ca = await getJson("/api/ca-info");
+  if (!ca || !ca.ok) return null;
+  const steps = {
+    iphone: ["Aşağıdaki 'Sertifikayı indir' düğmesine Safari'den basın ve 'İzin ver' deyin.", "Ayarlar > Genel > VPN ve Aygıt Yönetimi > NextLoom/Caddy Local Authority profilini yükleyin.", "Ayarlar > Genel > Hakkında > Sertifika Güven Ayarları'nda sertifikayı açın."],
+    android: ["Aşağıdaki 'Sertifikayı indir' düğmesine Chrome'dan basın (NextLoom-Caddy-CA.crt dosyası iner).", "Ayarlar > Güvenlik ve gizlilik > Diğer güvenlik ayarları > Şifreleme ve kimlik bilgileri > Sertifika yükle > CA sertifikası'nı açın (menü adı marka/sürüme göre değişir; arama kutusuna 'sertifika' yazın).", "'Yine de yükle' uyarısını onaylayıp indirilen dosyayı seçin."],
+  };
+  const list = h("ol", { class: "steps" }); const show = (k) => list.replaceChildren(...steps[k].map((x) => h("li", {}, h("span", {}, x))));
+  const dev = /Android/i.test(navigator.userAgent) ? "android" : "iphone"; show(dev);
+  return card("Cihaza sertifika kur (Android / iPhone)",
+    h("p", { class: "muted small" }, "Tarayıcının 'bağlantı gizli değil' uyarısını kalıcı olarak kaldırır. Bu genel sertifikadır; özel anahtar sunucuda kalır."),
+    seg([["iphone", "iPhone / iPad"], ["android", "Android"]], dev, show), list,
+    h("div", { class: "acts-row" }, h("a", { class: "btn primary", href: "/ca.crt" }, "Sertifikayı indir")),
+    h("p", { class: "muted small" }, "Parmak izi (SHA-256), kurarken karşılaştırabilirsiniz:"), h("code", { class: "fp" }, ca.sha256));
 }
 
 /* ---------- Gorunum + Dil + Guc (Ayarlar) ---------- */

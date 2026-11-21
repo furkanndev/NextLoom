@@ -73,3 +73,6 @@ Object.assign(EN, {
 });
 Object.assign(EN, { "Monitör (x11vnc)": "Monitor (x11vnc)", "RDP oturumu (xrdp)": "RDP session (xrdp)", "RDP oturumu": "RDP session", "Ekran kaynağı": "Screen source",
   "Açık bir RDP oturumu yok. Önce bir cihazdan Uzak Masaüstü (RDP) ile bağlanın.": "There is no open RDP session. Connect first from a device with Remote Desktop (RDP).", "Sık sorulan sorular": "Frequently asked questions" });
+Object.assign(EN, { "Cihaza sertifika kur (Android / iPhone)": "Install certificate on device (Android / iPhone)", "Sertifikayı indir": "Download certificate", "iPhone / iPad": "iPhone / iPad",
+  "Tarayıcının 'bağlantı gizli değil' uyarısını kalıcı olarak kaldırır. Bu genel sertifikadır; özel anahtar sunucuda kalır.": "Permanently removes the browser's 'connection is not private' warning. This is the public certificate; the private key stays on the server.",
+  "Parmak izi (SHA-256), kurarken karşılaştırabilirsiniz:": "Fingerprint (SHA-256), which you can compare while installing:", "Güvenlik uyarısı mı alıyorsunuz? Sertifikayı indirin": "Getting a security warning? Download the certificate" });
