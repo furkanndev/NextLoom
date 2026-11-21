@@ -81,3 +81,27 @@ async function notifyCard() {
       h("button", { class: "btn primary", onclick: async () => { msg.textContent = ""; const r = await postJson("/api/settings/notify", body()); if (r.ok) { toast("Kaydedildi"); pw.value = token.value = ""; } else msg.textContent = r.error || "Başarısız."; } }, "Kaydet"),
       h("button", { class: "btn", onclick: async () => { msg.textContent = ""; const r = await postJson("/api/settings/notify/test", { password: pw.value }); if (r.error) msg.textContent = r.error; else toast(r.ok ? "Test bildirimi gönderildi" : "Gönderilemedi: " + r.info); } }, "Test gönder")));
 }
+
+/* ---------- Servis parolasi (Servisler sayfasi, "Parola" dugmesi) ---------- */
+let SVCPASS = null;
+PAGES.svcPassword = async (x) => {
+  if (!SVCPASS) SVCPASS = await getJson("/api/svcpass") || { services: {}, generic: "" };
+  const m = SVCPASS.services[x.name];
+  const open = x.port && x.state === "running" ? h("a", { class: "btn small", href: `${x.scheme}://${location.hostname}:${x.port}`, target: "_blank", rel: "noopener" }, "Uygulamayı aç") : null;
+  if (!m || m.mode === "manual") {
+    await modal(x.label + " parolası", [h("p", {}, (m && m.hint) || SVCPASS.generic), open], [{ label: "Kapat", value: "x" }]); return;
+  }
+  const mk = (label, type, ac) => { const i = h("input", { type, autocomplete: ac || "off" }); return [h("label", { class: "fld" }, h("span", {}, label), i), i]; };
+  const [lu, user] = m.user ? mk("Uygulamadaki kullanıcı adı", "text") : [null, null];
+  const [ln, nw] = mk(`Yeni parola (en az ${m.min || 8} karakter)`, "password", "new-password");
+  const [lp, pp] = mk("Panel parolası (doğrulama)", "password", "current-password");
+  const note = m.mode === "samba" ? "Samba yeniden oluşturulur ve açık ağ bağlantıları kopar."
+    : x.name === "qbittorrent" || x.name === "hlapp-filebrowser" ? "Servis birkaç saniyeliğine durup yeniden başlar." : "Parola hemen değişir.";
+  const v = await modal(x.label + " parolasını değiştir", [h("p", { class: "muted" }, note), lu, ln, lp], [{ label: "Vazgeç", value: "no" }, { label: "Değiştir", value: "ok", kind: "primary" }]);
+  if (v !== "ok") return;
+  if (m.user && !user.value.trim()) { toast("Kullanıcı adı gerekli"); return; }
+  toast("Parola değiştiriliyor...");
+  const r = m.mode === "samba" ? await postJson("/api/settings/samba-password", { panel_password: pp.value, new: nw.value })
+    : await postJson("/api/svcpass/" + x.name, { panel_password: pp.value, new: nw.value, user: user ? user.value.trim() : "" });
+  toast(r.ok ? x.label + " parolası değişti" : r.error || "Başarısız");
+};

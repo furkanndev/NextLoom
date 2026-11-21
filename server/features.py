@@ -4,6 +4,7 @@ app.py tarafindan `register(app, core)` ile baglanir. `core` = app modulu (run, 
 Hicbir parola/deger gunluge yazilmaz.
 """
 import asyncio
+import hashlib
 import json
 import os
 import pwd
@@ -107,9 +108,49 @@ def register(app, core):
     r = app.router
     audit = core.audit
 
+    def device_name(ua: str) -> str:
+        """User-Agent'tan okunabilir cihaz/tarayici adi."""
+        u = ua or ""
+        if "NextLoom" in u or "pywebview" in u.lower():
+            os_ = "Masaüstü uygulaması"
+        elif "iPhone" in u:
+            os_ = "iPhone"
+        elif "iPad" in u:
+            os_ = "iPad"
+        elif "Android" in u:
+            os_ = "Android"
+        elif "Windows" in u:
+            os_ = "Windows"
+        elif "Mac OS X" in u or "Macintosh" in u:
+            os_ = "Mac"
+        elif "CrOS" in u:
+            os_ = "ChromeOS"
+        elif "Linux" in u:
+            os_ = "Linux"
+        else:
+            os_ = "Bilinmeyen cihaz"
+        for key, name in (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("CriOS", "Chrome"), ("FxiOS", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari")):
+            if key in u:
+                return f"{os_} · {name}"
+        return os_
+
+    def session_list(request):
+        mine = request.cookies.get("hl_session")
+        now = time.time()
+        out = []
+        for tok, exp in list(core.SESSIONS.items()):
+            if exp <= now:
+                continue
+            m = core.SESSION_META.get(tok) or {}
+            out.append({"id": hashlib.sha256(tok.encode()).hexdigest()[:12], "current": tok == mine, "ip": m.get("ip", "?"),
+                        "device": device_name(m.get("ua", "")), "login": m.get("t"), "seen": m.get("seen"), "expires": int(exp)})
+        out.sort(key=lambda x: (not x["current"], -(x["seen"] or 0)))
+        return out
+
     async def settings_info(request):
         s = settings(core)
         return web.json_response({"linux_user": USER, "sessions": len([1 for e in core.SESSIONS.values() if e > time.time()]),
+                                  "session_list": session_list(request),
                                   "env_file": ENV_FILE.exists(), "compose_dir": str(EV), "auto_backup": s["auto_backup"],
                                   "retention": s["retention"]})
 
@@ -129,6 +170,7 @@ def register(app, core):
         for t in list(core.SESSIONS):
             if t != mine:
                 core.SESSIONS.pop(t, None)
+                core.SESSION_META.pop(t, None)
         audit(request, "ayar.panel_parolasi", "değiştirildi; diğer oturumlar kapatıldı")
         return web.json_response({"ok": True})
 
@@ -181,10 +223,26 @@ def register(app, core):
         for t in list(core.SESSIONS):
             if t != mine:
                 core.SESSIONS.pop(t, None)
+                core.SESSION_META.pop(t, None)
                 n += 1
         audit(request, "ayar.oturumlar_kapatildi", f"{n} oturum")
         return web.json_response({"ok": True, "closed": n})
 
+    async def revoke_one(request):
+        b = await request.json()
+        sid = str(b.get("id", ""))
+        mine = request.cookies.get("hl_session")
+        for t in list(core.SESSIONS):
+            if hashlib.sha256(t.encode()).hexdigest()[:12] == sid:
+                if t == mine:
+                    return bad("Kendi oturumunuzu kapatmak için Çıkış düğmesini kullanın.")
+                core.SESSIONS.pop(t, None)
+                core.SESSION_META.pop(t, None)
+                audit(request, "ayar.oturum_kapatildi", "tek oturum")
+                return web.json_response({"ok": True})
+        return bad("Oturum bulunamadı.", 404)
+
+    r.add_post("/api/settings/revoke-session", revoke_one)
     r.add_get("/api/settings/info", settings_info)
     r.add_post("/api/settings/panel-password", set_panel_password)
     r.add_post("/api/settings/linux-password", set_linux_password)
@@ -411,7 +469,15 @@ def register(app, core):
                 ports[port] = ports[port] and local
         res["ports"] = sorted(({"port": int(p), "local": v} for p, v in ports.items() if p.isdigit()), key=lambda x: x["port"])
         rc, out = await sh("who", timeout=5)
-        res["sessions"] = [ln.split()[0] + " " + ln.split()[1] for ln in out.splitlines() if ln.strip()][:10]
+        sess = []
+        for ln in out.splitlines():
+            c = ln.split()
+            if len(c) < 2:
+                continue
+            m = re.search(r"\(([^)]*)\)\s*$", ln)
+            kind = "SSH" if c[1].startswith("pts/") else "Yerel ekran" if c[1].startswith(("tty", ":")) else c[1]
+            sess.append({"user": c[0], "tty": c[1], "kind": kind, "from": m.group(1) if m else "", "since": " ".join(c[2:4])})
+        res["sessions"] = sess[:15]
         res["t"] = int(time.time())
         return res
 

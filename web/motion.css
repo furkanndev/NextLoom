@@ -41,7 +41,7 @@ dialog[open] { animation: pop .26s var(--spring); }
 dialog::backdrop { animation: fade .22s ease-out; }
 .toast { transition: opacity .25s, transform .35s var(--spring); }
 .sheet #moreList { animation: slideUp .28s var(--spring); }
-.bar a { transition: color .2s, transform .15s var(--ease); } .bar a:active { transform: scale(.9); }
+nav.bar a { transition: color .2s, transform .15s var(--ease); } nav.bar a:active { transform: scale(.9); }
 
 .skel { background: linear-gradient(90deg, var(--panel) 0, var(--panel2) 40%, var(--panel) 80%); background-size: 600px 100%; animation: shimmer 1.3s infinite linear; min-height: 120px; border-radius: 12px; border: 1px solid var(--line); }
 

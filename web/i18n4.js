@@ -55,3 +55,19 @@ Object.assign(EN, {
   "Tam ekran açılamadı": "Could not open fullscreen", "Tam ekran bu tarayıcıda desteklenmiyor": "Fullscreen is not supported in this browser",
   "Tarayıcı panoyu okumaya izin vermedi: Ctrl+Shift+V ile yapıştırın": "The browser did not allow reading the clipboard: paste with Ctrl+Shift+V",
 });
+
+Object.assign(EN, {
+  "Parola": "Password", "Kapat": "Close", "Bu oturum": "This session", "Oturum kapatıldı": "Session closed", "Uygulamayı aç": "Open app", "Kullanıcı": "User", "Nereden": "From", "Başlangıç": "Since", "yerel": "local",
+  "Uygulamadaki kullanıcı adı": "Username in the app", "Kullanıcı adı gerekli": "Username required", "Parola değiştiriliyor...": "Changing password...", "Değiştir": "Change", "Tür": "Type",
+  "Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve panel parolasını değiştirin.": "If you see a device you do not recognise, close its session and change the panel password.",
+  "Servis birkaç saniyeliğine durup yeniden başlar.": "The service stops for a few seconds and restarts.", "Parola hemen değişir.": "The password changes immediately.",
+  "Samba yeniden oluşturulur ve açık ağ bağlantıları kopar.": "Samba is recreated and open network connections drop.",
+  "Bu uygulamanın parolası kendi arayüzünde (profil veya ayarlar sayfası) değiştirilir; panel bu uygulamanın veritabanına güvenli biçimde ulaşamıyor.": "This app's password is changed in its own interface (profile or settings page); the panel cannot safely reach its database.",
+  "Jellyfin'i açın: sağ üstte profil simgesi > Profil > Parola.": "Open Jellyfin: profile icon at top right > Profile > Password.",
+  "Portainer'ı açın: sol altta kullanıcı adınız > Account > Change password.": "Open Portainer: your username at bottom left > Account > Change password.",
+  "Open WebUI'yi açın: sol altta adınız > Ayarlar > Hesap > Parolayı değiştir.": "Open Open WebUI: your name at bottom left > Settings > Account > Change password.",
+  "Uptime Kuma'yı açın: sağ üstte profil > Ayarlar > Güvenlik > Parolayı değiştir.": "Open Uptime Kuma: profile at top right > Settings > Security > Change password.",
+  "Syncthing'i açın: Eylemler > Ayarlar > Arayüz > GUI Kimlik Doğrulama Kullanıcısı/Parolası.": "Open Syncthing: Actions > Settings > GUI > GUI Authentication User/Password.",
+  "Tailscale'in parolası yoktur; hesabınıza tarayıcıdan giriş yapılır (tailscale.com).": "Tailscale has no password; you sign in to your account in the browser (tailscale.com).",
+  "Bu servisin ayrı bir parolası yoktur.": "This service has no separate password.", "Caddy'nin parolası yoktur.": "Caddy has no password.",
+});

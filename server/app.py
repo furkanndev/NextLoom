@@ -114,6 +114,7 @@ def set_password_cli() -> None:
 
 
 SESSIONS: dict[str, float] = {}
+SESSION_META: dict[str, dict] = {}   # jeton -> {ip, ua, t (giris), seen (son istek)}; yalnizca bellekte
 FAILS: dict[str, tuple[int, float]] = {}
 
 
@@ -147,7 +148,11 @@ def session_ok(request: web.Request) -> bool:
         return False
     if exp < time.time():
         SESSIONS.pop(tok, None)
+        SESSION_META.pop(tok, None)
         return False
+    m = SESSION_META.get(tok)
+    if m and time.time() - m["seen"] > 30:
+        m["seen"] = int(time.time())
     return True
 
 
@@ -216,6 +221,12 @@ async def api_login(request):
     audit(request, "giris.basarili")
     tok = secrets.token_urlsafe(32)
     SESSIONS[tok] = time.time() + SESSION_TTL
+    now = int(time.time())
+    SESSION_META[tok] = {"ip": ip, "ua": request.headers.get("User-Agent", "")[:300], "t": now, "seen": now}
+    for old in [k for k, e in SESSIONS.items() if e < time.time()]:   # suresi dolanlari temizle
+        SESSIONS.pop(old, None)
+    for k in [k for k in SESSION_META if k not in SESSIONS]:
+        SESSION_META.pop(k, None)
     resp = web.json_response({"ok": True})
     resp.set_cookie("hl_session", tok, max_age=SESSION_TTL, httponly=True, secure=True, samesite="Strict", path="/")
     return resp
@@ -224,6 +235,7 @@ async def api_login(request):
 async def api_logout(request):
     audit(request, "cikis")
     SESSIONS.pop(request.cookies.get("hl_session", ""), None)
+    SESSION_META.pop(request.cookies.get("hl_session", ""), None)
     resp = web.json_response({"ok": True})
     resp.del_cookie("hl_session", path="/")
     return resp
@@ -752,6 +764,7 @@ def make_app():
     import notify
     import updates
     import autoreboot
+    import credentials
     features.register(app, sys.modules[__name__])
     catalog.register(app, sys.modules[__name__])
     system.register(app, sys.modules[__name__])
@@ -759,6 +772,7 @@ def make_app():
     notify.register(app, sys.modules[__name__])
     updates.register(app, sys.modules[__name__])
     autoreboot.register(app, sys.modules[__name__])
+    credentials.register(app, sys.modules[__name__])
     r.add_get("/", index)
     r.add_static("/", WEB, follow_symlinks=False)
     app.cleanup_ctx.append(sampler)

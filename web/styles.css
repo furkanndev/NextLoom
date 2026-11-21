@@ -74,7 +74,7 @@
 /* ------------------------------------------------------------ ortak bilesen kurallari (classic haric) */
 :root[data-style]:not([data-style="classic"]) body { font-family: var(--font, system-ui, "Segoe UI", Roboto, sans-serif); }
 :root[data-style]:not([data-style="classic"]) :is(h1, h3, .brand b, .stat .v) { font-family: var(--font-display, inherit); }
-:root[data-style]:not([data-style="classic"]) :is(.btn, input[type=text], input[type=password], input[type=number], select, .side nav a, .seg, .alert, .opt, .banner, .bar a) { border-radius: var(--radius); }
+:root[data-style]:not([data-style="classic"]) :is(.btn, input[type=text], input[type=password], input[type=number], select, .side nav a, .seg, .alert, .opt, .banner, nav.bar a) { border-radius: var(--radius); }
 :root[data-style]:not([data-style="classic"]) :is(.stat, .card, .skel, .term, .screen) { border-radius: var(--radius-lg); }
 :root[data-style]:not([data-style="classic"]) :is(dialog, .login-card) { border-radius: var(--radius-xl); }
 :root[data-style]:not([data-style="classic"]) :is(.chip, .pill, .toast) { border-radius: var(--pill); }
@@ -145,12 +145,22 @@
 @media (max-width: 760px) {
   /* Safari: html/body 'height:100%' sabit alt menuyu arac cubugunun arkasinda birakabiliyor; sayfa dogal olarak uzasin (Calyptra'daki gibi) */
   html, body { height: auto; min-height: 100%; overflow-x: hidden; max-width: 100%; }
-  .bar { bottom: 0; -webkit-transform: translateZ(0); transform: translateZ(0); }
+  nav.bar { bottom: 0; -webkit-transform: translateZ(0); transform: translateZ(0); }
   .app { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
-  .bar { padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
+  nav.bar { padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
   .sheet { bottom: calc(62px + env(safe-area-inset-bottom)); }
-  .side-foot { top: calc(8px + env(safe-area-inset-top)); }
-  .main { padding-top: calc(48px + env(safe-area-inset-top)); padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
+  /* ust serit: tam genislikte dolu zemin; icerik altinda kayarken yazilarla ust uste binmesin */
+  .side-foot { top: 0; left: 0; right: 0; padding: calc(8px + env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left));
+    justify-content: flex-end; align-items: center; gap: 10px; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .side-foot .ver { margin: 0; }
+  /* tasan yazilar: kartlar icerigi sarsin, tablolar kartin icinde yana kayabilsin */
+  .card, .stat, .alert, .kv, .check { min-width: 0; overflow-wrap: anywhere; }
+  .card > table, .card .scroll { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table.mini th, table.mini td { white-space: normal; padding: 6px 8px; }
+  .kv { flex-wrap: wrap; }
+  .svc-top .ell { white-space: normal; }
+  .grid2 { grid-template-columns: minmax(0, 1fr); }
+  .main { padding-top: calc(56px + env(safe-area-inset-top)); padding-left: max(14px, env(safe-area-inset-left)); padding-right: max(14px, env(safe-area-inset-right)); }
   #v-terminal:not([hidden]) { height: calc(var(--vvh, 100dvh) - 150px - env(safe-area-inset-bottom)); min-height: 300px; }
   #v-terminal:fullscreen { height: var(--vvh, 100dvh); }
   .term-tools { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; flex: none; }

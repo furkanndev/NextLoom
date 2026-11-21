@@ -64,7 +64,9 @@ async function secLoad(force) {
         h("tbody", {}, ...s.ufw_rules.map((r) => h("tr", {}, h("td", {}, r.to), h("td", {}, r.action), h("td", { class: r.from.startsWith("Anywhere") ? "warn-t" : "" }, r.from), h("td", {}, r.note))))))),
       card("Dinleyen portlar", h("p", { class: "muted small" }, "Yerel = yalnızca sunucunun kendisi; Ağ = diğer cihazlar da erişebilir."),
         h("div", { class: "chips" }, ...s.ports.map((p) => h("span", { class: "chip" }, h("span", { class: "dot " + (p.local ? "on" : "warn") }), p.port + (p.local ? " yerel" : " ağ")))),
-        h("h3", { style: "margin-top:14px" }, "Açık oturumlar"), h("div", { class: "muted" }, s.sessions.join("  |  ") || "-"))));
+        h("h3", { style: "margin-top:14px" }, "Açık oturumlar"),
+        s.sessions.length ? h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Tür", "Kullanıcı", "Nereden", "Başlangıç"].map((x) => h("th", {}, x)))),
+          h("tbody", {}, ...s.sessions.map((x) => h("tr", {}, h("td", {}, x.kind), h("td", {}, x.user), h("td", {}, x.from || "yerel"), h("td", {}, x.since)))))) : h("div", { class: "muted" }, "-"))));
 }
 PAGES.__secRefresh = () => secLoad(true);
 
@@ -134,7 +136,7 @@ async function bkDelete(name) { if (await confirmBox(name + " silinsin mi?", "Ye
 const AUDIT_LABELS = { "giris.basarili": "Giriş yapıldı", "giris.basarisiz": "Başarısız giriş", cikis: "Çıkış yapıldı", "servis.start": "Servis başlatıldı", "servis.stop": "Servis durduruldu",
   "servis.restart": "Servis yeniden başlatıldı", "guc.reboot": "Sunucu yeniden başlatıldı", "guc.poweroff": "Sunucu kapatıldı", "dosya.yukle": "Dosya yüklendi", "dosya.mkdir": "Klasör oluşturuldu",
   "dosya.delete": "Silindi", "dosya.rename": "Yeniden adlandırıldı", "ayar.panel_parolasi": "Panel parolası değişti", "ayar.linux_parolasi": "Sunucu kullanıcı parolası değişti",
-  "ayar.samba_parolasi": "Samba parolası değişti", "ayar.oturumlar_kapatildi": "Diğer oturumlar kapatıldı", "yedek.olusturuldu": "Yedek alındı", "yedek.silindi": "Yedek silindi",
+  "ayar.samba_parolasi": "Samba parolası değişti", "ayar.oturumlar_kapatildi": "Diğer oturumlar kapatıldı", "ayar.oturum_kapatildi": "Bir oturum kapatıldı", "ayar.servis_parolasi": "Servis parolası değişti", "yedek.olusturuldu": "Yedek alındı", "yedek.silindi": "Yedek silindi",
   "yedek.indirme_izni": "Yedek indirme izni", "yedek.ayar": "Yedek ayarı", "yedek.hata": "Yedek hatası", "docker.temizlik": "Docker temizliği",
   "sistem.start": "Sistem servisi başlatıldı", "sistem.stop": "Sistem servisi durduruldu", "sistem.restart": "Sistem servisi yeniden başlatıldı", "sistem.enable": "Servis açılışa eklendi", "sistem.disable": "Servis açılıştan çıkarıldı",
   "guc.zamanla": "Zamanlı güç işlemi", "guc.zamanlama_iptal": "Zamanlı güç işlemi iptal",
@@ -190,9 +192,22 @@ PAGES.settings = async () => {
     card("Sunucu kullanıcı parolası", h("p", { class: "muted small" }, `Kullanıcı: ${info.linux_user || "-"}. SSH, Uzak Masaüstü (RDP) ve Cockpit girişi için geçerlidir.`), l4, l5, m2, b2,
       h("p", { class: "muted small" }, "Kullanıcı adı panelden değiştirilemez: panel, otomatik giriş, Samba ve Docker yolları bu ada bağlıdır. Güvenli adımlar için Yardım > Hesap yönetimi bölümüne bakın.")),
     SERVER.caps.samba ? card("Samba (ağ sürücüsü) parolası", h("p", { class: "muted small" }, "Windows'ta ağ sürücüsüne bağlanırken kullanılan parola. Sunucudaki .env dosyası güncellenir."), l6, l7, m3, b3) : null,
-    card("Oturumlar", row("Açık oturum sayısı", String(info.sessions ?? "-")), h("p", { class: "muted small" }, "Oturumlar 12 saat sonra kendiliğinden kapanır."), rev),
+    card("Oturumlar", row("Açık oturum sayısı", String(info.sessions ?? "-")), ...sessionRows(info.session_list || []), h("p", { class: "muted small" }, "Oturumlar 12 saat sonra kendiliğinden kapanır. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve panel parolasını değiştirin."), rev),
     appearanceCard(), powerCard(), await autoRebootCard(), await notifyCard()));
 };
+
+function ago(t) {
+  if (!t) return "-"; const d = Math.max(0, Date.now() / 1000 - t);
+  return d < 60 ? "az önce" : d < 3600 ? Math.floor(d / 60) + " dk önce" : d < 86400 ? Math.floor(d / 3600) + " sa önce" : fmtTime(t);
+}
+function sessionRows(list) {
+  return list.map((s) => h("div", { class: "check sess" },
+    h("div", { class: "grow" }, h("b", {}, s.device + (s.current ? " (bu cihaz)" : "")),
+      h("div", { class: "muted small" }, "Adres: " + s.ip + " · Giriş: " + fmtTime(s.login) + " · Son işlem: " + ago(s.seen))),
+    s.current ? badge("ok", "Bu oturum") : h("button", { class: "btn small danger", onclick: async () => {
+      const r = await postJson("/api/settings/revoke-session", { id: s.id }); toast(r.ok ? "Oturum kapatıldı" : r.error || "Başarısız"); PAGES.settings();
+    } }, "Kapat")));
+}
 
 /* ---------- Gorunum + Dil + Guc (Ayarlar) ---------- */
 function seg(options, current, onPick) {

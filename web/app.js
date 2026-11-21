@@ -254,7 +254,8 @@ function svcCard(x, i) {
       on ? act("stop", "Durdur", "danger") : null),
     h("div", { class: "acts sub" },
       h("button", { class: "btn small ghost", disabled: missing, onclick: () => showLogs(x) }, "Loglar"),
-      x.compose ? h("button", { class: "btn small ghost", disabled: busy, onclick: () => svcImageUpdate(x) }, "İmajı güncelle") : null));
+      x.compose ? h("button", { class: "btn small ghost", disabled: busy, onclick: () => svcImageUpdate(x) }, "İmajı güncelle") : null,
+      PAGES.svcPassword ? h("button", { class: "btn small ghost", disabled: missing, onclick: () => PAGES.svcPassword(x) }, "Parola") : null));
 }
 async function svcImageUpdate(x) {
   const pw = await askPassword(x.label + " güncellensin mi?", "En yeni imaj indirilir ve servis yeni sürümle yeniden başlatılır. Verileriniz korunur; birkaç dakika sürebilir."); if (!pw) return;

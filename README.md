@@ -55,11 +55,11 @@ journalctl -u nextloom -n 50 --no-pager
 Güncelleme: yeni dosyaları sunucuya kopyalayıp `bash deploy/install.sh` çalıştırın. Masaüstü uygulamasını yeniden derlemek için:
 
 ```bash
-python -m PyInstaller --noconfirm --onefile --windowed --name NextLoom --icon desktop/icon.ico --add-data "desktop/offline.html;." --add-data "VERSION;." --distpath dist desktop/shell.py
+python -m PyInstaller --noconfirm --onefile --windowed --name NextLoom-$(cat VERSION) --icon desktop/icon.ico --add-data "desktop/offline.html;." --add-data "VERSION;." --distpath dist desktop/shell.py
 ```
 
 Masaüstü uygulamasının sunucu listesi: `%APPDATA%\NextLoom\config.json` (açılış ekranından da eklenir).
 
 ## Sürüm
 
-Sürüm numarası kökteki `VERSION` dosyasındadır; panelde yan menünün altında (`NextLoom v…`, masaüstü uygulamasında ayrıca `uygulama v…`) ve masaüstü pencere başlığında görünür. Yeni sürümde `VERSION` dosyasını güncelleyip sunucuya kopyalayın ve uygulamayı yeniden derleyin.
+Sürüm numarası kökteki `VERSION` dosyasındadır; panelde yan menünün altında (`NextLoom v…`) ve masaüstü pencere başlığında görünür. Yeni sürümde `VERSION` dosyasını güncelleyip sunucuya kopyalayın ve uygulamayı yeniden derleyin.
