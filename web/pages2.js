@@ -4,6 +4,7 @@
 /* ---------- Uzak Ekran ---------- */
 function pill(ok, yes, no, warnIfNot) { return h("span", { class: "pill " + (ok ? "ok" : warnIfNot ? "warn" : "bad") }, h("span", { class: "dot " + (ok ? "on" : warnIfNot ? "warn" : "bad") }), ok ? yes : no); }
 PAGES.screen = async () => {
+  if ($("#scrSrc").value === "rdp") { $("#scrMeta").textContent = "RDP oturumu"; return; }
   const s = await getJson("/api/screen/status");
   const box = $("#scrStatus");
   if (!s) { box.replaceChildren(); return; }

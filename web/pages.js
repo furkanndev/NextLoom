@@ -175,15 +175,6 @@ PAGES.settings = async () => {
     if (r.ok) { toast("Sunucu parolası değişti"); pp.value = lp.value = ""; } else m2.textContent = r.error || "Başarısız.";
   } }, "Sunucu parolasını değiştir");
 
-  // samba
-  const [l6, pp2] = field("Panel parolası (doğrulama)", "password", "", "current-password");
-  const [l7, sp] = field("Yeni Samba parolası (en az 8 karakter, tek tırnak olmasın)", "password", "", "new-password");
-  const m3 = msg();
-  const b3 = h("button", { class: "btn primary", type: "button", onclick: async () => {
-    m3.textContent = ""; if (!(await confirmBox("Samba parolası değişsin mi?", "Samba yeniden oluşturulur ve açık ağ bağlantıları kopar. Windows'ta ağ sürücüsünü yeni parolayla yeniden bağlamanız gerekir.", "Değiştir", "danger"))) return;
-    toast("Samba yeniden oluşturuluyor..."); const r = await postJson("/api/settings/samba-password", { panel_password: pp2.value, new: sp.value });
-    if (r.ok) { toast("Samba parolası değişti"); pp2.value = sp.value = ""; } else m3.textContent = r.error || "Başarısız.";
-  } }, "Samba parolasını değiştir");
 
   const rev = h("button", { class: "btn", onclick: async () => { const r = await postJson("/api/settings/revoke-sessions", {}); toast(r.ok ? r.closed + " oturum kapatıldı" : "Başarısız"); PAGES.settings(); } }, "Diğer oturumları kapat");
 
@@ -191,7 +182,6 @@ PAGES.settings = async () => {
     card("Panel parolası", h("p", { class: "muted small" }, "Panele girişte kullandığınız parola. Değişince diğer tüm oturumlar kapanır."), l1, l2, l3, m1, b1),
     card("Sunucu kullanıcı parolası", h("p", { class: "muted small" }, `Kullanıcı: ${info.linux_user || "-"}. SSH, Uzak Masaüstü (RDP) ve Cockpit girişi için geçerlidir.`), l4, l5, m2, b2,
       h("p", { class: "muted small" }, "Kullanıcı adı panelden değiştirilemez: panel, otomatik giriş, Samba ve Docker yolları bu ada bağlıdır. Güvenli adımlar için Yardım > Hesap yönetimi bölümüne bakın.")),
-    SERVER.caps.samba ? card("Samba (ağ sürücüsü) parolası", h("p", { class: "muted small" }, "Windows'ta ağ sürücüsüne bağlanırken kullanılan parola. Sunucudaki .env dosyası güncellenir."), l6, l7, m3, b3) : null,
     card("Oturumlar", row("Açık oturum sayısı", String(info.sessions ?? "-")), ...sessionRows(info.session_list || []), h("p", { class: "muted small" }, "Oturumlar 12 saat sonra kendiliğinden kapanır. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve panel parolasını değiştirin."), rev),
     appearanceCard(), powerCard(), await autoRebootCard(), await notifyCard()));
 };

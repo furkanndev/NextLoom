@@ -416,14 +416,20 @@ $("#termReconnect").onclick = () => { if (tws) tws.close(); term.reset(); termCo
 /* ---------- uzak ekran ---------- */
 let rfb;
 function showScreen() {
+  if ($("#scrSrc").value === "rdp") return;
   api("/api/info").then((r) => r.json()).then((i) => { $("#scrMeta").textContent = i.vnc ? "Ekran paylaşımı hazır" : "Ekran paylaşımı kapalı (x11vnc çalışmıyor)"; }).catch(() => {});
   if (!rfb) scrConnect();
 }
-function scrConnect() {
+async function scrConnect() {
   if (rfb) { try { rfb.disconnect(); } catch { /* yok say */ } rfb = null; }
   const box = $("#screen"); box.replaceChildren(h("p", { class: "muted center" }, "Bağlanıyor..."));
+  const viaRdp = $("#scrSrc").value === "rdp";
+  if (viaRdp) {
+    const r = await postJson("/api/screen/rdp/start", {});
+    if (!r.ok) { box.replaceChildren(h("p", { class: "muted center pad" }, r.error || "RDP oturumu açılamadı.", h("br"), h("button", { class: "btn small primary", onclick: scrConnect }, "Tekrar dene"))); return; }
+  }
   const target = h("div", { style: "width:100%;height:100%" }); box.replaceChildren(target);
-  rfb = new RFB(target, `${WS}//${location.host}/ws/vnc`);
+  rfb = new RFB(target, `${WS}//${location.host}/ws/vnc` + (viaRdp ? "?src=rdp" : ""));
   rfb.scaleViewport = true; rfb.resizeSession = false; rfb.background = "#0b0f16";
   rfb.addEventListener("credentialsrequired", async () => {
     const inp = h("input", { type: "password", placeholder: "VNC parolası", autocomplete: "off" });
@@ -442,6 +448,7 @@ function scrConnect() {
   });
 }
 $("#scrConnect").onclick = scrConnect;
+$("#scrSrc").onchange = () => { if (rfb) { try { rfb.disconnect(); } catch { /* yok say */ } rfb = null; } $("#scrStatus").hidden = $("#scrSrc").value === "rdp"; scrConnect(); };
 $("#scrFull").onclick = () => { const s = $("#screen"); (document.fullscreenElement ? document.exitFullscreen() : s.requestFullscreen()).catch(() => {}); };
 
 /* ---------- dosyalar ---------- */

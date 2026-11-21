@@ -71,3 +71,5 @@ Object.assign(EN, {
   "Tailscale'in parolası yoktur; hesabınıza tarayıcıdan giriş yapılır (tailscale.com).": "Tailscale has no password; you sign in to your account in the browser (tailscale.com).",
   "Bu servisin ayrı bir parolası yoktur.": "This service has no separate password.", "Caddy'nin parolası yoktur.": "Caddy has no password.",
 });
+Object.assign(EN, { "Monitör (x11vnc)": "Monitor (x11vnc)", "RDP oturumu (xrdp)": "RDP session (xrdp)", "RDP oturumu": "RDP session", "Ekran kaynağı": "Screen source",
+  "Açık bir RDP oturumu yok. Önce bir cihazdan Uzak Masaüstü (RDP) ile bağlanın.": "There is no open RDP session. Connect first from a device with Remote Desktop (RDP).", "Sık sorulan sorular": "Frequently asked questions" });

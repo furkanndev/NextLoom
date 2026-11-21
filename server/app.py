@@ -51,6 +51,7 @@ except OSError:
 HOST = os.environ.get("HLP_HOST", "127.0.0.1")
 PORT = int(os.environ.get("HLP_PORT", "8765"))
 VNC_ADDR = ("127.0.0.1", int(os.environ.get("HLP_VNC_PORT", "5900")))
+RDPVIEW_ADDR = ("127.0.0.1", int(os.environ.get("HLP_RDPVIEW_PORT", "5901")))   # xrdp oturumunu gosteren ikinci x11vnc
 SESSION_TTL = 12 * 3600
 SAMPLE_EVERY = 5
 HISTORY_LEN = 720  # 5 sn x 720 = 1 saat
@@ -612,7 +613,7 @@ async def ws_vnc(request):
     ws = web.WebSocketResponse(protocols=("binary",), heartbeat=20)
     await ws.prepare(request)
     try:
-        reader, writer = await asyncio.open_connection(*VNC_ADDR)
+        reader, writer = await asyncio.open_connection(*(RDPVIEW_ADDR if request.query.get("src") == "rdp" else VNC_ADDR))
     except OSError:
         await ws.close(code=1011, message=b"vnc kapali")
         return ws

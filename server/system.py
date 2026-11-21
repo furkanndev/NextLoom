@@ -3,6 +3,7 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import socket
 import ssl
 import time
@@ -476,6 +477,76 @@ def register(app, core):
             rc, out = await F.sh("rm", "-f", str(AUTOLOGIN), sudo=True, mut=True)
         audit(request, "ekran.otomatik_giris", "açık" if b.get("enable") else "kapalı")
         return web.json_response({"ok": rc == 0, "note": "Değişiklik sunucu yeniden başlayınca (ya da monitörde oturum kapatılıp açılınca) geçerli olur."})
+
+    # ------------------------------------------------------------ RDP (xrdp) oturumunu tarayicida gosterme
+    # xrdp oturumu (Xorg :1x) ayri bir x11vnc ile yalnizca 127.0.0.1'e acilir; panel bunu /ws/vnc?src=rdp ile kopruler.
+    rdp = {"proc": None, "display": None}
+
+    async def rdp_display():
+        rc, out = await F.sh("ps", "-eo", "user=,args=", timeout=6)
+        for ln in out.splitlines():
+            m = re.match(r"^(\S+)\s+\S*Xorg\s+(:1\d+).*xrdp", ln)
+            if m and m.group(1) == F.USER:
+                return m.group(2)
+        return None
+
+    def rdp_running():
+        p = rdp["proc"]
+        return p is not None and p.returncode is None
+
+    def rdp_port_up():
+        try:
+            with socket.create_connection(core.RDPVIEW_ADDR, timeout=0.5):
+                return True
+        except OSError:
+            return False
+
+    async def rdp_status(request):
+        disp = await rdp_display()
+        rc, _ = await F.sh("which", "x11vnc", timeout=4)
+        return web.json_response({"session": disp, "running": rdp_running() and rdp_port_up(), "installed": rc == 0})
+
+    async def rdp_start(request):
+        disp = await rdp_display()
+        if not disp:
+            return F.bad("Açık bir RDP oturumu yok. Önce bir cihazdan Uzak Masaüstü (RDP) ile bağlanın.", 409)
+        if rdp_running() and rdp["display"] == disp and rdp_port_up():
+            return web.json_response({"ok": True, "display": disp})
+        if rdp_running():
+            rdp["proc"].kill()
+            await rdp["proc"].wait()
+        if not shutil.which("x11vnc"):
+            return F.bad("x11vnc kurulu değil (Uzak Ekran sayfasındaki 'Kurulum / onarım' ile kurun).", 409)
+        try:
+            rdp["proc"] = await asyncio.create_subprocess_exec(
+                "x11vnc", "-display", disp, "-auth", str(Path.home() / ".Xauthority"), "-localhost", "-rfbport", str(core.RDPVIEW_ADDR[1]),
+                "-forever", "-shared", "-nopw", "-noxdamage", "-quiet", stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        except OSError as e:
+            return F.bad("x11vnc başlatılamadı: " + str(e), 500)
+        rdp["display"] = disp
+        for _ in range(25):
+            if rdp_port_up():
+                core.audit(request, "ekran.rdp_goruntule", disp)
+                return web.json_response({"ok": True, "display": disp})
+            if rdp["proc"].returncode is not None:
+                break
+            await asyncio.sleep(0.2)
+        return F.bad("RDP oturumuna bağlanılamadı (oturum kapanmış olabilir).", 500)
+
+    async def rdp_stop(request):
+        if rdp_running():
+            rdp["proc"].kill()
+            await rdp["proc"].wait()
+        return web.json_response({"ok": True})
+
+    async def rdp_cleanup(app_):
+        if rdp_running():
+            rdp["proc"].kill()
+
+    app.on_cleanup.append(rdp_cleanup)
+    r.add_get("/api/screen/rdp", rdp_status)
+    r.add_post("/api/screen/rdp/start", rdp_start)
+    r.add_post("/api/screen/rdp/stop", rdp_stop)
 
     r.add_get("/api/screen/status", screen_status)
     r.add_post("/api/screen/setup", screen_setup)

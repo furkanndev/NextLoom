@@ -153,10 +153,14 @@
   .side-foot { top: 0; left: 0; right: 0; padding: calc(8px + env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left));
     justify-content: flex-end; align-items: center; gap: 10px; background: var(--bg); border-bottom: 1px solid var(--line); }
   .side-foot .ver { margin: 0; }
-  /* tasan yazilar: kartlar icerigi sarsin, tablolar kartin icinde yana kayabilsin */
-  .card, .stat, .alert, .kv, .check { min-width: 0; overflow-wrap: anywhere; }
-  .card > table, .card .scroll { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  table.mini th, table.mini td { white-space: normal; padding: 6px 8px; }
+  /* tasan yazilar: metin kelime sinirinda sarilir; tablolar hucreleri bolmeden kartin icinde yana kayar */
+  .card, .stat, .alert, .kv, .check { min-width: 0; overflow-wrap: break-word; }
+  table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  th, td, table.mini th, table.mini td { white-space: nowrap; word-break: normal; overflow-wrap: normal; padding: 7px 10px; }
+  td.wrap, table.mini td.wrap { white-space: normal; min-width: 150px; overflow-wrap: break-word; }
+  #v-files .files td { white-space: normal; overflow-wrap: anywhere; }
+  .badge, .pill, .chip { white-space: nowrap; flex: none; }
+  .check > :first-child { min-width: 0; flex: 1 1 auto; }
   .kv { flex-wrap: wrap; }
   .svc-top .ell { white-space: normal; }
   .grid2 { grid-template-columns: minmax(0, 1fr); }
@@ -170,7 +174,7 @@
   .term-sep { display: none; }
   .term { padding: 4px; }
   /* genis tablolar yan kaydirmak yerine alt satira sarilir */
-  #v-audit th, #v-audit td { white-space: normal; padding: 8px 10px; font-size: 12px; word-break: break-word; }
+  #v-audit th, #v-audit td { padding: 8px 10px; font-size: 12px; }
   .head h1 { font-size: 18px; }
   .head { gap: 8px; }
   dialog { width: 96vw; max-height: 88dvh; overflow-y: auto; padding: 16px; }
