@@ -2,7 +2,7 @@
 <html lang="tr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>NextLoom</title>
 <link rel="icon" href="/icon.png" type="image/png">
 <link rel="stylesheet" href="/vendor/xterm.css">
@@ -75,7 +75,15 @@
         <button class="btn ghost small" id="termFontPlus" title="Yazıyı büyüt" aria-label="Yazıyı büyüt">A+</button>
         <label class="inline term-opt" title="Fareyle seçtiğiniz metin otomatik panoya kopyalanır"><input type="checkbox" id="termAutoCopy" checked> Seçince kopyala</label>
       </div>
+      <div class="term-tools term-look" role="group" aria-label="Terminal görünümü">
+        <label class="inline">Renk şeması <select id="termTheme"></select></label>
+        <label class="inline">İmleç <select id="termCursor"><option value="block">Blok</option><option value="bar">Çubuk</option><option value="underline">Alt çizgi</option></select></label>
+        <label class="inline"><input type="checkbox" id="termBlink" checked> İmleç yanıp sönsün</label>
+        <label class="inline">Yazı tipi <select id="termFont"></select></label>
+        <button class="btn ghost small" id="termFull" title="Terminali tam ekran yapar (Esc ile çıkılır)">Tam ekran</button>
+      </div>
       <div id="term" class="term"></div>
+      <div id="termKeys" class="term-keys" role="toolbar" aria-label="Özel tuşlar"></div>
     </section>
 
     <section id="v-screen" class="view" hidden>

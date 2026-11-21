@@ -46,3 +46,12 @@ EN_PATTERNS.push(
   [/^Sunucu boşta; (\d+) sn sonra yeniden başlayacak\.$/, (m) => `The server is idle; it restarts in ${m[1]} s.`],
   [/^Sonraki zamanlanan an: (.+)$/, (m) => `Next scheduled time: ${m[1]}`],
 );
+
+Object.assign(EN, {
+  "Renk şeması": "Color scheme", "İmleç": "Cursor", "Blok": "Block", "Çubuk": "Bar", "Alt çizgi": "Underline", "İmleç yanıp sönsün": "Blinking cursor", "Yazı tipi": "Font", "Sistem (varsayılan)": "System (default)",
+  "Açık": "Light", "Tam ekran": "Fullscreen", "Terminali tam ekran yapar (Esc ile çıkılır)": "Makes the terminal fullscreen (press Esc to exit)", "Terminal görünümü": "Terminal appearance", "Özel tuşlar": "Special keys",
+  "Sonraki harfle birlikte Ctrl olarak gönderilir": "Sent as Ctrl together with the next letter", "Sonraki tuşla birlikte Alt olarak gönderilir": "Sent as Alt together with the next key",
+  "Çalışan komutu durdurur (Ctrl+C)": "Stops the running command (Ctrl+C)", "Oturumu kapatır / giriş sonu (Ctrl+D)": "Ends the session / end of input (Ctrl+D)", "Komutu arka plana atar (Ctrl+Z)": "Suspends the command (Ctrl+Z)", "Ekranı temizler (Ctrl+L)": "Clears the screen (Ctrl+L)",
+  "Tam ekran açılamadı": "Could not open fullscreen", "Tam ekran bu tarayıcıda desteklenmiyor": "Fullscreen is not supported in this browser",
+  "Tarayıcı panoyu okumaya izin vermedi: Ctrl+Shift+V ile yapıştırın": "The browser did not allow reading the clipboard: paste with Ctrl+Shift+V",
+});

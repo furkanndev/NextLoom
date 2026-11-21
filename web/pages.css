@@ -46,7 +46,7 @@ svg.dg { width: 100%; height: auto; max-height: 300px; display: block; fill: non
 
 @media (max-width: 860px) { .help { grid-template-columns: 1fr; } .toc { position: static; grid-auto-flow: column; overflow-x: auto; } .toc a { white-space: nowrap; } }
 @media (max-width: 760px) {
-  .app { grid-template-columns: 1fr; padding-bottom: 68px; }
+  .app { display: block; padding-bottom: 68px; min-height: 0; }
   .side { position: static; height: 0; padding: 0; border: 0; overflow: visible; background: none; }
   .side .brand, .side nav, .local { display: none; }
   .side-foot { display: flex; position: fixed; top: 8px; right: 8px; z-index: 15; margin: 0; flex-direction: row; } .side-foot .btn { padding: 4px 9px; font-size: 12px; background: var(--panel); }

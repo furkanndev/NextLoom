@@ -128,11 +128,10 @@ function route() {
 }
 addEventListener("hashchange", route);
 function every(fn, ms) { fn(); timers.push(setInterval(() => { if (!document.hidden) fn(); }, ms)); }
-let APP_VER = "";
 function showVersion() {
   const el = $("#ver"); if (!el || !SERVER || !SERVER.version) return;
-  el.textContent = "NextLoom v" + SERVER.version + (APP_VER ? " · uygulama v" + APP_VER : "");
-  el.title = "Panel sürümü: " + SERVER.version + (APP_VER ? " | Masaüstü uygulaması: " + APP_VER : "");
+  el.textContent = "NextLoom v" + SERVER.version;
+  el.title = "NextLoom sürümü: " + SERVER.version;
   el.hidden = false;
 }
 async function enter() {
@@ -296,7 +295,24 @@ function showTerminal() {
   const go = () => { if (window.__termPrefill) { term.paste(window.__termPrefill); window.__termPrefill = null; } };
   if (!tws || tws.readyState > 1) { termConnect(); setTimeout(go, 900); } else go();
 }
-const termPref = { size: +(store.get("hl_term_size") || 14), auto: store.get("hl_term_auto") !== "0" };
+const TERM_THEMES = {
+  nextloom: { name: "NextLoom", t: { background: "#0b0f16", foreground: "#d6deeb", cursor: "#4c8dff", selectionBackground: "#2b4a7a" } },
+  dracula: { name: "Dracula", t: { background: "#282a36", foreground: "#f8f8f2", cursor: "#f8f8f0", selectionBackground: "#44475a", black: "#21222c", red: "#ff5555", green: "#50fa7b", yellow: "#f1fa8c", blue: "#bd93f9", magenta: "#ff79c6", cyan: "#8be9fd", white: "#f8f8f2", brightBlack: "#6272a4", brightRed: "#ff6e6e", brightGreen: "#69ff94", brightYellow: "#ffffa5", brightBlue: "#d6acff", brightMagenta: "#ff92df", brightCyan: "#a4ffff", brightWhite: "#ffffff" } },
+  nord: { name: "Nord", t: { background: "#2e3440", foreground: "#d8dee9", cursor: "#d8dee9", selectionBackground: "#434c5e", black: "#3b4252", red: "#bf616a", green: "#a3be8c", yellow: "#ebcb8b", blue: "#81a1c1", magenta: "#b48ead", cyan: "#88c0d0", white: "#e5e9f0", brightBlack: "#4c566a", brightRed: "#bf616a", brightGreen: "#a3be8c", brightYellow: "#ebcb8b", brightBlue: "#81a1c1", brightMagenta: "#b48ead", brightCyan: "#8fbcbb", brightWhite: "#eceff4" } },
+  monokai: { name: "Monokai", t: { background: "#272822", foreground: "#f8f8f2", cursor: "#f8f8f0", selectionBackground: "#49483e", black: "#272822", red: "#f92672", green: "#a6e22e", yellow: "#f4bf75", blue: "#66d9ef", magenta: "#ae81ff", cyan: "#a1efe4", white: "#f8f8f2", brightBlack: "#75715e", brightRed: "#f92672", brightGreen: "#a6e22e", brightYellow: "#f4bf75", brightBlue: "#66d9ef", brightMagenta: "#ae81ff", brightCyan: "#a1efe4", brightWhite: "#f9f8f5" } },
+  solarized: { name: "Solarized Dark", t: { background: "#002b36", foreground: "#93a1a1", cursor: "#93a1a1", selectionBackground: "#073642", black: "#073642", red: "#dc322f", green: "#859900", yellow: "#b58900", blue: "#268bd2", magenta: "#d33682", cyan: "#2aa198", white: "#eee8d5", brightBlack: "#586e75", brightRed: "#cb4b16", brightGreen: "#586e75", brightYellow: "#657b83", brightBlue: "#839496", brightMagenta: "#6c71c4", brightCyan: "#93a1a1", brightWhite: "#fdf6e3" } },
+  light: { name: "Açık", t: { background: "#fbfbfd", foreground: "#24292f", cursor: "#2563eb", selectionBackground: "#bcd3fb", black: "#24292f", red: "#cf222e", green: "#116329", yellow: "#9a6700", blue: "#0550ae", magenta: "#8250df", cyan: "#1b7c83", white: "#6e7781", brightBlack: "#57606a", brightRed: "#a40e26", brightGreen: "#1a7f37", brightYellow: "#633c01", brightBlue: "#218bff", brightMagenta: "#a475f9", brightCyan: "#3192aa", brightWhite: "#8c959f" } },
+};
+const TERM_FONTS = { default: ["Sistem (varsayılan)", 'ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace'], cascadia: ["Cascadia Code", '"Cascadia Code", "Cascadia Mono", Consolas, monospace'], jetbrains: ["JetBrains Mono", '"JetBrains Mono", "Fira Code", Consolas, monospace'], courier: ["Courier New", '"Courier New", Courier, monospace'] };
+const termPref = {
+  size: +(store.get("hl_term_size") || 14), auto: store.get("hl_term_auto") !== "0",
+  theme: TERM_THEMES[store.get("hl_term_theme")] ? store.get("hl_term_theme") : "nextloom",
+  cursor: ["block", "bar", "underline"].includes(store.get("hl_term_cursor")) ? store.get("hl_term_cursor") : "block",
+  blink: store.get("hl_term_blink") !== "0",
+  font: TERM_FONTS[store.get("hl_term_font")] ? store.get("hl_term_font") : "default",
+};
+let termCtrl = false, termAlt = false;   // mobil tus cubugundaki yapisan Ctrl/Alt
+function termSend(str) { if (tws && tws.readyState === 1) tws.send(new TextEncoder().encode(str)); }
 async function termClip(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch { /* yedek yontem */ }
   try {   // pano izni verilmediyse eski yontem: gizli metin kutusu + execCommand
@@ -307,10 +323,37 @@ async function termClip(text) {
 function termAll() { const b = term.buffer.active; const out = []; for (let i = 0; i < b.length; i++) out.push(b.getLine(i).translateToString(true)); while (out.length && !out[out.length - 1].trim()) out.pop(); return out.join("\n"); }
 async function termPasteNow() {
   try { const t = await navigator.clipboard.readText(); if (t) term.paste(t); else toast("Pano boş"); }
-  catch { toast("Tarayıcı panoyu okumaya izin vermedi: Ctrl+V ile yapıştırın"); }
+  catch { toast("Tarayıcı panoyu okumaya izin vermedi: Ctrl+Shift+V ile yapıştırın"); }
   term.focus();
 }
 function termSetFont(d) { termPref.size = Math.max(10, Math.min(28, termPref.size + d)); store.set("hl_term_size", String(termPref.size)); if (term) { term.options.fontSize = termPref.size; fit.fit(); sendResize(); } }
+function termApplyLook() {
+  const th = TERM_THEMES[termPref.theme].t;
+  term.options.theme = th; term.options.cursorStyle = termPref.cursor; term.options.cursorBlink = termPref.blink;
+  term.options.cursorWidth = 2; term.options.cursorInactiveStyle = "outline"; term.options.fontFamily = TERM_FONTS[termPref.font][1];
+  const box = $("#term"); box.style.background = th.background;
+  try { fit.fit(); sendResize(); } catch { /* gizliyken olculemez */ }
+}
+const TERM_KEYS = [   // [etiket, gonderilecek | "ctrl" | "alt", ipucu]
+  ["Esc", "\x1b"], ["Tab", "\t"], ["Ctrl", "ctrl", "Sonraki harfle birlikte Ctrl olarak gönderilir"], ["Alt", "alt", "Sonraki tuşla birlikte Alt olarak gönderilir"],
+  ["↑", "\x1b[A"], ["↓", "\x1b[B"], ["←", "\x1b[D"], ["→", "\x1b[C"], ["Home", "\x1b[H"], ["End", "\x1b[F"], ["PgUp", "\x1b[5~"], ["PgDn", "\x1b[6~"],
+  ["^C", "\x03", "Çalışan komutu durdurur (Ctrl+C)"], ["^D", "\x04", "Oturumu kapatır / giriş sonu (Ctrl+D)"], ["^Z", "\x1a", "Komutu arka plana atar (Ctrl+Z)"], ["^L", "\x0c", "Ekranı temizler (Ctrl+L)"],
+  ["|", "|"], ["/", "/"], ["~", "~"], ["-", "-"],
+];
+function termKeyState() { document.querySelectorAll("#termKeys button").forEach((x, i) => { const v = TERM_KEYS[i][1]; if (v === "ctrl") x.classList.toggle("on", termCtrl); if (v === "alt") x.classList.toggle("on", termAlt); }); }
+function initTermKeys() {
+  const btns = TERM_KEYS.map(([label, val, tip]) => {
+    const b = h("button", { class: "btn ghost small", type: "button", title: tip || label }, label);
+    b.addEventListener("pointerdown", (e) => e.preventDefault());   // klavye kapanmasin, odak terminalde kalsin
+    b.onclick = () => {
+      if (val === "ctrl") termCtrl = !termCtrl; else if (val === "alt") termAlt = !termAlt;
+      else { termSend((termAlt ? "\x1b" : "") + val); termAlt = false; termCtrl = false; }
+      termKeyState(); term.focus();
+    };
+    return b;
+  });
+  $("#termKeys").replaceChildren(...btns);
+}
 function initTermTools() {
   $("#termCopy").onclick = async () => { const s = term.getSelection(); if (!s) { toast("Önce fareyle metin seçin"); return; } toast((await termClip(s)) ? "Kopyalandı" : "Kopyalanamadı"); term.focus(); };
   $("#termPaste").onclick = termPasteNow;
@@ -321,28 +364,44 @@ function initTermTools() {
   $("#termFontMinus").onclick = () => termSetFont(-1);
   $("#termFontPlus").onclick = () => termSetFont(1);
   const ac = $("#termAutoCopy"); ac.checked = termPref.auto; ac.onchange = () => { termPref.auto = ac.checked; store.set("hl_term_auto", ac.checked ? "1" : "0"); };
+  const th = $("#termTheme"); th.replaceChildren(...Object.entries(TERM_THEMES).map(([k, v]) => h("option", { value: k }, v.name))); th.value = termPref.theme;
+  th.onchange = () => { termPref.theme = th.value; store.set("hl_term_theme", th.value); termApplyLook(); term.focus(); };
+  const cu = $("#termCursor"); cu.value = termPref.cursor; cu.onchange = () => { termPref.cursor = cu.value; store.set("hl_term_cursor", cu.value); termApplyLook(); term.focus(); };
+  const bl = $("#termBlink"); bl.checked = termPref.blink; bl.onchange = () => { termPref.blink = bl.checked; store.set("hl_term_blink", bl.checked ? "1" : "0"); termApplyLook(); term.focus(); };
+  const fo = $("#termFont"); fo.replaceChildren(...Object.entries(TERM_FONTS).map(([k, v]) => h("option", { value: k }, v[0]))); fo.value = termPref.font;
+  fo.onchange = () => { termPref.font = fo.value; store.set("hl_term_font", fo.value); termApplyLook(); term.focus(); };
+  $("#termFull").onclick = () => { const box = $("#v-terminal"); if (document.fullscreenElement) document.exitFullscreen(); else if (box.requestFullscreen) box.requestFullscreen().catch(() => toast("Tam ekran açılamadı")); else toast("Tam ekran bu tarayıcıda desteklenmiyor"); };
+  document.addEventListener("fullscreenchange", () => { if (cur === "terminal") setTimeout(() => { fit.fit(); sendResize(); }, 120); });
+  initTermKeys();
 }
 function initTerm() {
-  term = new Terminal({ fontFamily: "ui-monospace, Consolas, monospace", fontSize: termPref.size, cursorBlink: true, scrollback: 10000, rightClickSelectsWord: true, theme: { background: "#0b0f16" } });
-  fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open($("#term")); fit.fit();
-  const enc = new TextEncoder();
-  term.onData((d) => { if (tws && tws.readyState === 1) tws.send(enc.encode(d)); });
+  term = new Terminal({ fontFamily: TERM_FONTS[termPref.font][1], fontSize: termPref.size, cursorBlink: termPref.blink, cursorStyle: termPref.cursor, scrollback: 10000, rightClickSelectsWord: true, theme: TERM_THEMES[termPref.theme].t });
+  fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open($("#term"));
+  term.onData((d) => {
+    if (termCtrl && d.length === 1) { const c = d.toUpperCase().charCodeAt(0); if (c >= 64 && c <= 95) d = String.fromCharCode(c - 64); }   // Ctrl tusu yapisik: Ctrl+<harf>
+    if (termAlt) d = "\x1b" + d;
+    if (termCtrl || termAlt) { termCtrl = false; termAlt = false; termKeyState(); }
+    termSend(d);
+  });
   term.onBinary((d) => { if (tws && tws.readyState === 1) tws.send(Uint8Array.from(d, (c) => c.charCodeAt(0))); });
-  initTermTools();
+  initTermTools(); termApplyLook();
   // Fareyle secince otomatik kopyala (sunucudan bilgisayara kopyalama)
   $("#term").addEventListener("mouseup", () => { if (termPref.auto) { const s = term.getSelection(); if (s) termClip(s); } });
-  // Klavye: Ctrl+Shift+C/V ve secili metin varken Ctrl+C kopyalar (secim yoksa Ctrl+C sunucuya gider)
+  // Klavye: butun Ctrl+<tus> kombinasyonlari (Ctrl+C, Ctrl+V, Ctrl+Z, Ctrl+R...) dogrudan sunucudaki kabuga gider.
+  // Yalnizca Ctrl+Shift+C kopyalar; Ctrl+Shift+V / Shift+Insert tarayicinin kendi yapistirmasina birakilir (xterm yapistirmayi kendisi isler, cift yapistirma olmaz).
   term.attachCustomKeyEventHandler((e) => {
     if (e.type !== "keydown") return true;
     const k = e.key.toLowerCase();
-    if (e.ctrlKey && e.shiftKey && k === "c") { const s = term.getSelection(); if (s) termClip(s); return false; }
-    if (e.ctrlKey && e.shiftKey && k === "v") { termPasteNow(); return false; }
-    if (e.ctrlKey && !e.shiftKey && !e.altKey && k === "c" && term.hasSelection()) { termClip(term.getSelection()); term.clearSelection(); return false; }
+    if (e.ctrlKey && e.shiftKey && !e.altKey && k === "c") { e.preventDefault(); const s = term.getSelection(); if (s) termClip(s).then((ok) => toast(ok ? "Kopyalandı" : "Kopyalanamadı")); return false; }
+    if (e.ctrlKey && e.shiftKey && !e.altKey && k === "v") return false;
+    if (e.shiftKey && !e.ctrlKey && !e.altKey && k === "insert") return false;
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && k === "insert") { e.preventDefault(); const s = term.getSelection(); if (s) termClip(s); return false; }
     return true;
   });
   // Sag tik: secili metin varsa kopyala, yoksa yapistir
   $("#term").addEventListener("contextmenu", (e) => { e.preventDefault(); const s = term.getSelection(); if (s) { termClip(s).then(() => toast("Kopyalandı")); term.clearSelection(); } else termPasteNow(); });
   tro = new ResizeObserver(() => { if (cur === "terminal") { fit.fit(); sendResize(); } }); tro.observe($("#term"));
+  if (window.visualViewport) visualViewport.addEventListener("resize", () => { document.documentElement.style.setProperty("--vvh", visualViewport.height + "px"); });   // iPhone klavyesi acilinca terminal kisalir
 }
 function sendResize() { if (tws && tws.readyState === 1) tws.send(JSON.stringify({ resize: [term.cols, term.rows] })); }
 function termConnect() {
@@ -444,7 +503,6 @@ async function powerDialog() {
 /* ---------- masaustu kabugu (yalnizca Windows uygulamasinda) ---------- */
 addEventListener("pywebviewready", () => {
   const box = $("#local"); box.hidden = false;
-  try { window.pywebview.api.app_version().then((v) => { APP_VER = v || ""; showVersion(); }); } catch { /* eski uygulama */ }
   box.addEventListener("click", async (e) => {
     const act = e.target.dataset && e.target.dataset.act; if (!act) return;
     try { await window.pywebview.api[act](); toast({ rdp: "Uzak Masaüstü açılıyor", mount: "Parola penceresi açıldı", wake: "Uyandırma paketi gönderildi" }[act]); } catch { toast("İşlem başarısız"); }
