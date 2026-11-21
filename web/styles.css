@@ -155,9 +155,23 @@
   .side-foot .ver { margin: 0; }
   /* tasan yazilar: metin kelime sinirinda sarilir; tablolar hucreleri bolmeden kartin icinde yana kayar */
   .card, .stat, .alert, .kv, .check { min-width: 0; overflow-wrap: break-word; }
-  table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  th, td, table.mini th, table.mini td { white-space: nowrap; word-break: normal; overflow-wrap: normal; padding: 7px 10px; }
-  td.wrap, table.mini td.wrap { white-space: normal; min-width: 150px; overflow-wrap: break-word; }
+  /* tablolar telefonda yana kaymaz: her satir, "etiket: deger" ciftlerinden olusan bir karta donusur (etiketler app.js'te th'den kopyalanir) */
+  table { display: block; max-width: 100%; }
+  thead { display: none; }
+  tbody, tr { display: block; }
+  tr { padding: 8px 0; border-bottom: 1px solid var(--line); }
+  tr:last-child { border-bottom: 0; }
+  th, td, table.mini th, table.mini td { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; border: 0; padding: 3px 0; text-align: right; white-space: normal; overflow-wrap: break-word; word-break: normal; }
+  td::before { content: attr(data-label); flex: none; color: var(--muted); font-size: 12px; text-align: left; }
+  td[colspan]::before, td:not([data-label])::before { content: none; }
+  td:empty { display: none; }
+  td.acts { justify-content: flex-end; flex-wrap: wrap; }
+  td.wrap, table.mini td.wrap { min-width: 0; }
+  #v-files table { display: table; }
+  #v-files thead { display: table-header-group; } #v-files tbody { display: table-row-group; } #v-files tr { display: table-row; padding: 0; }
+  #v-files td, #v-files th { display: table-cell; text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+  #v-files td::before { content: none; }
+  #v-files td.name { display: flex; }
   #v-files .files td { white-space: normal; overflow-wrap: anywhere; }
   .badge, .pill, .chip { white-space: nowrap; flex: none; }
   .check > :first-child { min-width: 0; flex: 1 1 auto; }

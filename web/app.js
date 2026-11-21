@@ -524,3 +524,12 @@ document.addEventListener("pointerdown", (e) => {
   const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height), s = h("span", { class: "ripple", style: `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px` });
   b.append(s); setTimeout(() => s.remove(), 650);
 });
+
+/* Tablo hucrelerine sutun basligini yaz (telefonda satirlar "etiket: deger" kartina donusur; bkz. styles.css) */
+function labelTables() {
+  document.querySelectorAll("#app table").forEach((t) => {
+    const ths = [...t.querySelectorAll("thead th")].map((x) => x.textContent.trim()); if (!ths.length) return;
+    t.querySelectorAll("tbody tr").forEach((tr) => [...tr.children].forEach((td, i) => { if (ths[i] && td.colSpan <= 1 && td.dataset.label !== ths[i]) td.dataset.label = ths[i]; }));
+  });
+}
+{ let q = 0; new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; labelTables(); }); }).observe(document.body, { childList: true, subtree: true }); }
