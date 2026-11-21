@@ -532,4 +532,14 @@ function labelTables() {
     t.querySelectorAll("tbody tr").forEach((tr) => [...tr.children].forEach((td, i) => { if (ths[i] && td.colSpan <= 1 && td.dataset.label !== ths[i]) td.dataset.label = ths[i]; }));
   });
 }
-{ let q = 0; new MutationObserver(() => { if (!q) q = requestAnimationFrame(() => { q = 0; labelTables(); }); }).observe(document.body, { childList: true, subtree: true }); }
+/* Parola kutularina "Goster / Gizle" dugmesi ekler (giris, ayarlar, onay pencereleri) */
+function addPwToggle() {
+  document.querySelectorAll("input[type=password]:not([data-pw])").forEach((inp) => {
+    inp.dataset.pw = "1";
+    const wrap = h("span", { class: "pwwrap" });
+    const b = h("button", { type: "button", class: "pwtoggle", "aria-label": "Parolayı göster veya gizle", tabindex: "-1" }, "Göster");
+    b.onclick = () => { const show = inp.type === "password"; inp.type = show ? "text" : "password"; b.textContent = show ? "Gizle" : "Göster"; inp.focus(); };
+    inp.replaceWith(wrap); wrap.append(inp, b);
+  });
+}
+{ let q = 0; const run = () => { if (!q) q = requestAnimationFrame(() => { q = 0; labelTables(); addPwToggle(); }); }; new MutationObserver(run).observe(document.body, { childList: true, subtree: true }); run(); }

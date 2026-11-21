@@ -76,3 +76,4 @@ Object.assign(EN, { "Monitör (x11vnc)": "Monitor (x11vnc)", "RDP oturumu (xrdp)
 Object.assign(EN, { "Cihaza sertifika kur (Android / iPhone)": "Install certificate on device (Android / iPhone)", "Sertifikayı indir": "Download certificate", "iPhone / iPad": "iPhone / iPad",
   "Tarayıcının 'bağlantı gizli değil' uyarısını kalıcı olarak kaldırır. Bu genel sertifikadır; özel anahtar sunucuda kalır.": "Permanently removes the browser's 'connection is not private' warning. This is the public certificate; the private key stays on the server.",
   "Parmak izi (SHA-256), kurarken karşılaştırabilirsiniz:": "Fingerprint (SHA-256), which you can compare while installing:", "Güvenlik uyarısı mı alıyorsunuz? Sertifikayı indirin": "Getting a security warning? Download the certificate" });
+Object.assign(EN, { "Göster": "Show", "Gizle": "Hide", "Parolayı göster veya gizle": "Show or hide password" });
