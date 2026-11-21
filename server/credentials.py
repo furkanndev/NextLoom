@@ -140,6 +140,22 @@ def register(app, core):
         fp = hashlib.sha256(der).hexdigest().upper()
         return web.json_response({"ok": True, "sha256": ":".join(fp[i:i + 2] for i in range(0, len(fp), 2))})
 
+    # ---- servis kartlari sirasi (surukle-birak; tum cihazlarda ayni)
+    async def order_get(request):
+        return web.json_response({"order": F.settings(core).get("svc_order", [])})
+
+    async def order_set(request):
+        b = await request.json()
+        order = b.get("order")
+        if not isinstance(order, list) or len(order) > 200 or not all(isinstance(x, str) and core.CONTAINER_RE.match(x) for x in order):
+            return F.bad("Geçersiz sıralama.")
+        s = F.settings(core)
+        s["svc_order"] = order
+        F.save_settings(core, s)
+        return web.json_response({"ok": True})
+
+    r.add_get("/api/svcorder", order_get)
+    r.add_post("/api/svcorder", order_set)
     r.add_get("/ca.crt", ca_download)
     r.add_get("/api/ca-info", ca_info)
     r.add_get("/api/svcpass", info)

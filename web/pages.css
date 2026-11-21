@@ -69,3 +69,5 @@ code.fp { display: block; font: 11px/1.5 ui-monospace, Consolas, monospace; word
 .pwtoggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font: inherit; font-size: 12px; color: var(--muted); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; cursor: pointer; display: grid; place-items: center; }
 .pwtoggle svg { width: 18px; height: 18px; }
 .pwtoggle:hover { color: var(--text); }
+#svcGrid > .svc[draggable="true"] { cursor: grab; }
+#svcGrid > .svc.dragging { opacity: .45; outline: 2px dashed var(--accent); }

@@ -236,14 +236,34 @@ async function loadServices() {
   const s = await api("/api/services").then((r) => r.json()).catch(() => null); if (!s) return;
   const run = s.filter((x) => x.state === "running").length;
   $("#svMeta").textContent = `${run} / ${s.length} çalışıyor`;
+  if (svcDragging) return;   // surukleme sirasinda liste yenilenmesin
+  if (svcOrder === null) svcOrder = (await getJson("/api/svcorder") || {}).order || [];
+  const rank = (n) => { const i = svcOrder.indexOf(n); return i < 0 ? 1e6 : i; };
+  s.sort((a, b) => rank(a.name) - rank(b.name));
   $("#svcGrid").replaceChildren(...s.map((x, i) => svcCard(x, i)));
   markSeen($("#svcGrid"));
+}
+/* Servis kartlarini fare ile surukleyip siralama; sira sunucuda saklanir */
+let svcOrder = null, svcDragging = null;
+{
+  const grid = () => $("#svcGrid");
+  document.addEventListener("dragstart", (e) => { const c = e.target.closest && e.target.closest("#svcGrid > .svc"); if (!c) return; svcDragging = c; c.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", c.dataset.name); });
+  document.addEventListener("dragover", (e) => {
+    if (!svcDragging) return; const over = e.target.closest("#svcGrid > .svc"); if (!over && !e.target.closest("#svcGrid")) return; e.preventDefault();
+    if (over && over !== svcDragging) { const before = svcDragging.compareDocumentPosition(over) & Node.DOCUMENT_POSITION_FOLLOWING;   // surukledigimiz kart hedefin oncesindeyse hedefin arkasina koy
+      grid().insertBefore(svcDragging, before ? over.nextSibling : over); }
+  });
+  document.addEventListener("dragend", async () => {
+    if (!svcDragging) return; svcDragging.classList.remove("dragging"); svcDragging = null;
+    svcOrder = [...grid().children].map((c) => c.dataset.name).filter(Boolean);
+    const r = await postJson("/api/svcorder", { order: svcOrder }); toast(r.ok ? "Sıra kaydedildi" : r.error || "Sıra kaydedilemedi");
+  });
 }
 function svcCard(x, i) {
   const on = x.state === "running", busy = svcBusy.has(x.name), missing = x.state === "missing";
   const url = x.port ? `${x.scheme}://${location.hostname}:${x.port}` : null;
   const act = (a, label, kind) => h("button", { class: "btn small " + (kind || ""), disabled: busy || missing, onclick: () => svcAction(x, a) }, label);
-  return h("div", { class: "card svc", style: `--i:${i}` },
+  return h("div", { class: "card svc", style: `--i:${i}`, draggable: "true", "data-name": x.name, title: "Sıralamak için sürükleyin" },
     h("div", { class: "svc-top" }, svcTile(x.name, x.label),
       h("div", { class: "grow" }, h("b", { class: "ell" }, x.label), h("span", { class: "muted ell" }, x.desc)),
       h("span", { class: "state" }, h("span", { class: "dot " + (on ? "on" : x.state === "restarting" ? "bad" : "off") }), busy ? "işleniyor" : on ? "çalışıyor" : missing ? "yok" : "durdu")),
