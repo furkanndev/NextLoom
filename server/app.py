@@ -127,7 +127,10 @@ def audit_sys(action: str, detail: str = "", ip: str = "sistem", ua: str = "") -
         if f.exists() and f.stat().st_size > 1_000_000:
             f.replace(DATA / "audit.log.1")
         with open(f, "a") as fh:
-            fh.write(json.dumps({"t": int(time.time()), "ip": ip, "action": action, "detail": detail}, ensure_ascii=False) + "\n")
+            rec = {"t": int(time.time()), "ip": ip, "action": action, "detail": detail}
+            if ua:
+                rec["ua"] = ua
+            fh.write(json.dumps(rec, ensure_ascii=False) + "\n")
         os.chmod(f, 0o600)
     except OSError:
         pass
