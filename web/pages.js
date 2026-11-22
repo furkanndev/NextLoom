@@ -144,8 +144,8 @@ const AUDIT_LABELS = { "giris.basarili": "Giriş yapıldı", "giris.basarisiz": 
   "otomatik_yeniden_baslat.iptal": "Otomatik yeniden başlatma iptal", "otomatik_yeniden_baslat.atlandi": "Otomatik yeniden başlatma atlandı", "otomatik_yeniden_baslat.bekleyen_iptal": "Bekleyen yeniden başlatma iptal edildi" };
 PAGES.audit = async () => {
   const rows = await getJson("/api/audit?limit=300"); if (!rows) return;
-  $("#auBody").replaceChildren(...(rows.length ? rows.map((r) => h("tr", {}, h("td", {}, fmtTime(r.t)), h("td", {}, AUDIT_LABELS[r.action] || r.action), h("td", { class: "wrap" }, r.detail || ""), h("td", {}, r.ip)))
-    : [h("tr", {}, h("td", { colspan: 4, class: "muted" }, "Henüz kayıt yok."))]));
+  $("#auBody").replaceChildren(...(rows.length ? rows.map((r) => h("tr", {}, h("td", {}, fmtTime(r.t)), h("td", {}, AUDIT_LABELS[r.action] || r.action), h("td", { class: "wrap" }, r.detail || ""), h("td", {}, r.device || "-"), h("td", {}, r.ip)))
+    : [h("tr", {}, h("td", { colspan: 5, class: "muted" }, "Henüz kayıt yok."))]));
 };
 
 /* ---------- Ayarlar ---------- */
@@ -185,7 +185,36 @@ PAGES.settings = async () => {
     card("Oturumlar", row("Açık oturum sayısı", String(info.sessions ?? "-")), ...sessionRows(info.session_list || []), h("p", { class: "muted small" }, "Oturumlar 12 saat sonra kendiliğinden kapanır. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve panel parolasını değiştirin."), rev),
     await certCard(),
     appearanceCard(), powerCard(), await autoRebootCard(), await notifyCard()));
+  makeCollapsible($("#setBody"));
 };
+
+/* Ayarlar kartlari: tek sutunlu liste; basliga tiklayinca acilir/kapanir, durum bu tarayicida hatirlanir (varsayilan: kapali) */
+const SET_SUB = () => Object.fromEntries(Object.entries({
+  "Panel parolası": T("Panele giriş parolanızı değiştirin", "Change the password you use to log in to the panel"),
+  "Sunucu kullanıcı parolası": T("SSH, Uzak Masaüstü ve Cockpit girişi", "SSH, Remote Desktop and Cockpit login"),
+  "Oturumlar": T("Panele giren cihazlar; tanımadığınızı kapatın", "Devices logged in to the panel; close any you do not know"),
+  "Cihaza sertifika kur (Android / iPhone)": T("Telefondaki 'bağlantı gizli değil' uyarısını kaldırır", "Removes the 'connection is not private' warning on a phone"),
+  "Görünüm ve dil": T("Tema, renk, yoğunluk, açılış sayfası, dil", "Theme, colour, density, start page, language"),
+  "Güç": T("Sunucuyu kapat / yeniden başlat ya da zamanla", "Shut down / restart the server or schedule it"),
+  "Boşta otomatik yeniden başlatma": T("Seçtiğiniz gün ve saatte, sunucu boştaysa", "On the days and time you pick, if the server is idle"),
+  "Uyarı eşikleri ve bildirimler": T("Ne zaman uyarılsın, telefona bildirim gitsin mi", "When to warn and whether to notify your phone"),
+}).map(([k, v]) => [tr(k), v]));   // basliklar h() ile cevrilmis olabilir
+function makeCollapsible(root) {
+  const subs = SET_SUB();
+  const cards = [...root.querySelectorAll(".card.sect")].filter((c) => c.firstElementChild && c.firstElementChild.tagName === "H3");
+  const set = (c, open, save = true) => { c.classList.toggle("open", open); c._head.setAttribute("aria-expanded", open ? "true" : "false"); if (save) store.set(c._key, open ? "1" : "0"); };
+  for (const c of cards) {
+    const rest = [...c.children].slice(1), title = c.firstElementChild, name = title.textContent; c._key = "hl_sect_" + name;
+    const head = h("div", { class: "sect-head", role: "button", tabindex: "0" }, h("div", { class: "sect-text" }, title, subs[name] ? h("p", { class: "sect-sub" }, subs[name]) : null));
+    const body = h("div", { class: "sect-body" }, ...rest);
+    c.replaceChildren(head, body); c._head = head; c.classList.add("collapsible");
+    head.onclick = () => set(c, !c.classList.contains("open"));
+    head.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); head.onclick(); } };
+    set(c, store.get(c._key) === "1", false);
+  }
+  root.prepend(h("div", { class: "set-tools" }, h("button", { class: "btn ghost small", type: "button", onclick: () => cards.forEach((c) => set(c, true)) }, "Tümünü aç"),
+    h("button", { class: "btn ghost small", type: "button", onclick: () => cards.forEach((c) => set(c, false)) }, "Tümünü kapat")));
+}
 
 function ago(t) {
   if (!t) return "-"; const d = Math.max(0, Date.now() / 1000 - t);
@@ -204,8 +233,12 @@ async function certCard() {
   const ca = await getJson("/api/ca-info");
   if (!ca || !ca.ok) return null;
   const steps = {
-    iphone: ["Aşağıdaki 'Sertifikayı indir' düğmesine Safari'den basın ve 'İzin ver' deyin.", "Ayarlar > Genel > VPN ve Aygıt Yönetimi > NextLoom/Caddy Local Authority profilini yükleyin.", "Ayarlar > Genel > Hakkında > Sertifika Güven Ayarları'nda sertifikayı açın."],
-    android: ["Aşağıdaki 'Sertifikayı indir' düğmesine Chrome'dan basın (NextLoom-Caddy-CA.crt dosyası iner).", "Ayarlar > Güvenlik ve gizlilik > Diğer güvenlik ayarları > Şifreleme ve kimlik bilgileri > Sertifika yükle > CA sertifikası'nı açın (menü adı marka/sürüme göre değişir; arama kutusuna 'sertifika' yazın).", "'Yine de yükle' uyarısını onaylayıp indirilen dosyayı seçin."],
+    iphone: [T("Aşağıdaki 'Sertifikayı indir' düğmesine Safari'den basın ve 'İzin ver' deyin.", "Tap the 'Download certificate' button below in Safari and choose 'Allow'."),
+      T("Ayarlar > Genel > VPN ve Aygıt Yönetimi > NextLoom/Caddy Local Authority profilini yükleyin.", "Settings > General > VPN & Device Management > install the NextLoom/Caddy Local Authority profile."),
+      T("Ayarlar > Genel > Hakkında > Sertifika Güven Ayarları'nda sertifikayı açın.", "Settings > General > About > Certificate Trust Settings > turn the certificate on.")],
+    android: [T("Aşağıdaki 'Sertifikayı indir' düğmesine Chrome'dan basın (NextLoom-Caddy-CA.crt dosyası iner).", "Tap the 'Download certificate' button below in Chrome (the NextLoom-Caddy-CA.crt file downloads)."),
+      T("Ayarlar > Güvenlik ve gizlilik > Diğer güvenlik ayarları > Şifreleme ve kimlik bilgileri > Sertifika yükle > CA sertifikası'nı açın (menü adı marka/sürüme göre değişir; arama kutusuna 'sertifika' yazın).", "Settings > Security & privacy > More security settings > Encryption & credentials > Install a certificate > CA certificate (the menu name varies by brand/version; search 'certificate' in Settings)."),
+      T("'Yine de yükle' uyarısını onaylayıp indirilen dosyayı seçin.", "Confirm the 'Install anyway' warning and pick the downloaded file.")],
   };
   const list = h("ol", { class: "steps" }); const show = (k) => list.replaceChildren(...steps[k].map((x) => h("li", {}, h("span", {}, x))));
   const dev = /Android/i.test(navigator.userAgent) ? "android" : "iphone"; show(dev);

@@ -178,6 +178,13 @@ const PAGE_HELP = {
   ] },
 };
 
+/* ---------- ayrintili soru-cevaplar (help6.js) sayfa yardimlarina eklenir ---------- */
+for (const page of Object.keys(PAGE_HELP)) {
+  const basic = typeof PAGE_BASIC !== "undefined" ? PAGE_BASIC[page] : null, qa = typeof PAGE_QA !== "undefined" ? PAGE_QA[page] : null;
+  if (basic) PAGE_HELP[page].blocks.push(HH(T("Temel sorular: ne işe yarar, nasıl kullanılır?", "Basic questions: what is it for, how do I use it?")), QA(basic));
+  if (qa) PAGE_HELP[page].blocks.push(HH(T("Ayrıntılı sorular", "Detailed questions")), QA(qa));
+}
+
 /* ---------- rehberlere ekle ---------- */
 const PH_TITLE = () => T("Bu sayfada neleri değiştirebilirsiniz?", "What can you change on this page?");
 function pageHelpBlocks(id) { return (PAGE_HELP[id] || {}).blocks || []; }

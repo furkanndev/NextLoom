@@ -119,7 +119,7 @@ SESSION_META: dict[str, dict] = {}   # jeton -> {ip, ua, t (giris), seen (son is
 FAILS: dict[str, tuple[int, float]] = {}
 
 
-def audit_sys(action: str, detail: str = "", ip: str = "sistem") -> None:
+def audit_sys(action: str, detail: str = "", ip: str = "sistem", ua: str = "") -> None:
     """Olay gunlugu (JSON satirlari). Parola veya hassas deger yazilmaz."""
     try:
         DATA.mkdir(parents=True, exist_ok=True)
@@ -134,7 +134,8 @@ def audit_sys(action: str, detail: str = "", ip: str = "sistem") -> None:
 
 
 def audit(request, action: str, detail: str = "") -> None:
-    audit_sys(action, detail, client_ip(request) if request is not None else "sistem")
+    audit_sys(action, detail, client_ip(request) if request is not None else "sistem",
+              request.headers.get("User-Agent", "")[:200] if request is not None else "")
 
 
 def client_ip(request: web.Request) -> str:

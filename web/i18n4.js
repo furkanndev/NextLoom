@@ -78,3 +78,5 @@ Object.assign(EN, { "Cihaza sertifika kur (Android / iPhone)": "Install certific
   "Parmak izi (SHA-256), kurarken karşılaştırabilirsiniz:": "Fingerprint (SHA-256), which you can compare while installing:", "Güvenlik uyarısı mı alıyorsunuz? Sertifikayı indirin": "Getting a security warning? Download the certificate" });
 Object.assign(EN, { "Göster": "Show", "Gizle": "Hide", "Parolayı göster veya gizle": "Show or hide password" });
 Object.assign(EN, { "Sıra kaydedildi": "Order saved", "Sıra kaydedilemedi": "Could not save the order", "Sıralamak için sürükleyin": "Drag to reorder" });
+Object.assign(EN, { "Cihaz / tarayıcı": "Device / browser", "Adres (IP)": "Address (IP)" });
+Object.assign(EN, { "Tümünü aç": "Expand all", "Tümünü kapat": "Collapse all" });

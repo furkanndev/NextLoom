@@ -302,6 +302,11 @@ function copyButton(code) {
     try { await navigator.clipboard.writeText(code); toast("Kopyalandı"); btn.replaceChildren(iconSvg("check", 16)); setTimeout(() => btn.replaceChildren(iconSvg("copy", 16)), 1400); } catch { toast("Kopyalanamadı"); } } }, iconSvg("copy", 16));
   return btn;
 }
+/* Cevap " • " ile bolunmusse her parca ayri paragraf olur; "Etiket:" ile baslayanlarin etiketi kalin yazilir. */
+function qaParas(a) {
+  const parts = a.split(" • ");
+  return parts.map((t) => { const m = parts.length > 1 && /^([^:]{1,40}):\s+([\s\S]*)$/.exec(t); return h("p", {}, ...(m ? [h("b", {}, m[1] + ": "), ...richText(m[2])] : richText(t))); });
+}
 function renderBlock(b) {
   switch (b.t) {
     case "p": return h("p", {}, ...richText(b.text));
@@ -309,6 +314,7 @@ function renderBlock(b) {
     case "ul": return h("ul", { class: "list" }, ...b.items.map((x) => h("li", {}, ...richText(x))));
     case "steps": return h("ol", { class: "steps" }, ...b.items.map((x) => h("li", {}, h("span", {}, ...richText(x)))));
     case "dl": return h("div", { class: "dl" }, ...b.items.map(([k, v]) => h("div", { class: "dl-r" }, h("b", {}, fillTok(k)), h("span", {}, ...richText(v)))));
+    case "qa": return h("div", { class: "qa" }, ...b.items.map(([q, a]) => h("details", {}, h("summary", {}, fillTok(q)), ...qaParas(a))));
     case "code": { const code = fillTok(b.text); return h("div", { class: "codewrap" }, copyButton(code), h("pre", { class: "code" }, document.createTextNode(code))); }
     case "note": return h("div", { class: "callout note" }, h("b", {}, "Not"), h("span", {}, ...richText(b.text)));
     case "warn": return h("div", { class: "callout warn" }, h("b", {}, "Dikkat"), h("span", {}, ...richText(b.text)));

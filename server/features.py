@@ -260,9 +260,12 @@ def register(app, core):
         if f.exists():
             for ln in f.read_text(errors="replace").splitlines()[-lim:]:
                 try:
-                    rows.append(json.loads(ln))
+                    row = json.loads(ln)
                 except ValueError:
-                    pass
+                    continue
+                ua = row.pop("ua", "")
+                row["device"] = device_name(ua) if ua else ""
+                rows.append(row)
         return web.json_response(rows[::-1])
 
     r.add_get("/api/audit", api_audit)
