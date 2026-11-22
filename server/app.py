@@ -377,6 +377,41 @@ async def sampler(app):
     app["sampler"].cancel()
 
 
+async def code_watch(app):
+    """Sunucu kodu (server/*.py, VERSION) diskte degisirse paneli kendiliginden yeniden baslatir.
+    Servis/uygulama adlari kodda durdugu icin, dosyalar kopyalaninca eski surec eski adi gostermeye devam ederdi.
+    Cikis kodu sifirdan farkli: systemd (Restart=on-failure) sureci yeniden acar."""
+    def snap():
+        files = list(Path(__file__).resolve().parent.glob("*.py")) + [BASE.parent / "VERSION"]
+        out = {}
+        for f in files:
+            try:
+                out[str(f)] = f.stat().st_mtime_ns
+            except OSError:
+                pass
+        return out
+
+    async def loop():
+        base = snap()
+        while True:
+            await asyncio.sleep(5)
+            cur = snap()
+            if cur == base:
+                continue
+            await asyncio.sleep(3)  # kopyalama bitsin (yarim dosya okunmasin)
+            if snap() != cur:
+                continue
+            print("Sunucu kodu degisti, panel yeniden baslatiliyor.", file=sys.stderr, flush=True)
+            os._exit(75)
+
+    if os.environ.get("HLP_NO_AUTORELOAD") == "1":
+        yield
+        return
+    app["code_watch"] = asyncio.create_task(loop())
+    yield
+    app["code_watch"].cancel()
+
+
 async def api_metrics(request):
     return web.json_response({"latest": METRICS.latest, "history": list(METRICS.hist),
                               "cols": ["t", "cpu", "mem", "rx", "tx", "temp", "iowait"]})
@@ -781,6 +816,7 @@ def make_app():
     r.add_get("/", index)
     r.add_static("/", WEB, follow_symlinks=False)
     app.cleanup_ctx.append(sampler)
+    app.cleanup_ctx.append(code_watch)
     return app
 
 
