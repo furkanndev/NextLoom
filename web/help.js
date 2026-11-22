@@ -253,34 +253,89 @@ const GUIDES = [
     ] },
 ];
 
+/* ---------- baglantilar: metinde [[kimlik|yazi]] ya da otomatik eslesen ifadeler tiklanir ---------- */
+/* Hedef: rehber kimligi, ya da "#sayfa" (bir panel sayfasi). Otomatik eslesmeler her metin parcasinda hedef basina bir kez uygulanir. */
+const PAGE_NAMES = [["overview", "Genel Bakış", "Overview"], ["monitors", "Çalışma Durumu", "Uptime"], ["network", "Ağ", "Network"], ["system", "Sistem", "System"], ["security", "Güvenlik", "Security"],
+  ["audit", "Etkinlik", "Activity"], ["servers", "Sunucular", "Servers"], ["services", "Servisler", "Services"], ["apps", "Uygulamalar", "Apps"], ["updates", "Güncellemeler", "Updates"],
+  ["terminal", "Terminal", "Terminal"], ["screen", "Uzak Ekran", "Remote Screen"], ["files", "Dosyalar", "Files"], ["backups", "Yedekler", "Backups"], ["settings", "Ayarlar", "Settings"]];
+const WORD = "[\wçğıöşüÇĞİÖŞÜ]*";
+const AUTO_LINKS = [
+  ...PAGE_NAMES.map(([id, trn, en]) => [new RegExp(`${trn} sayfa${WORD}|${en} page`), "#" + id]),
+  [/Sertifika güveni|Sertifika rehberi\w*|Certificate trust/, "sertifika"], [/Yedekleme ve geri yükleme|Backup and restore/, "yedekleme"], [/Tailscale rehberi|Tailscale guide/, "tailscale"],
+  [/RDP rehberi|RDP guide/, "rdp"], [/Hesap yönetimi|Account management/, "hesap"], [/Sözlük|Glossary/, "sozluk"], [/Sorun giderme|Troubleshooting/, "sorun"],
+];
+function helpGo(id, noPush) {
+  if (!GUIDES.some((g) => g.id === id)) return;
+  if (!noPush && helpCur && helpCur !== id) helpHist.push(helpCur);
+  helpCur = id; const g = GUIDES.find((x) => x.id === id); if (g) helpTab = g.group === "easy" ? "easy" : "tech";
+  if (location.hash !== "#help") { location.hash = "#help"; return; }   // route() PAGES.help'i cagirir
+  renderHelp(id, $("#helpSearch").value); scrollTo(0, 0);
+}
+function linkNode(target, label) {
+  if (target[0] === "#") return h("a", { class: "xref", href: target }, label);
+  return h("a", { class: "xref", href: "#help", onclick: (e) => { e.preventDefault(); helpGo(target); } }, label);
+}
+function autoLink(t, used) {
+  let best = null;
+  for (const [re, target] of AUTO_LINKS) {
+    if (used.has(target) || (target[0] !== "#" && !GUIDES.some((g) => g.id === target))) continue;
+    const m = re.exec(t); if (m && (!best || m.index < best.m.index)) best = { m, target };
+  }
+  if (!best) return [t];
+  used.add(best.target);
+  const { m, target } = best;
+  return [t.slice(0, m.index), linkNode(target, m[0]), ...autoLink(t.slice(m.index + m[0].length), used)].filter((x) => x !== "");
+}
+function richText(str) {
+  const s = fillTok(str), out = [], used = new Set(), re = /\[\[([a-z0-9#-]+)\|([^\]]+)\]\]/g;
+  let last = 0, m;
+  while ((m = re.exec(s))) { if (m.index > last) out.push(...autoLink(s.slice(last, m.index), used)); out.push(linkNode(m[1], m[2])); used.add(m[1]); last = re.lastIndex; }
+  if (last < s.length) out.push(...autoLink(s.slice(last), used));
+  return out;
+}
+
 /* ---------- render ---------- */
-let helpCur = null;
+let helpCur = null, helpTab = "easy";
+const helpHist = [];   // geri tusu icin: gezilen rehberlerin kimlikleri
+function copyButton(code) {
+  const btn = h("button", { class: "btn ghost small copy", type: "button", title: "Kopyala", "aria-label": "Kopyala", onclick: async () => {
+    try { await navigator.clipboard.writeText(code); toast("Kopyalandı"); btn.replaceChildren(iconSvg("check", 16)); setTimeout(() => btn.replaceChildren(iconSvg("copy", 16)), 1400); } catch { toast("Kopyalanamadı"); } } }, iconSvg("copy", 16));
+  return btn;
+}
 function renderBlock(b) {
   switch (b.t) {
-    case "p": return h("p", {}, fillTok(b.text));
+    case "p": return h("p", {}, ...richText(b.text));
     case "h": return h("h3", { class: "doc-h" }, fillTok(b.text));
-    case "ul": return h("ul", { class: "list" }, ...b.items.map((x) => h("li", {}, fillTok(x))));
-    case "steps": return h("ol", { class: "steps" }, ...b.items.map((x) => h("li", {}, fillTok(x))));
-    case "code": { const code = fillTok(b.text); const pre = h("pre", { class: "code" }, document.createTextNode(code)); const btn = h("button", { class: "btn ghost small copy", type: "button", onclick: async () => { try { await navigator.clipboard.writeText(code); toast("Kopyalandı"); } catch { toast("Kopyalanamadı"); } } }, "Kopyala"); return h("div", { class: "codewrap" }, btn, pre); }
-    case "note": return h("div", { class: "callout note" }, h("b", {}, "Not"), h("span", {}, fillTok(b.text)));
-    case "warn": return h("div", { class: "callout warn" }, h("b", {}, "Dikkat"), h("span", {}, fillTok(b.text)));
+    case "ul": return h("ul", { class: "list" }, ...b.items.map((x) => h("li", {}, ...richText(x))));
+    case "steps": return h("ol", { class: "steps" }, ...b.items.map((x) => h("li", {}, h("span", {}, ...richText(x)))));
+    case "dl": return h("div", { class: "dl" }, ...b.items.map(([k, v]) => h("div", { class: "dl-r" }, h("b", {}, fillTok(k)), h("span", {}, ...richText(v)))));
+    case "code": { const code = fillTok(b.text); return h("div", { class: "codewrap" }, copyButton(code), h("pre", { class: "code" }, document.createTextNode(code))); }
+    case "note": return h("div", { class: "callout note" }, h("b", {}, "Not"), h("span", {}, ...richText(b.text)));
+    case "warn": return h("div", { class: "callout warn" }, h("b", {}, "Dikkat"), h("span", {}, ...richText(b.text)));
     case "img": return h("figure", { class: "fig" }, DIAGRAMS[b.fn](), h("figcaption", {}, fillTok(b.cap)));
-    case "svc": return h("div", { class: "svc-help" }, svcTile(b.id, b.name), h("div", {}, h("b", {}, b.name), h("div", { class: "muted" }, fillTok(b.text))));
+    case "svc": return h("div", { class: "svc-help" }, svcTile(b.id, b.name), h("div", {}, h("b", {}, b.name), h("div", { class: "muted" }, ...richText(b.text))));
     default: return null;
   }
 }
-function guideText(g) { return (g.title + " " + g.tags + " " + g.blocks.map((b) => (b.text || "") + (b.items ? b.items.join(" ") : "")).join(" ")).toLocaleLowerCase(LANG); }
+function guideText(g) { return (g.title + " " + g.tags + " " + g.blocks.map((b) => (b.text || "") + (b.items ? b.items.map((x) => (Array.isArray(x) ? x.join(" ") : x)).join(" ") : "")).join(" ")).toLocaleLowerCase(LANG); }
 function renderHelp(id, q) {
-  const list = q ? GUIDES.filter((g) => guideText(g).includes(q.toLocaleLowerCase(LANG))) : GUIDES;
+  const all = q ? GUIDES.filter((g) => guideText(g).includes(q.toLocaleLowerCase(LANG))) : GUIDES.filter((g) => (g.group || "tech") === helpTab);
+  const list = all;
+  const GROUP_TITLE = { easy: LANG === "en" ? "Simple guides" : "Basit anlatım", tech: LANG === "en" ? "Professional guides" : "Profesyonel anlatım" };
+  const tab = (k, label, sub) => h("button", { type: "button", class: "tab" + (!q && helpTab === k ? " on" : ""), "aria-pressed": !q && helpTab === k ? "true" : "false",
+    onclick: () => { helpTab = k; helpHist.length = 0; const first = GUIDES.find((g) => (g.group || "tech") === k); $("#helpSearch").value = ""; helpCur = first ? first.id : helpCur; renderHelp(helpCur, ""); scrollTo(0, 0); } }, h("b", {}, label), h("span", {}, sub));
   let lastGroup = null;
-  const GROUP_TITLE = { easy: LANG === "en" ? "The panel, step by step" : "Panel rehberi", tech: LANG === "en" ? "Technical guides" : "Teknik rehberler" };
-  $("#helpToc").replaceChildren(...list.flatMap((g) => {
-    const head = g.group && g.group !== lastGroup ? [h("div", { class: "toc-h" }, GROUP_TITLE[g.group] || "")] : []; lastGroup = g.group || lastGroup;
-    return [...head, h("a", { href: "#help", class: g.id === id ? "active" : "", onclick: (e) => { e.preventDefault(); helpCur = g.id; renderHelp(g.id, $("#helpSearch").value); scrollTo(0, 0); } }, g.title)];
-  }),
+  $("#helpToc").replaceChildren(
+    h("div", { class: "tabs", role: "group" }, tab("easy", LANG === "en" ? "Simple" : "Basit", LANG === "en" ? "for everyone" : "herkes için"), tab("tech", LANG === "en" ? "Professional" : "Profesyonel", LANG === "en" ? "technical detail" : "teknik ayrıntı")),
+    ...list.flatMap((g) => {
+      const grp = g.group || "tech";
+      const head = q && grp !== lastGroup ? [h("div", { class: "toc-h" }, GROUP_TITLE[grp] || "")] : []; lastGroup = grp;
+      return [...head, h("a", { href: "#help", class: g.id === id ? "active" : "", onclick: (e) => { e.preventDefault(); helpGo(g.id); } }, g.title)];
+    }),
     list.length ? null : h("p", { class: "muted small" }, "Sonuç yok."));
   const g = list.find((x) => x.id === id) || list[0];
-  $("#helpBody").replaceChildren(...(g ? [h("h2", {}, g.title), ...g.blocks.map(renderBlock)] : [h("p", { class: "muted" }, "Aramanızla eşleşen rehber bulunamadı.")]));
+  const back = helpHist.length ? h("button", { class: "btn ghost small help-back", type: "button", onclick: () => { helpGo(helpHist.pop(), true); } }, iconSvg("back", 16), h("span", {}, LANG === "en" ? "Back" : "Geri")) : null;
+  $("#helpBody").replaceChildren(...(g ? [back, h("h2", {}, g.title), ...g.blocks.map(renderBlock)] : [h("p", { class: "muted" }, "Aramanızla eşleşen rehber bulunamadı.")]));
 }
-PAGES.help = () => { if (!helpCur) helpCur = GUIDES[0].id; renderHelp(helpCur, $("#helpSearch").value); };
-$("#helpSearch").addEventListener("input", (e) => { const q = e.target.value; const l = q ? GUIDES.filter((g) => guideText(g).includes(q.toLocaleLowerCase(LANG))) : GUIDES; if (l.length && !l.find((g) => g.id === helpCur)) helpCur = l[0].id; renderHelp(helpCur, q); });
+PAGES.help = () => { if (!helpCur) helpCur = GUIDES.find((g) => (g.group || "tech") === helpTab).id; renderHelp(helpCur, $("#helpSearch").value); };
+$("#helpSearch").addEventListener("input", (e) => { const q = e.target.value; renderHelp(helpCur, q); });

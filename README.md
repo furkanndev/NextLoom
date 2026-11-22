@@ -7,7 +7,7 @@ Evdeki bir Linux sunucusunu tarayıcıdan ya da Windows uygulamasından yönetme
 | `server/` | Sunucu, systemd servisi `nextloom` | API, kimlik doğrulama, metrikler, Docker, terminal, VNC köprüsü, dosyalar, yedekler, güvenlik, ağ, uyarılar ve bildirimler, güncellemeler, sunucu listesi |
 | `web/` | Sunucudan sunulur | Arayüz (derleme adımı yok; xterm.js ve noVNC yerel pakettedir). Türkçe ve İngilizce |
 | `desktop/shell.py` | Windows | Arayüzü pencerede açar; çoklu sunucu profili, Wake-on-LAN, RDP, ağ sürücüsü, sertifika kurulumu |
-| `dist/NextLoom.exe` | Windows | Derlenmiş masaüstü uygulaması |
+| `dist/windows/NextLoom.exe` | Windows | Derlenmiş masaüstü uygulaması |
 | `deploy/` | Sunucu | Kurulum betiği ve şablonlar (systemd, Caddy) |
 | `stack/` | Referans | Panelin geliştirildiği sunucunun örnek Docker yığını |
 | `tools/` | Windows | İsteğe bağlı yardımcılar (SSH anahtar eşleştirme, Windows Wake-on-LAN onarımı) |
@@ -52,14 +52,12 @@ sudo systemctl status nextloom
 journalctl -u nextloom -n 50 --no-pager
 ```
 
-Güncelleme: yeni dosyaları sunucuya kopyalayıp `bash deploy/install.sh` çalıştırın. Masaüstü uygulamasını yeniden derlemek için:
+Güncelleme: yeni dosyaları sunucuya kopyalayıp `bash deploy/install.sh` çalıştırın.
+
+**Masaüstü uygulamasını ve kurulum dosyasını derlemek** (proje klasöründen):
 
 ```bash
-python -m PyInstaller --noconfirm --onefile --windowed --name NextLoom-$(cat VERSION) --icon desktop/icon.ico --add-data "desktop/offline.html;." --add-data "VERSION;." --distpath dist desktop/shell.py
+python desktop/build.py
 ```
 
-Masaüstü uygulamasının sunucu listesi: `%APPDATA%\NextLoom\config.json` (açılış ekranından da eklenir).
-
-## Sürüm
-
-Sürüm numarası kökteki `VERSION` dosyasındadır; panelde yan menünün altında (`NextLoom v…`) ve masaüstü pencere başlığında görünür. Yeni sürümde `VERSION` dosyasını güncelleyip sunucuya kopyalayın ve uygulamayı yeniden derleyin.
+Bu komut önce `dist/linux/nextloom-<sürüm>.run` dosyasını üretir (server, web ve deploy tek dosyada; Ubuntu/Debian'da `bash nextloom-<sürüm>.run` kendini açıp kurulumu yapar, `--extract` yalnızca açar), sonra bu dosyayı `dist/windows/NextLoom-<sürüm>.exe` içine gömer. Uygulamada sunucu yokken açılan sayfadaki **Yeni sunucu kur** bölümü dosyayı kaydettirir ve `scp`/`ssh` adımlarını gösterir; böylece proje klasörü olmasa da exe tek başına bir kurulum yedeğidir.

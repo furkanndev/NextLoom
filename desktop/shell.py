@@ -138,6 +138,11 @@ def wol(mac: str, ip: str = "") -> None:
             pass
 
 
+def bundle_file():
+    found = sorted(APP_DIR.glob("nextloom-*.run"))
+    return found[-1] if found else None
+
+
 class Api:
     """Arayuze acilan yerel islemler. Sunucu bilgisi yalnizca dogrulanmis profillerden gelir."""
 
@@ -225,6 +230,31 @@ class Api:
         subprocess.Popen(["cmd.exe", "/c", "start", "SMB", "cmd.exe", "/k",
                           f'net use {p["drive"]}: /delete /y >nul 2>&1 & net use {p["drive"]}: {unc} * /user:{p["ssh_user"]} /persistent:yes'])
         return True
+
+    def bundle_info(self):
+        """Exe'ye gomulu sunucu kurulum dosyasi (nextloom-<surum>.run) var mi?"""
+        f = bundle_file()
+        return {"name": f.name, "size": f.stat().st_size} if f else None
+
+    def save_bundle(self):
+        """Gomulu kurulum dosyasini kullanicinin sectigi yere kaydeder."""
+        f = bundle_file()
+        if not f:
+            return {"ok": False, "error": "Bu uygulamada gömülü kurulum dosyası yok."}
+        try:
+            kind = getattr(webview, "FileDialog", None)
+            kind = kind.SAVE if kind else webview.SAVE_DIALOG
+            dest = window.create_file_dialog(kind, save_filename=f.name)
+        except Exception as e:   # noqa: BLE001
+            return {"ok": False, "error": "Kaydetme penceresi açılamadı: " + str(e)[:120]}
+        if not dest:
+            return {"ok": False, "error": ""}
+        dest = dest if isinstance(dest, str) else dest[0]
+        try:
+            Path(dest).write_bytes(f.read_bytes())
+        except OSError as e:
+            return {"ok": False, "error": "Dosya yazılamadı: " + str(e)[:120]}
+        return {"ok": True, "path": str(dest), "name": Path(dest).name}
 
     def install_cert(self):
         """Caddy dahili CA sertifikasini SSH ile alir, parmak izini gosterir ve mevcut kullanici deposuna ekler."""

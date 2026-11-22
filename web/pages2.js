@@ -87,7 +87,7 @@ function renderMarket() {
 function appCard(a, free, busy, i) {
   const heavy = free != null && a.ram > free * 0.6;
   const run = a.job === "running";
-  const tile = h("div", { class: "ava", style: `background:${CAT_COLOR[a.category] || "#475569"}` }, iconSvg("apps", 20));
+  const tile = svcTile(a.id, a.name);
   return h("div", { class: "card svc appc", style: `--i:${i}` },
     h("div", { class: "svc-top" }, tile, h("div", {}, h("b", {}, a.name), h("span", { class: "muted" }, a.category)),
       h("span", { class: "state" }, run ? h("span", { class: "spin" }) : h("span", { class: "dot " + (a.installed ? (a.running ? "on" : "off") : "off") }), run ? "işleniyor" : a.installed ? (a.running ? "çalışıyor" : "durdu") : "kurulu değil")),

@@ -18,6 +18,12 @@
   input { width: 100%; } label { display: grid; gap: 4px; font-size: 12px; color: #8b98ad; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   #msg { min-height: 1.4em; font-size: 13px; color: #8b98ad; word-break: break-all; }
+  details { border-top: 1px solid #263142; padding-top: 10px; } summary { cursor: pointer; font-weight: 600; }
+  ol.steps { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 12px; } ol.steps li::marker { color: #4c8dff; font-weight: 700; }
+  .cmd { display: flex; gap: 6px; align-items: stretch; margin-top: 6px; }
+  .cmd code { flex: 1; background: #0b0f16; color: #d7e0ee; border-radius: 8px; padding: 8px 10px; font: 12.5px/1.5 ui-monospace, Consolas, monospace; word-break: break-all; }
+  .cmd button { padding: 0 10px; display: grid; place-items: center; } .cmd svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .small { font-size: 12px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -47,6 +53,28 @@
       <button class="p" type="submit" style="grid-column:1/-1">Ekle ve bağlan</button>
     </form>
   </details>
+  <details id="setupBox">
+    <summary>Yeni sunucu kur (Ubuntu / Debian)</summary>
+    <p style="margin-top:8px">Bu uygulamanın içinde sunucu paneli kurulum dosyası gömülüdür; proje klasörü olmasa da yeni bir sunucuya kurabilirsiniz.</p>
+    <form class="grid" style="margin-top:10px" onsubmit="return false">
+      <label>Sunucu adresi (IP)<input id="sIp" placeholder="192.168.1.20" autocomplete="off"></label>
+      <label>Sunucudaki kullanıcı adı<input id="sUser" placeholder="kullanici" autocomplete="off"></label>
+    </form>
+    <ol class="steps">
+      <li>Sunucuda Ubuntu 22.04+ ya da Debian 12 kurulu ve ağda olsun. SSH'nin açık olduğundan emin olun:
+        <div class="cmd"><code>sudo apt install -y openssh-server</code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div></li>
+      <li>Kurulum dosyasını bu bilgisayara kaydedin:
+        <div class="row" style="margin-top:6px"><button class="p" id="saveBundle">Kurulum dosyasını kaydet</button></div>
+        <p class="small" id="bundleInfo"></p></li>
+      <li>Dosyayı sunucuya gönderin (PowerShell ya da Komut İstemi'nde, dosyayı kaydettiğiniz klasörde):
+        <div class="cmd"><code id="cScp"></code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div></li>
+      <li>Sunucuya bağlanıp kurulumu çalıştırın. Sunucu kullanıcı parolanızı (sudo için) ve panel için yeni bir parola (en az 10 karakter) sorar:
+        <div class="cmd"><code id="cSsh"></code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div>
+        <div class="cmd"><code id="cRun"></code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div></li>
+      <li>Kurulum bitince ekranda yazan <b>https://...:18000</b> adresindeki IP'yi yukarıdaki 'Sunucu ekle' bölümüne girin; panel giriş ekranı açılır.</li>
+    </ol>
+    <p class="small" style="margin-top:10px">Dosyayı yalnızca açmak (kurmadan) için: <code>bash dosya.run --extract</code>. Docker ve Caddy kurulum sırasında sunucunun internetinden indirilir.</p>
+  </details>
   <p id="msg"></p>
 </main>
 <script>
@@ -58,11 +86,32 @@
     cert: ["Sertifika güvenilir değil", "Sunucu çalışıyor, ancak bu bilgisayar sertifikaya henüz güvenmiyor. 'Sertifikayı kur' ile bir kez ekleyin; Windows onay penceresinde Evet deyin.", "bad"],
     ok: ["Sunucu hazır", "Panel açılıyor...", "ok"],
   };
+
+  const COPY_SVG = '<svg viewBox="0 0 24 24"><path d="M9 9h11v11H9z M5 15V4h11"/></svg>', OK_SVG = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
+  let bundleName = "nextloom.run";
+  function cmds() {
+    const ip = $("sIp").value.trim() || "SUNUCU_IP", u = $("sUser").value.trim() || "kullanici";
+    $("cScp").textContent = `scp ${bundleName} ${u}@${ip}:~`; $("cSsh").textContent = `ssh ${u}@${ip}`; $("cRun").textContent = `bash ${bundleName}`;
+  }
+  document.querySelectorAll("button.cp").forEach((b) => {
+    b.innerHTML = COPY_SVG;
+    b.onclick = async () => { try { await navigator.clipboard.writeText(b.parentElement.querySelector("code").textContent); b.innerHTML = OK_SVG; setTimeout(() => (b.innerHTML = COPY_SVG), 1400); } catch { $("msg").textContent = "Kopyalanamadı; komutu elle seçin."; } };
+  });
+  $("sIp").oninput = $("sUser").oninput = cmds; cmds();
+  $("saveBundle").onclick = async () => {
+    const r = await api.save_bundle();
+    if (r.ok) { bundleName = r.name; cmds(); $("bundleInfo").textContent = "Kaydedildi: " + r.path; } else if (r.error) $("bundleInfo").textContent = r.error;
+  };
+  async function loadBundle() {
+    const b = await api.bundle_info();
+    if (b) { bundleName = b.name; cmds(); $("bundleInfo").textContent = `${b.name} (${Math.round(b.size / 1024)} KB)`; }
+    else { $("saveBundle").disabled = true; $("bundleInfo").textContent = "Bu uygulama sürümünde gömülü kurulum dosyası yok; dosyayı proje klasöründen (dist/linux) alın."; }
+  }
   async function load() {
     const s = await api.servers();
     $("pick").hidden = !s.servers.length;
     $("srv").replaceChildren(...s.servers.map((p, i) => Object.assign(new Option(`${p.name} (${p.server_ip})`, i), { selected: i === s.active })));
-    $("addBox").open = !s.servers.length;
+    $("addBox").open = !s.servers.length; $("setupBox").open = !s.servers.length;
     $("actions").hidden = !s.servers.length;
   }
   async function check() {
@@ -73,7 +122,7 @@
       if (s === "ok") { clearInterval(timer); await api.go(); }
     } finally { busy = false; }
   }
-  addEventListener("pywebviewready", async () => { api = window.pywebview.api; await load(); check(); timer = setInterval(check, 5000); });
+  addEventListener("pywebviewready", async () => { api = window.pywebview.api; await loadBundle(); await load(); check(); timer = setInterval(check, 5000); });
   $("retry").onclick = check;
   $("srv").onchange = async () => { await api.switch($("srv").value); await load(); check(); };
   $("rm").onclick = async () => { await api.remove_server($("srv").value); await load(); check(); };

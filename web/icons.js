@@ -14,6 +14,36 @@ const ICON_PATHS = {
   portainer: "M3 9l9-5 9 5v8l-9 5-9-5z M3 9l9 5 9-5 M12 14v8",
   "uptime-kuma": "M3 12h4l2-6 4 12 2-6h6",
   tailscale: "M6 6h.01 M12 6h.01 M18 6h.01 M6 12h.01 M12 12h.01 M18 12h.01 M6 18h.01 M12 18h.01 M18 18h.01",
+  // katalog uygulamalari
+  "it-tools": "M14.7 6.3a4 4 0 0 0-5 5L3 18v3h3l6.7-6.7a4 4 0 0 0 5-5l-2.4 2.4-2.3-.7-.7-2.3z",
+  excalidraw: "M4 20l1-4L16 5l3 3L8 19z M14 7l3 3",
+  openspeedtest: "M4 17a8 8 0 1 1 16 0 M12 17l4-5",
+  memos: "M6 3h9l4 4v14H6z M9 12h7 M9 16h5",
+  navidrome: "M9 18V6l10-2v12 M9 18a3 3 0 1 1-3-3 M19 16a3 3 0 1 1-3-3",
+  audiobookshelf: "M4 14v-2a8 8 0 0 1 16 0v2 M4 14h4v6H4z M16 14h4v6h-4z",
+  freshrss: "M5 5a14 14 0 0 1 14 14 M5 11a8 8 0 0 1 8 8 M6 19h.01",
+  drawio: "M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4 M6 16v-4h12v4",
+  filebrowser: "M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z",
+  heimdall: "M4 4h7v7H4z M13 4h7v7h-7z M4 13h7v7H4z M13 13h7v7h-7z",
+  homer: "M3 11l9-8 9 8 M5 10v10h14V10 M10 20v-6h4v6",
+  changedetection: "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+  pairdrop: "M4 12h12 M12 7l5 5-5 5 M20 5v14",
+  wallos: "M3 6h18v12H3z M3 10h18 M7 15h3",
+  actual: "M3 7h16a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z M3 7l12-3v3 M16 14h.01",
+  mealie: "M7 3v8 M4 3v5a3 3 0 0 0 6 0V3 M7 11v10 M17 3c-2 2-3 5-3 8h3v10",
+  homebox: "M3 7l9-4 9 4v10l-9 4-9-4z M3 7l9 4 9-4 M12 11v10",
+  grocy: "M3 4h3l2 11h10l2-8H7 M9 20h.01 M17 20h.01",
+  gitea: "M6 3v12 M18 6a3 3 0 1 0 0 .01 M6 18a3 3 0 1 0 0 .01 M18 9c0 4-12 1-12 6",
+  kavita: "M3 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H3z M21 5h-7a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h7z",
+  ntfy: "M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8 M10 20a2 2 0 0 0 4 0",
+  immich: "M3 5h18v14H3z M3 16l5-5 4 4 3-3 6 6 M16 9h.01",
+  calyptra: "M4 20V4 M4 20h16 M8 16l4-5 3 3 5-7",
+  database: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
+  // arayuz
+  copy: "M9 9h11v11H9z M5 15V4h11",
+  check: "M5 12l5 5 9-10",
+  back: "M15 5l-7 7 7 7",
+  link: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1 M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
   // menu
   overview: "M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z",
   services: "M4 4h16v6H4z M4 14h16v6H4z M7 7h.01 M7 17h.01",
@@ -44,11 +74,24 @@ function iconSvg(name, size) {
   s.append(p); return s;
 }
 const SVC_COLORS = {
+  "it-tools": "#475569", excalidraw: "#6965db", openspeedtest: "#f97316", memos: "#ca8a04", navidrome: "#0ea5e9", audiobookshelf: "#b45309", freshrss: "#ea580c", drawio: "#f08705",
+  filebrowser: "#2563eb", heimdall: "#e11d48", homer: "#3b82f6", changedetection: "#0d9488", pairdrop: "#4f46e5", wallos: "#16a34a", actual: "#7c3aed", mealie: "#e11d48",
+  homebox: "#8b5cf6", grocy: "#65a30d", gitea: "#16a34a", kavita: "#4ac694", ntfy: "#338574", immich: "#4250af", calyptra: "#d97706", database: "#64748b",
   adguardhome: "#16a34a", caddy: "#0d9488", samba: "#7c3aed", "stremio-server": "#7c4dff", jellyfin: "#6d5bd0", qbittorrent: "#2563eb",
   "open-webui": "#0891b2", vaultwarden: "#1d4ed8", "vault-sync": "#4f46e5", syncthing: "#0e7490", portainer: "#0284c7", "uptime-kuma": "#059669", tailscale: "#475569",
 };
+/* Konteyner adindan simge anahtari: hlapp-<kimlik> katalog uygulamasi; immich'in yan konteynerleri ve bilinmeyen veritabanlari da eslenir. */
+function svcKey(name) {
+  const n = String(name || "").toLowerCase().replace(/^hlapp-/, "");
+  if (ICON_PATHS[n] && !["copy", "check", "back", "link"].includes(n)) return n;
+  if (n.startsWith("immich")) return n.endsWith("-db") || n.endsWith("-redis") ? "database" : "immich";
+  const hit = Object.keys(SVC_COLORS).find((k) => k !== "database" && n.includes(k));
+  if (hit) return hit;
+  return /(^|[-_])(db|postgres|mysql|mariadb|redis|mongo|valkey)([-_]|$)/.test(n) ? "database" : n;
+}
 function svcTile(name, label) {
-  const t = document.createElement("div"); t.className = "ava"; t.style.background = SVC_COLORS[name] || "#2563eb";
-  if (ICON_PATHS[name]) t.append(iconSvg(name, 20)); else t.textContent = (label || "?")[0];
+  const k = svcKey(name);
+  const t = document.createElement("div"); t.className = "ava"; t.style.background = SVC_COLORS[k] || "#2563eb";
+  if (ICON_PATHS[k]) t.append(iconSvg(k, 20)); else t.textContent = (label || "?")[0];
   return t;
 }
