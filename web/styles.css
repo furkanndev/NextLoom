@@ -143,7 +143,7 @@
 @media (max-width: 760px), (pointer: coarse) { .term-keys { display: flex; } }
 
 @media (max-width: 760px) {
-  /* Safari: html/body 'height:100%' sabit alt menuyu arac cubugunun arkasinda birakabiliyor; sayfa dogal olarak uzasin (Calyptra'daki gibi) */
+  /* Safari: html/body 'height:100%' sabit alt menuyu arac cubugunun arkasinda birakabiliyor; sayfa dogal olarak uzasin (ChartFools'taki gibi) */
   html, body { height: auto; min-height: 100%; overflow-x: hidden; max-width: 100%; }
   nav.bar { bottom: 0; -webkit-transform: translateZ(0); transform: translateZ(0); }
   .app { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }

@@ -95,9 +95,9 @@ CATALOG = [
     {"id": "immich", "name": "Immich", "category": "Medya", "ram": 1800, "internal": 2283, "custom": "immich", "image": "ghcr.io/immich-app/immich-server:v3",
      "desc": "Kendi Google Fotoğraflar'ınız: iPhone/Android uygulamasıyla fotoğraf ve videolarınızı konum ve çekim zamanı bilgileriyle, orijinal kalitede otomatik yedekler; harita, albüm, yüz ve nesne arama sunar. Tek uygulama beş konteyner çalıştırır. Fotoğraflar 'photos' klasöründe durur: uygulamayı verileriyle birlikte kaldırsanız bile bu klasöre dokunulmaz.",
      "first": "İlk açan kişi yönetici olur: hemen hesabı oluşturun. iPhone için önce Caddy kök sertifikasını (caddy/data/caddy/pki/authorities/local/root.crt) telefona kurup Ayarlar > Genel > Hakkında > Sertifika Güven Ayarları'ndan tam güveni açın; yoksa uygulama bağlanamaz.", "volumes": []},
-    {"id": "calyptra", "name": "ChartFools", "category": "Finans", "ram": 250, "internal": 3100, "custom": "calyptra", "image": "calyptra:local",
+    {"id": "chartfools", "name": "ChartFools", "category": "Finans", "ram": 250, "internal": 3100, "custom": "chartfools", "image": "chartfools:local",
      "desc": "Kripto, döviz, altın, BIST ve ABD borsası için maliyet ve kâr/zarar takibi yapan portföy uygulaması. Kaynak koddan sunucuda derlenir (ilk kurulum birkaç dakika sürer). Veritabanı 'data' klasöründe durur.",
-     "first": "Giriş/parola yoktur: yalnızca yerel ağınızdan kullanın. Mevcut veriyi taşımak için kurulumdan önce portfolio.db dosyasını apps/calyptra/data klasörüne koyun.", "volumes": []},
+     "first": "Giriş/parola yoktur: yalnızca yerel ağınızdan kullanın. Mevcut veriyi taşımak için kurulumdan önce portfolio.db dosyasını apps/chartfools/data klasörüne koyun.", "volumes": []},
 ]
 BY_ID = {a["id"]: a for a in CATALOG}
 
@@ -143,13 +143,13 @@ IMMICH_COMPOSE = (
 )
 
 
-# Calyptra: hazir imaj yok, kaynak sunucuda derlenir (kaynak apps/ disinda: "verileri sil" kaynagi silmesin).
-CALYPTRA_COMPOSE = (
+# ChartFools: hazir imaj yok, kaynak sunucuda derlenir (kaynak apps/ disinda: "verileri sil" kaynagi silmesin).
+CHARTFOOLS_COMPOSE = (
     "services:\n"
-    "  calyptra:\n"
-    "    container_name: hlapp-calyptra\n"
+    "  chartfools:\n"
+    "    container_name: hlapp-chartfools\n"
     "    build:\n      context: @SRC@\n"
-    "    image: calyptra:local\n"
+    "    image: chartfools:local\n"
     "    environment:\n      PF_DATA_DIR: /data\n      TZ: Europe/Istanbul\n"
     "    volumes:\n      - ./data:/data\n"
     "    ports:\n"
@@ -183,11 +183,11 @@ def read_env(p: Path) -> dict:
 async def write_custom(a: dict, hostport: int, d: Path, library: Path):
     """Cok konteynerli uygulamanin compose + .env dosyalarini yazar. Var olan .env'e (ozellikle DB parolasina) dokunmaz:
     kaldir-sonra-yeniden-kur akisinda veritabani parolasi degisirse mevcut veritabani acilmaz."""
-    if a["custom"] == "calyptra":
-        src = F.EV / "sources" / "calyptra"
+    if a["custom"] == "chartfools":
+        src = F.EV / "sources" / "chartfools"
         if not (src / "Dockerfile").exists():
             raise RuntimeError(f"Kaynak kod bulunamadı: {src}")
-        (d / "docker-compose.yml").write_text(CALYPTRA_COMPOSE.replace("@HOSTPORT@", str(hostport)).replace("@SRC@", str(src)))
+        (d / "docker-compose.yml").write_text(CHARTFOOLS_COMPOSE.replace("@HOSTPORT@", str(hostport)).replace("@SRC@", str(src)))
         return
     (d / "docker-compose.yml").write_text(IMMICH_COMPOSE.replace("@HOSTPORT@", str(hostport)))
     envp = d / ".env"

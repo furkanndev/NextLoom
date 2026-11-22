@@ -37,7 +37,7 @@ const ICON_PATHS = {
   kavita: "M3 5h7a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H3z M21 5h-7a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h7z",
   ntfy: "M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8 M10 20a2 2 0 0 0 4 0",
   immich: "M3 5h18v14H3z M3 16l5-5 4 4 3-3 6 6 M16 9h.01",
-  calyptra: "M4 20V4 M4 20h16 M8 16l4-5 3 3 5-7",
+  chartfools: "M4 20V4 M4 20h16 M8 16l4-5 3 3 5-7",
   database: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
   // arayuz
   copy: "M9 9h11v11H9z M5 15V4h11",
@@ -76,7 +76,7 @@ function iconSvg(name, size) {
 const SVC_COLORS = {
   "it-tools": "#475569", excalidraw: "#6965db", openspeedtest: "#f97316", memos: "#ca8a04", navidrome: "#0ea5e9", audiobookshelf: "#b45309", freshrss: "#ea580c", drawio: "#f08705",
   filebrowser: "#2563eb", heimdall: "#e11d48", homer: "#3b82f6", changedetection: "#0d9488", pairdrop: "#4f46e5", wallos: "#16a34a", actual: "#7c3aed", mealie: "#e11d48",
-  homebox: "#8b5cf6", grocy: "#65a30d", gitea: "#16a34a", kavita: "#4ac694", ntfy: "#338574", immich: "#4250af", calyptra: "#d97706", database: "#64748b",
+  homebox: "#8b5cf6", grocy: "#65a30d", gitea: "#16a34a", kavita: "#4ac694", ntfy: "#338574", immich: "#4250af", chartfools: "#d97706", database: "#64748b",
   adguardhome: "#16a34a", caddy: "#0d9488", samba: "#7c3aed", "stremio-server": "#7c4dff", jellyfin: "#6d5bd0", qbittorrent: "#2563eb",
   "open-webui": "#0891b2", vaultwarden: "#1d4ed8", "vault-sync": "#4f46e5", syncthing: "#0e7490", portainer: "#0284c7", "uptime-kuma": "#059669", tailscale: "#475569",
 };
