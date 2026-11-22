@@ -488,6 +488,7 @@ def register(app, core):
             m = re.match(r"^(\S+)\s+\S*Xorg\s+(:1\d+).*xrdp", ln)
             if m and m.group(1) == F.USER:
                 return m.group(2)
+        print("rdp_display: oturum bulunamadi; kullanici=%r rc=%s Xorg satirlari=%r" % (F.USER, rc, [l[:120] for l in out.splitlines() if "Xorg" in l]), file=sys.stderr, flush=True)
         return None
 
     def rdp_running():
@@ -531,6 +532,7 @@ def register(app, core):
             if rdp["proc"].returncode is not None:
                 break
             await asyncio.sleep(0.2)
+        print("rdp_start: x11vnc %s icin acilmadi (kod=%s)" % (disp, rdp["proc"].returncode), file=sys.stderr, flush=True)
         return F.bad("RDP oturumuna bağlanılamadı (oturum kapanmış olabilir).", 500)
 
     async def rdp_stop(request):
