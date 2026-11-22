@@ -265,6 +265,13 @@ def register(app, core):
                     continue
                 ua = row.pop("ua", "")
                 row["device"] = device_name(ua) if ua else ""
+                dev = row["device"]
+                where = (dev + " cihazından, " if dev else "") + f"{row.get('ip', '?')} adresinden"
+                act = row.get("action", "")
+                if act == "giris.basarili" and not row.get("detail"):
+                    row["detail"] = f"Panele {where} giriş yapıldı"
+                elif act == "giris.basarisiz":
+                    row["detail"] = f"Panele {where} hatalı parola denendi ({row.get('detail', '')})".replace(" ()", "")
                 rows.append(row)
         return web.json_response(rows[::-1])
 
