@@ -486,7 +486,7 @@ def register(app, core):
     async def rdp_display():
         rc, out = await F.sh("ps", "-eo", "user=,args=", timeout=6)
         for ln in out.splitlines():
-            m = re.match(r"^(\S+)\s+\S*Xorg\s+(:1\d+).*xrdp", ln)
+            m = re.match(r"^(\S+)\s+\S*Xorg\s+(:1\d+)\b.*xrdp", ln)
             if m and m.group(1) == F.USER:
                 return m.group(2)
         print("rdp_display: oturum bulunamadi; kullanici=%r rc=%s Xorg satirlari=%r" % (F.USER, rc, [l[:120] for l in out.splitlines() if "Xorg" in l]), file=sys.stderr, flush=True)
