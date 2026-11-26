@@ -84,7 +84,9 @@ const GUIDE_EN = {
     "The service file /etc/systemd/system/x11vnc.service:",
     "Auto-login (/etc/lightdm/lightdm.conf.d/50-autologin.conf), with your own username:",
     "If it lags, keep heavy apps (web-based interfaces) closed in the monitor's session. When RAM is full, swap use also lowers smoothness; watch it on the Overview page.",
-    "With auto-login, anyone with physical access to the server sees the desktop without a password."] },
+    "With auto-login, anyone with physical access to the server sees the desktop without a password.",
+    "Turning the graphical interface on and off",
+    "If you do not always need the desktop, the 'Turn off graphical interface' button on the Remote Screen page stops XFCE and the display manager (lightdm); memory and CPU are freed and the server runs terminal-only. The choice persists: after a restart the server starts the way you chose. SSH, Terminal, Docker services and RDP are not affected. Press 'Turn on graphical interface' when you need it again."] },
   rdp: { title: "Remote Desktop (RDP) and keyboard", tags: "rdp xrdp mstsc keyboard turkish q", tx: [
     "RDP (xrdp) opens a separate virtual desktop on the server for each connection. It is different from the session on the monitor; use the Remote Screen tab to see the one on the monitor.",
     ["Open 'Remote Desktop Connection' (mstsc) in Windows or press the 'Remote Desktop (RDP)' button in the app.", "Type {ip} in the Computer field.", "Log in with your server username and password."],

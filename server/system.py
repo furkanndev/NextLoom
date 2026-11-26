@@ -479,6 +479,43 @@ def register(app, core):
         audit(request, "ekran.otomatik_giris", "açık" if b.get("enable") else "kapalı")
         return web.json_response({"ok": rc == 0, "note": "Değişiklik sunucu yeniden başlayınca (ya da monitörde oturum kapatılıp açılınca) geçerli olur."})
 
+    # ------------------------------------------------------------ grafik arayuz (lightdm/XFCE) ac/kapat
+    # Kapatinca display-manager durur ve acilis hedefi multi-user (yalniz terminal) olur; RAM/CPU bosalir.
+    # Acinca graphical hedefe donulur ve display-manager baslar. xrdp oturumlari bundan etkilenmez.
+    async def gui_state():
+        rc, out = await F.sh("systemctl", "is-active", "display-manager", timeout=5)
+        active = out.strip() == "active"
+        rc, out = await F.sh("systemctl", "get-default", timeout=5)
+        return {"active": active, "default": out.strip(), "boot_gui": out.strip() == "graphical.target"}
+
+    async def gui_status(request):
+        rc, _ = await F.sh("systemctl", "cat", "display-manager", timeout=5)
+        return web.json_response({**await gui_state(), "installed": rc == 0})
+
+    async def gui_toggle(request):
+        b = await request.json()
+        enable = bool(b.get("enable"))
+        if not enable:   # oturumdaki acik pencereler kapanir: panel parolasi ister
+            await F.reauth(core, request, b.get("panel_password", ""))
+        if enable:
+            rc1, o1 = await F.sh("systemctl", "set-default", "graphical.target", sudo=True, timeout=15, mut=True)
+            rc2, o2 = await F.sh("systemctl", "start", "display-manager", sudo=True, timeout=40, mut=True)
+            rc, _ = await F.sh("systemctl", "is-enabled", "x11vnc", timeout=5)
+            if rc == 0:   # ekran paylasimi kuruluysa yeni oturuma tekrar baglansin
+                await asyncio.sleep(3)
+                await F.sh("systemctl", "restart", "x11vnc", sudo=True, timeout=30, mut=True)
+        else:
+            await F.sh("systemctl", "stop", "x11vnc", sudo=True, timeout=30, mut=True)
+            rc2, o2 = await F.sh("systemctl", "stop", "display-manager", sudo=True, timeout=40, mut=True)
+            rc1, o1 = await F.sh("systemctl", "set-default", "multi-user.target", sudo=True, timeout=15, mut=True)
+        audit(request, "ekran.grafik_arayuz", "açık" if enable else "kapalı")
+        ok = rc1 == 0 and rc2 == 0
+        return web.json_response({"ok": ok, **await gui_state(), "output": (o1 + o2).strip()[-200:] if not ok else ""},
+                                 status=200 if ok else 500)
+
+    r.add_get("/api/screen/gui", gui_status)
+    r.add_post("/api/screen/gui", gui_toggle)
+
     # ------------------------------------------------------------ RDP (xrdp) oturumunu tarayicida gosterme
     # xrdp oturumu (Xorg :1x) ayri bir x11vnc ile yalnizca 127.0.0.1'e acilir; panel bunu /ws/vnc?src=rdp ile kopruler.
     rdp = {"proc": None, "display": None}

@@ -5,7 +5,7 @@
 function pill(ok, yes, no, warnIfNot) { return h("span", { class: "pill " + (ok ? "ok" : warnIfNot ? "warn" : "bad") }, h("span", { class: "dot " + (ok ? "on" : warnIfNot ? "warn" : "bad") }), ok ? yes : no); }
 PAGES.screen = async () => {
   if ($("#scrSrc").value === "rdp") { $("#scrMeta").textContent = "RDP oturumu"; return; }
-  const s = await getJson("/api/screen/status");
+  const [s, g] = await Promise.all([getJson("/api/screen/status"), getJson("/api/screen/gui")]);
   const box = $("#scrStatus");
   if (!s) { box.replaceChildren(); return; }
   const ready = s.port && s.monitor_session;
@@ -15,16 +15,20 @@ PAGES.screen = async () => {
     pill(s.port, "Port hazır", "Port kapalı"), pill(s.monitor_session, "Monitörde oturum açık", "Monitörde oturum yok"),
     s.mode ? h("span", { class: "pill info" }, s.mode === "none" ? "Ek parola yok" : "VNC parolası var" + (s.password_file ? "" : " (dosya yok!)")) : null,
   ];
+  if (g && g.installed) items.unshift(pill(g.active, "Grafik arayüz açık", "Grafik arayüz kapalı (yalnız terminal)", true));
+  const guiOff = g && g.installed && !g.active;
   const hints = [];
-  if (!s.installed || !s.active || !s.port) hints.push("Ekran paylaşımı çalışmıyor: 'Kurulum / onarım' düğmesiyle tek adımda kurup başlatabilirsiniz.");
-  if (s.active && s.port && !s.monitor_session) hints.push("Servis çalışıyor ama monitörde bir masaüstü oturumu açık değil; gösterilecek ekran yok. 'Otomatik girişi aç' ile sunucu açılınca masaüstü kendiliğinden açılır.");
+  if (guiOff) hints.push("Grafik arayüz (masaüstü) kapalı; sunucu yalnızca terminalle çalışıyor ve bellek boşta. Ekranı görmek için 'Grafik arayüzü aç' düğmesine basın.");
+  if (!guiOff && (!s.installed || !s.active || !s.port)) hints.push("Ekran paylaşımı çalışmıyor: 'Kurulum / onarım' düğmesiyle tek adımda kurup başlatabilirsiniz.");
+  if (!guiOff && s.active && s.port && !s.monitor_session) hints.push("Servis çalışıyor ama monitörde bir masaüstü oturumu açık değil; gösterilecek ekran yok. 'Otomatik girişi aç' ile sunucu açılınca masaüstü kendiliğinden açılır.");
   if (s.mode === "password" && !s.password_file) hints.push("VNC parola dosyası eksik: sihirbazdan yeniden parola belirleyin.");
   if (s.log_tail && s.log_tail.length) hints.push("Son hata kaydı: " + s.log_tail[s.log_tail.length - 1]);
   box.replaceChildren(h("div", { class: "card scr-status" },
     h("div", { class: "chips" }, ...items),
     ...hints.map((x) => h("p", { class: "muted small" }, x)),
     h("div", { class: "acts-row" },
-      h("button", { class: "btn small primary", onclick: () => screenWizard(s) }, "Kurulum / onarım"),
+      g && g.installed ? h("button", { class: "btn small" + (g.active ? "" : " primary"), onclick: () => guiToggle(!g.active) }, g.active ? "Grafik arayüzü kapat" : "Grafik arayüzü aç") : null,
+      h("button", { class: "btn small" + (guiOff ? "" : " primary"), onclick: () => screenWizard(s) }, "Kurulum / onarım"),
       s.installed ? h("button", { class: "btn small", onclick: async () => { const r = await postJson("/api/screen/service", { action: "restart" }); toast(r.ok ? "Servis yeniden başlatıldı" : "Başarısız"); setTimeout(PAGES.screen, 1500); } }, "Servisi yeniden başlat") : null,
       h("button", { class: "btn small", onclick: () => autologin(!s.autologin) }, s.autologin ? "Otomatik girişi kapat" : "Otomatik girişi aç"))));
   if (ready && !rfb) scrConnect();
@@ -47,6 +51,17 @@ async function screenWizard(s) {
   const lines = (res.steps || []).map((x) => (x.ok ? "[tamam] " : "[hata] ") + x.step + (x.detail ? ": " + x.detail : "")).join("\n");
   await modal(res.ok ? "Kurulum tamam" : "Kurulum tamamlanamadı", h("pre", { class: "log small" }, (lines || res.error || "") + (res.ok ? "\n\nUzak Ekran sayfası şimdi bağlanabilir." : "")), [{ label: "Kapat", value: "x", kind: "primary" }]);
   PAGES.screen();
+}
+async function guiToggle(enable) {
+  let pw = "";
+  if (!enable) {
+    pw = await askPassword("Grafik arayüzü kapat", "Masaüstü (XFCE) ve oturum yöneticisi durdurulur; monitördeki açık pencereler kapanır. Sunucu yeniden başlasa da yalnız terminalle açılır. SSH, terminal, Docker servisleri ve RDP etkilenmez."); if (!pw) return;
+    if (rfb) { rfb.disconnect(); }
+  }
+  toast(enable ? "Grafik arayüz açılıyor..." : "Grafik arayüz kapatılıyor...");
+  const r = await postJson("/api/screen/gui", { enable, panel_password: pw });
+  toast(r.ok ? (enable ? "Grafik arayüz açıldı (açılışta da açık)" : "Grafik arayüz kapatıldı (açılışta da kapalı)") : r.error || r.output || "Başarısız");
+  setTimeout(PAGES.screen, enable ? 4000 : 800);
 }
 async function autologin(enable) {
   const pw = await askPassword(enable ? "Otomatik girişi aç" : "Otomatik girişi kapat", enable ? "Sunucu açılınca masaüstü oturumu parolasız açılır (monitörde ekran görünür). Fiziksel erişimi olan biri masaüstünü görür." : null); if (!pw) return;

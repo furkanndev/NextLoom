@@ -144,6 +144,9 @@ const GUIDES = [
       C("[Seat:*]\nautologin-user=KULLANICI_ADINIZ\nautologin-user-timeout=0\nautologin-session=xfce"),
       N("Kasma yaşıyorsanız monitördeki oturumda ağır uygulamalar (web tabanlı arayüzler) açık olmasın. RAM doluysa swap kullanımı da akıcılığı düşürür; Genel Bakış sayfasından izleyin."),
       W("Otomatik girişte sunucuya fiziksel erişimi olan biri masaüstünü parolasız görür."),
+      HH("Grafik arayüzü açıp kapatmak"),
+      P("Masaüstüne her zaman ihtiyacınız yoksa Uzak Ekran sayfasındaki 'Grafik arayüzü kapat' düğmesiyle XFCE ve oturum yöneticisini (lightdm) durdurabilirsiniz; bellek ve işlemci boşalır, sunucu yalnızca terminalle çalışır. Ayar kalıcıdır: sunucu yeniden başlasa da seçtiğiniz gibi açılır. SSH, Terminal, Docker servisleri ve RDP etkilenmez. Tekrar gerektiğinde 'Grafik arayüzü aç' düğmesine basın."),
+      C("# kapat (elle)\nsudo systemctl stop display-manager\nsudo systemctl set-default multi-user.target\n# aç (elle)\nsudo systemctl set-default graphical.target\nsudo systemctl start display-manager"),
     ] },
   { id: "rdp", title: "Uzak Masaüstü (RDP) ve klavye", tags: "rdp xrdp mstsc klavye türkçe q",
     blocks: [
