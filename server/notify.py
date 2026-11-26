@@ -153,6 +153,18 @@ def register(app, core):
         core.audit(request, "ayar.bildirim", kind or "kapalı")
         return web.json_response({"ok": True})
 
+    async def notify_send(title: str, text: str) -> bool:
+        """Diger modullerin (otomatik guncelleme ...) bildirim gondermesi; kanal secili degilse sessizce gecer."""
+        cfg = load().get("notify") or {}
+        if not cfg.get("kind"):
+            return False
+        ok, info = await send(cfg, f"{core.socket.gethostname()}: {title}", text)
+        if not ok:
+            core.audit_sys("bildirim.hata", info)
+        return ok
+
+    core.notify_send = notify_send
+
     async def api_test(request):
         b = await request.json()
         await F.reauth(core, request, str(b.get("password", "")))

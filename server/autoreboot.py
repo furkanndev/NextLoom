@@ -140,6 +140,8 @@ def register(app, core):
             out.append(f"{BUSY_PORTS[port]} bağlantısı ({n})")
         if names:
             out.append("Paket güncellemesi (apt) çalışıyor")
+        if getattr(core, "update_running", None) and core.update_running():
+            out.append("Güncelleme sürüyor (panel)")      # docker pull vb.; yeniden baslatma yarida kesmesin
         if await samba_open_files():
             out.append("Samba'da açık dosya var")
         try:
@@ -192,7 +194,9 @@ def register(app, core):
         h, m = hhmm(cfg["time"])
         due = now.replace(hour=h, minute=m, second=0, microsecond=0)
         today = now.strftime("%Y-%m-%d")
-        if now.weekday() in cfg["days"] and now >= due and st["last_fire"] != today and not st["pending_since"]:
+        # otomatik guncelleme bekliyor/suruyorsa karar ertelenir: once guncelleme biter, "yeniden baslatma gerekli" isareti ondan sonra okunur
+        upd_wait = getattr(core, "autoupdate_pending", None) and core.autoupdate_pending()
+        if now.weekday() in cfg["days"] and now >= due and st["last_fire"] != today and not st["pending_since"] and not upd_wait:
             st["last_fire"] = today
             if boot_time() >= due.timestamp():
                 pass                              # o saatten sonra zaten acilmis
@@ -242,6 +246,7 @@ def register(app, core):
         t.cancel()
 
     core.autoreboot_tick = tick                   # testler icin
+    core.busy_reasons = busy_reasons              # otomatik guncelleme de ayni "bosta mi" olcutunu kullanir
     app.cleanup_ctx.append(runner)
 
     async def api_get(request):

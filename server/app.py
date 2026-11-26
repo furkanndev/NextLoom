@@ -432,6 +432,7 @@ async def run(*cmd, timeout=20):
 
 
 _cache = {"ps": (0.0, []), "stats": (0.0, {})}
+SVC_UPDATES: dict[str, dict] = {}   # konteyner adi -> {"state": available|current|unknown, ...}; updates.py doldurur
 _cache_lock = asyncio.Lock()
 
 
@@ -498,6 +499,7 @@ async def api_services(request):
             "state": c.get("State", "missing"),
             "status": c.get("Status", ""), "compose": "com.docker.compose.project.working_dir=" in (c.get("Labels") or ""),
             "cpu": st.get("CPUPerc"), "mem": (st.get("MemUsage") or "").split("/")[0].strip() or None,
+            "update": SVC_UPDATES.get(name, {}).get("state"),
         })
     return web.json_response(out)
 

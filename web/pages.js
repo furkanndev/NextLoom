@@ -184,7 +184,7 @@ PAGES.settings = async () => {
       h("p", { class: "muted small" }, "Kullanıcı adı panelden değiştirilemez: panel, otomatik giriş, Samba ve Docker yolları bu ada bağlıdır. Güvenli adımlar için Yardım > Hesap yönetimi bölümüne bakın.")),
     card("Oturumlar", row("Açık oturum sayısı", String(info.sessions ?? "-")), ...sessionRows(info.session_list || []), h("p", { class: "muted small" }, "Oturumlar 12 saat sonra kendiliğinden kapanır. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve panel parolasını değiştirin."), rev),
     await certCard(),
-    appearanceCard(), powerCard(), await autoRebootCard(), await notifyCard()));
+    appearanceCard(), powerCard(), await autoUpdateCard(), await autoRebootCard(), await notifyCard()));
   makeCollapsible($("#setBody"));
 };
 
@@ -285,6 +285,49 @@ function powerCard() {
     h("div", { class: "row-gap wrap" }, kind, h("span", { class: "muted" }, "Dakika sonra"), mins),
     h("label", { class: "fld" }, h("span", {}, "Panel parolası"), pw), msg,
     h("div", { class: "row-gap" }, h("button", { class: "btn primary", onclick: () => call({ mode: kind.value, minutes: +mins.value }) }, "Zamanla"), h("button", { class: "btn", onclick: () => call({ mode: "cancel" }) }, "Zamanlamayı iptal et")));
+}
+
+/* ---------- Zamanli otomatik guncelleme (sistem paketleri + secilen servisler) ---------- */
+async function autoUpdateCard() {
+  const a = await getJson("/api/autoupdate"); if (!a) return null;
+  const DAYS = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+  const days = new Set(a.days), picked = new Set(a.containers);
+  const en = h("input", { type: "checkbox", checked: a.enabled });
+  const dayBtns = DAYS.map((d, i) => h("button", { type: "button", class: "seg-b" + (days.has(i) ? " on" : ""), "aria-pressed": days.has(i) ? "true" : "false",
+    onclick: (e) => { days.has(i) ? days.delete(i) : days.add(i); e.currentTarget.classList.toggle("on", days.has(i)); e.currentTarget.setAttribute("aria-pressed", days.has(i)); } }, d));
+  const everyDay = h("button", { type: "button", class: "btn ghost small", onclick: () => { const all = days.size < 7; days.clear(); if (all) for (let i = 0; i < 7; i++) days.add(i); dayBtns.forEach((b, i) => { b.classList.toggle("on", days.has(i)); b.setAttribute("aria-pressed", days.has(i)); }); } }, "Her gün");
+  const time = h("input", { type: "time", value: a.time, "aria-label": "Saat" });
+  const idle = h("input", { type: "number", min: "1", max: "120", value: String(a.idle_minutes), "aria-label": "Boşta kalma süresi (dakika)" });
+  const apt = h("input", { type: "checkbox", checked: a.apt, disabled: !a.has_apt });
+  const stateTxt = { available: "yeni sürüm var", current: "güncel", unknown: "denetlenemiyor" };
+  const svcList = a.compose.length ? h("div", { class: "chips" }, ...a.compose.map((n) => h("label", { class: "chip" },
+    h("input", { type: "checkbox", checked: picked.has(n), onchange: (e) => { e.target.checked ? picked.add(n) : picked.delete(n); } }), " " + n,
+    a.updates[n] ? h("span", { class: "muted small" }, " (" + (stateTxt[a.updates[n]] || a.updates[n]) + ")") : null)))
+    : h("p", { class: "muted small" }, "docker compose ile yönetilen servis yok.");
+  const pw = h("input", { type: "password", placeholder: "Panel parolası", autocomplete: "off" });
+  const msg = h("p", { class: "err", role: "alert" });
+  const call = async (body, ok) => { msg.textContent = ""; const r = await postJson("/api/autoupdate", { ...body, password: pw.value }); if (r.ok) { toast(ok); pw.value = ""; PAGES.settings(); } else msg.textContent = r.error || "Başarısız."; };
+  let status;
+  if (a.running) status = h("div", { class: "alert warn" }, h("span", { class: "dot bad" }), h("b", {}, "Otomatik güncelleme şu an çalışıyor"));
+  else if (a.pending_since) status = h("div", { class: "alert warn" }, h("span", { class: "dot bad" }), h("b", {}, "Güncelleme bekliyor"),
+    h("span", { class: "muted" }, a.reasons.length ? "Şu an kullanımda: " + a.reasons.join(", ") : `Sunucu boşta; ${Math.max(0, a.idle_minutes * 60 - a.idle_for)} sn sonra başlayacak.`));
+  else status = h("p", { class: "muted small" }, a.enabled && a.next ? "Sonraki zamanlanan an: " + fmtDate(a.next) : "Kapalı.");
+  return card("Otomatik güncelleme",
+    h("p", { class: "muted small" }, "Seçtiğiniz gün ve saatte, sunucu boştaysa sistem paketleri ve işaretlediğiniz servisler güncellenir. Sunucu kullanımdaysa beklenir (otomatik yeniden başlatmadaki ölçütlerle aynı). Sonuç, bildirim kanalınız varsa telefonunuza gönderilir."),
+    status,
+    a.last_at ? h("p", { class: "muted small" }, "Son çalışma (" + fmtDate(a.last_at) + "): " + a.last_result) : null,
+    h("label", { class: "inline" }, en, " Otomatik güncelleme açık"),
+    h("div", { class: "seg", role: "group" }, ...dayBtns), everyDay,
+    h("div", { class: "row-gap wrap" }, h("span", { class: "muted" }, "Saat"), time, h("span", { class: "muted" }, "Boşta kalma süresi (dakika)"), idle),
+    h("label", { class: "inline" }, apt, " Sistem paketlerini (apt) güncelle"),
+    h("h3", { class: "sub" }, "Otomatik güncellenecek servisler"),
+    h("p", { class: "muted small" }, "Yalnızca işaretlediklerinize dokunulur. Veritabanı içeren ya da sık bozulan uygulamaları (örn. Immich) işaretlemeyin; onları sürüm notlarını okuyup Servisler sayfasından elle güncelleyin. Her servis ayrı güncellenir; çok konteynerli bir uygulamada (sunucu + veritabanı gibi) ya tüm parçalarını işaretleyin ya da hiçbirini. Durdurduğunuz servisler başlatılmaz."),
+    svcList,
+    h("label", { class: "fld" }, h("span", {}, "Panel parolası"), pw), msg,
+    h("div", { class: "row-gap" },
+      h("button", { class: "btn primary", onclick: () => call({ enabled: en.checked, days: [...days].sort(), time: time.value, idle_minutes: +idle.value, apt: apt.checked, containers: [...picked].sort() }, "Kaydedildi") }, "Kaydet"),
+      a.pending_since ? h("button", { class: "btn", onclick: () => call({ cancel: true }, "Bekleyen güncelleme iptal edildi") }, "Bekleyeni iptal et") : null),
+    h("p", { class: "muted small" }, "İpucu: güncellemeyi yeniden başlatmadan yaklaşık 1 saat önceye koyun (örn. 03:00 güncelleme, 04:00 yeniden başlatma) ve aşağıda 'Yalnızca güncelleme yeniden başlatma istiyorsa' seçeneğini açın. Böylece sunucu yalnızca gerektiğinde yeniden başlar."));
 }
 
 /* ---------- Bosta otomatik yeniden baslatma ---------- */

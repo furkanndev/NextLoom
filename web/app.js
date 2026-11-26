@@ -234,8 +234,8 @@ function showServices() { skeleton($("#svcGrid")); every(loadServices, 6000); if
 let svcBusy = new Set();
 async function loadServices() {
   const s = await api("/api/services").then((r) => r.json()).catch(() => null); if (!s) return;
-  const run = s.filter((x) => x.state === "running").length;
-  $("#svMeta").textContent = `${run} / ${s.length} çalışıyor`;
+  const run = s.filter((x) => x.state === "running").length, upd = s.filter((x) => x.update === "available").length;
+  $("#svMeta").textContent = `${run} / ${s.length} çalışıyor` + (upd ? ` · ${upd} güncelleme var` : "");
   if (svcDragging) return;   // surukleme sirasinda liste yenilenmesin
   if (svcOrder === null) svcOrder = (await getJson("/api/svcorder") || {}).order || [];
   const rank = (n) => { const i = svcOrder.indexOf(n); return i < 0 ? 1e6 : i; };
@@ -267,6 +267,8 @@ function svcCard(x, i) {
     h("div", { class: "svc-top" }, svcTile(x.name, x.label),
       h("div", { class: "grow" }, h("b", { class: "ell" }, x.label), h("span", { class: "muted ell" }, x.desc)),
       h("span", { class: "state" }, h("span", { class: "dot " + (on ? "on" : x.state === "restarting" ? "bad" : "off") }), busy ? "işleniyor" : on ? "çalışıyor" : missing ? "yok" : "durdu")),
+    x.update === "available" ? h("div", { class: "svc-upd", title: x.compose ? "Aşağıdaki 'İmajı güncelle' düğmesiyle güncelleyebilirsiniz." : "Bu konteyner docker compose ile yönetilmediği için panelden güncellenemez." },
+      h("span", { class: "dot warn" }), "Yeni sürüm var") : null,
     h("div", { class: "res" }, on && x.cpu ? [h("span", {}, "CPU " + x.cpu), h("span", {}, "RAM " + (x.mem || "-"))] : h("span", {}, x.status),
       x.port ? h("span", { class: "svc-port" }, "Port " + x.port) : null),
     h("div", { class: "acts" },
@@ -276,9 +278,16 @@ function svcCard(x, i) {
     h("div", { class: "acts sub" },
       x.name === "samba" && typeof helpGo === "function" ? h("button", { class: "btn small ghost", title: `smb://${location.hostname}/NextLoom-Downloads`, onclick: () => helpGo("samba") }, "Nasıl bağlanırım?") : null,
       h("button", { class: "btn small ghost", disabled: missing, onclick: () => showLogs(x) }, "Loglar"),
-      x.compose ? h("button", { class: "btn small ghost", disabled: busy, onclick: () => svcImageUpdate(x) }, "İmajı güncelle") : null,
+      x.compose ? h("button", { class: "btn small " + (x.update === "available" ? "primary" : "ghost"), disabled: busy, onclick: () => svcImageUpdate(x) }, "İmajı güncelle") : null,
       PAGES.svcPassword ? h("button", { class: "btn small ghost", disabled: missing, onclick: () => PAGES.svcPassword(x) }, "Parola") : null));
 }
+$("#svCheck").onclick = async () => {
+  const r = await postJson("/api/svcupdates/check", {}); if (!r.ok) { toast(r.error || "Başarısız"); return; }
+  toast("Denetleniyor..."); const b = $("#svCheck"); b.disabled = true;
+  for (let i = 0; i < 40; i++) { await new Promise((ok) => setTimeout(ok, 2000)); const s = await getJson("/api/svcupdates"); if (s && !s.checking) break; }
+  b.disabled = false; await loadServices();
+  const n = document.querySelectorAll("#svcGrid .svc-upd").length; toast(n ? n + " serviste yeni sürüm var" : "Tüm servisler güncel");
+};
 async function svcImageUpdate(x) {
   const pw = await askPassword(x.label + " güncellensin mi?", "En yeni imaj indirilir ve servis yeni sürümle yeniden başlatılır. Verileriniz korunur; birkaç dakika sürebilir."); if (!pw) return;
   const r = await postJson("/api/svcupdate/" + x.name, { password: pw }); if (!r.ok) { toast(r.error || "Başlatılamadı"); return; }
