@@ -60,14 +60,14 @@ HISTORY_LEN = 720  # 5 sn x 720 = 1 saat
 # critical: durdurulursa paneli ya da ag erişimini etkileyen servisler (arayuz onay ister)
 SERVICES = {
     "adguardhome": {"label": "AdGuard Home", "desc": "DNS ve reklam engelleme", "port": 18080, "critical": "DNS çözümlemesi durur."},
-    "caddy": {"label": "Caddy", "desc": "HTTPS ters vekil (bu panel dahil)", "port": None, "critical": "Bu panel ve tüm web arayüzleri erişilemez olur."},
-    "samba": {"label": "Samba", "desc": "Windows ağ paylaşımı (NAS)", "port": None, "critical": None},
+    "caddy": {"label": "Caddy", "desc": "HTTPS ters vekil (bu panel dahil)", "port": 18000, "critical": "Bu panel ve tüm web arayüzleri erişilemez olur.", "scheme": "tcp"},
+    "samba": {"label": "Samba", "desc": "Windows ağ paylaşımı (NAS)", "port": 445, "critical": None, "scheme": "smb"},
     "stremio-server": {"label": "Stremio", "desc": "Medya akış motoru", "port": 8088, "critical": None},
     "jellyfin": {"label": "Jellyfin", "desc": "Kişisel medya sunucusu", "port": 18096, "critical": None},
     "qbittorrent": {"label": "qBittorrent", "desc": "İndirme merkezi", "port": 18085, "critical": None},
     "open-webui": {"label": "Open WebUI", "desc": "Yerel yapay zeka arayüzü", "port": 18089, "critical": None},
     "vaultwarden": {"label": "Vaultwarden", "desc": "Parola kasası", "port": 18086, "critical": None},
-    "vault-sync": {"label": "Vault Sync", "desc": "Kasa senkronizasyon API", "port": None, "critical": None},
+    "vault-sync": {"label": "Vault Sync", "desc": "Kasa senkronizasyon API", "port": 8787, "critical": None, "scheme": "https", "path": "/v1/health"},
     "syncthing": {"label": "Syncthing", "desc": "Dosya eşitleme", "port": 18384, "critical": None},
     "portainer": {"label": "Portainer", "desc": "Docker yönetimi", "port": 19000, "critical": None},
     "uptime-kuma": {"label": "Uptime Kuma", "desc": "Servis izleme", "port": 13001, "critical": None},
@@ -476,7 +476,7 @@ async def known_container(name: str) -> bool:
 def discovered_meta(c: dict) -> dict:
     """Bilinmeyen konteynerler icin ad, aciklama ve (varsa) ev agina acik port."""
     port = None
-    for m in re.finditer(r"(?:0\.0\.0\.0|\[::\]):(\d+)->", c.get("Ports") or ""):
+    for m in re.finditer(r"(?:0\.0\.0\.0|\[::\]|(?!127\.)\d+\.\d+\.\d+\.\d+):(\d+)->", c.get("Ports") or ""):
         port = int(m.group(1))
         break
     img = (c.get("Image") or "").split("/")[-1].split("@")[0]
@@ -494,7 +494,7 @@ async def api_services(request):
         st = stats.get(name, {})
         out.append({
             "name": name, **{k: meta[k] for k in ("label", "desc", "port", "critical")},
-            "scheme": meta.get("scheme", "https"),
+            "scheme": meta.get("scheme", "https"), "path": meta.get("path", ""),
             "state": c.get("State", "missing"),
             "status": c.get("Status", ""), "compose": "com.docker.compose.project.working_dir=" in (c.get("Labels") or ""),
             "cpu": st.get("CPUPerc"), "mem": (st.get("MemUsage") or "").split("/")[0].strip() or None,

@@ -94,6 +94,10 @@ const GUIDE_EN = {
     "Samba shows the server's downloads folder in Windows as a drive letter (e.g. T:). The share name is NextLoom-Downloads, with a path of the form \\\\{ip}\\NextLoom-Downloads.",
     "Once mapped, the drive appears under 'This PC'.",
     ["Press 'Map network drive' in the app's side menu.", "Type the Samba password in the command window that opens.", "Open the T: drive in File Explorer."],
+    "Connecting on a Mac (macOS)",
+    ["In Finder open Go > Connect to Server (Cmd+K).", "Type smb://{ip}/NextLoom-Downloads in the address box and press Connect. You do not need to type a port; SMB uses port 445 by itself.", "Enter the Samba user name and password; tick 'Remember this password in my keychain' to keep it.", "To connect automatically at every login, drag the mounted drive into System Settings > General > Login Items."],
+    "iPhone, iPad and Linux",
+    ["iPhone/iPad: in the Files app use the ... menu > Connect to Server and enter smb://{ip}/NextLoom-Downloads.", "Linux (file manager): Other Locations > type smb://{ip}/NextLoom-Downloads in Connect to Server.", "If it will not connect, check that the port is open from a Mac/Linux terminal with nc -vz {ip} 445."],
     "If you cannot connect",
     ["Always map the drive with the LAN address ({ip}). A direct-cable address (169.254.x.x) becomes unreachable when the cable is removed and the drive freezes.", "Clean up old sessions with the net use * /delete /y command and map again.", "Make sure Samba is running on the Services page.", "If you changed the password on the Settings page, map the drive again with the new password.", "The security settings are strict (SMB3, encryption required). Very old devices (old TV/phone apps) may not be able to connect."]] },
   adguard: { title: "AdGuard Home setup and rolling it out to the network", tags: "adguard dns ad blocking router quad9 cloudflare", tx: [

@@ -261,18 +261,20 @@ let svcOrder = null, svcDragging = null;
 }
 function svcCard(x, i) {
   const on = x.state === "running", busy = svcBusy.has(x.name), missing = x.state === "missing";
-  const url = x.port ? `${x.scheme}://${location.hostname}:${x.port}` : null;
+  const url = x.port && /^https?$/.test(x.scheme) ? `${x.scheme}://${location.hostname}:${x.port}${x.path || ""}` : null;
   const act = (a, label, kind) => h("button", { class: "btn small " + (kind || ""), disabled: busy || missing, onclick: () => svcAction(x, a) }, label);
   return h("div", { class: "card svc", style: `--i:${i}`, draggable: "true", "data-name": x.name, title: "Sıralamak için sürükleyin" },
     h("div", { class: "svc-top" }, svcTile(x.name, x.label),
       h("div", { class: "grow" }, h("b", { class: "ell" }, x.label), h("span", { class: "muted ell" }, x.desc)),
       h("span", { class: "state" }, h("span", { class: "dot " + (on ? "on" : x.state === "restarting" ? "bad" : "off") }), busy ? "işleniyor" : on ? "çalışıyor" : missing ? "yok" : "durdu")),
-    h("div", { class: "res" }, on && x.cpu ? [h("span", {}, "CPU " + x.cpu), h("span", {}, "RAM " + (x.mem || "-"))] : h("span", {}, x.status)),
+    h("div", { class: "res" }, on && x.cpu ? [h("span", {}, "CPU " + x.cpu), h("span", {}, "RAM " + (x.mem || "-"))] : h("span", {}, x.status),
+      x.port ? h("span", { class: "svc-port" }, "Port " + x.port) : null),
     h("div", { class: "acts" },
       url && on ? h("a", { class: "btn small primary", href: url, target: "_blank", rel: "noopener" }, "Aç") : null,
       on ? act("restart", "Yeniden başlat") : act("start", "Başlat", "primary"),
       on ? act("stop", "Durdur", "danger") : null),
     h("div", { class: "acts sub" },
+      x.name === "samba" && typeof helpGo === "function" ? h("button", { class: "btn small ghost", title: `smb://${location.hostname}/NextLoom-Downloads`, onclick: () => helpGo("samba") }, "Nasıl bağlanırım?") : null,
       h("button", { class: "btn small ghost", disabled: missing, onclick: () => showLogs(x) }, "Loglar"),
       x.compose ? h("button", { class: "btn small ghost", disabled: busy, onclick: () => svcImageUpdate(x) }, "İmajı güncelle") : null,
       PAGES.svcPassword ? h("button", { class: "btn small ghost", disabled: missing, onclick: () => PAGES.svcPassword(x) }, "Parola") : null));
