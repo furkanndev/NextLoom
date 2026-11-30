@@ -121,8 +121,17 @@ async function bkLoad() {
       h("tbody", {}, ...(b.items.length ? b.items.map((it) => h("tr", {}, h("td", {}, it.name), h("td", {}, fmtSize(it.size)), h("td", {}, fmtTime(it.mtime)),
         h("td", { class: "acts" }, h("button", { class: "btn small", onclick: () => bkDownload(it.name) }, "İndir"), " ",
           h("button", { class: "btn small danger", onclick: () => bkDelete(it.name) }, "Sil")))) : [h("tr", {}, h("td", { colspan: 4, class: "muted" }, "Henüz yedek yok."))]))))),
-    card("Yedeğe neler giriyor?", h("ul", { class: "list" }, ...b.includes.map((p) => h("li", {}, p))),
-      h("p", { class: "muted small" }, "Yedek; parola kasası veritabanını, Caddy sertifika anahtarlarını ve Samba parolasını (.env) içerir. İndirmek için panel parolası gerekir; dosyayı güvenli bir yerde saklayın. Geri yükleme adımları Yardım > Yedekleme bölümündedir.")));
+    (b.job.warnings || []).length ? h("div", { class: "alert warn" }, h("span", { class: "dot warn" }), h("b", {}, "Son yedek uyarıları"), ...b.job.warnings.map((w) => h("span", { class: "muted" }, w))) : null,
+    card("Bu yedekte neler var?",
+      h("b", {}, "Servis ayarları ve panel"), h("ul", { class: "list" }, ...b.includes.map((p) => h("li", {}, p))),
+      h("b", {}, "Uygulamalar sayfasından kurulan uygulamalar"),
+      (b.apps || []).length ? h("ul", { class: "list" }, ...b.apps.map((a) => h("li", {}, h("b", {}, a.name), h("span", { class: "muted small" }, " " + a.paths.join(", ")),
+        a.skipped.length ? h("div", { class: "muted small" }, h("span", {}, "Yedeğe girmeyen:"), " " + a.skipped.join(", ")) : null)))
+        : h("p", { class: "muted small" }, "Katalogdan kurulu uygulama yok."),
+      h("p", { class: "muted small" }, "Verisi olan uygulamalar, verileri tutarlı kopyalanabilsin diye yedek sırasında birkaç saniye durdurulur ve hemen yeniden başlatılır."),
+      h("p", { class: "muted small" }, "Yedek; parola kasası veritabanını, Caddy sertifika anahtarlarını ve Samba parolasını (.env) içerir. İndirmek için panel parolası gerekir; dosyayı güvenli bir yerde saklayın. Geri yükleme adımları Yardım > Yedekleme bölümündedir.")),
+    card("Bu yedekte neler YOK?", h("ul", { class: "list" }, ...(b.excludes || []).map((x) => h("li", {}, h("b", {}, x.path), h("div", { class: "muted small" }, x.why)))),
+      h("p", { class: "muted small" }, "Bunlar büyük olduğu için yedeğe bilerek alınmaz. Fotoğraflarınızı ve önemli dosyalarınızı ayrıca harici bir diske ya da başka bir bilgisayara kopyalayın (ör. Samba ağ sürücüsünden sürükleyip bırakarak).")));
 }
 async function bkDownload(name) {
   const pw = await askPassword("Yedeği indir", "Yedek hassas veriler içerir. Devam etmek için panel parolanızı girin."); if (!pw) return;

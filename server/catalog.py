@@ -226,6 +226,33 @@ def svc_name(app_id: str) -> str:
     return f"hlapp-{app_id}"
 
 
+def backup_plan(core) -> list:
+    """Kurulu katalog uygulamalarinin yedege girecek dosyalari (kurulu olmayanlar atlanir).
+
+    Kullanici verisi: apps/<id>/docker-compose.yml, .env (Immich DB parolasi) ve apps/<id>/data ({data} baglamalarinin hepsi
+    buradadir; Immich'in Postgres klasoru de). {media} baglamalari (~/ev-sunucusu/downloads) ve Immich fotograf kutuphanesi
+    (~/ev-sunucusu/photos) apps/ disindadir ve buyuk olduklari icin yedege girmez.
+    stop=True: verisi olan uygulama, arsivlenirken kisa sure durdurulur (SQLite/Postgres dosyalari tutarli kopyalansin).
+    """
+    out = []
+    for aid in load_state(core):
+        a = BY_ID.get(aid)
+        d = APPS_DIR / aid
+        if not a or not d.exists():
+            continue
+        paths = [p for p in (d / "docker-compose.yml", d / ".env", d / "data") if p.exists()]
+        extra = []   # durdurmadan kopyalanabilen ek dosyalar
+        if a.get("custom") == "chartfools" and (F.EV / "sources" / "chartfools").exists():
+            extra.append(F.EV / "sources" / "chartfools")   # derleme kaynagi: yeni sunucuda imaj bundan yeniden derlenir
+        skipped = []
+        if a.get("custom") == "immich":
+            skipped.append(str(F.EV / "photos"))
+        skipped += sorted({str(Path(v.split(":")[0].format(data="", media=F.EV / "downloads"))) for v in a.get("volumes", []) if "{media}" in v})
+        out.append({"id": aid, "name": a["name"], "dir": d, "paths": paths, "extra": extra, "skipped": skipped,
+                    "stop": bool(a.get("volumes") or a.get("custom")) and (d / "data").exists()})
+    return out
+
+
 def register_services(core):
     """Kurulu katalog uygulamalarini Servisler listesine ekler."""
     for aid, st in load_state(core).items():

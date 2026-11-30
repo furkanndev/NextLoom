@@ -47,6 +47,9 @@ EN_PATTERNS.push(
   [/^Yedekler (.+) klasöründe tutulur \(yalnızca sizin kullanıcınız okuyabilir\)\. .+$/, (m) => `Backups are kept in ${m[1]} (readable only by your user). This folder is on the server's disk; if the server breaks it is lost. Download important backups regularly and store them elsewhere.`],
   [/^Yedek; parola kasası veritabanını.+$/, () => "A backup contains the password-vault database, Caddy certificate keys and the Samba password (.env). The panel password is required to download it."],
   [/^Saklanacak yedek sayısı: ?(.*)$/, (m) => `Backups to keep: ${m[1]}`],
+  [/^(.+) yedekten sonra yeniden başlatılamadı; Servisler sayfasından başlatın\.$/, (m) => `${m[1]} could not be restarted after the backup; start it from the Services page.`],
+  [/^(.+) durumu okunamadı; verisi durdurulmadan kopyalandı\.$/, (m) => `Could not read the state of ${m[1]}; its data was copied without stopping it.`],
+  [/^(.+) durdurulamadı, verisi tutarlı kopyalanamaz: (.*)$/s, (m) => `${m[1]} could not be stopped, its data cannot be copied consistently: ${m[2]}`],
 );
 EN_PATTERNS.push(
   [/^(\d+) ağ$/, (m) => `${m[1]} network`],

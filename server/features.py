@@ -28,13 +28,40 @@ NAME_RE = re.compile(r"^(?:nextloom|homelab)-\d{8}-\d{6}\.tar\.gz$")   # homelab
 DEFAULT_ITEMS = [EV / "vaultwarden-data", EV / "adguard-conf", EV / "caddy", EV / "docker-compose.yml", EV / ".env",
                  EV / "samba", EV / "syncthing-data" / "config", EV / "uptime-kuma-data", EV / "qbittorrent-config",
                  EV / "tailscale-data"]
+SYSTEM_ITEMS = [Path("/etc/ufw/user.rules"), Path("/etc/ufw/user6.rules")]   # panelin ekledigi guvenlik duvari kurallari
+PANEL_FILES = ("auth.json", "monitors.json", "servers.json", "settings.json", "apps.json")   # apps.json: kurulu uygulamalar + portlari
 CRITICAL = ("caddy", "samba", "adguardhome")
 
 
-def items_to_backup(core):
+def main_items(core):
+    """Elle kurulmus servislerin ayarlari + panel ayarlari (uygulamalar haric; onlar app_plan ile gelir)."""
     extra = os.environ.get("HLP_BACKUP_ITEMS")
-    base = [Path(p) for p in extra.split(os.pathsep) if p] if extra else DEFAULT_ITEMS + [core.DATA / n for n in ("auth.json", "monitors.json", "servers.json", "settings.json")]
+    base = [Path(p) for p in extra.split(os.pathsep) if p] if extra else DEFAULT_ITEMS + [core.DATA / n for n in PANEL_FILES] + SYSTEM_ITEMS
     return [p for p in base if p.exists() or p.is_symlink()]
+
+
+def app_plan(core):
+    """Katalogdan kurulu uygulamalarin yedek plani (catalog.backup_plan). catalog bu modulu ithal ettigi icin gec ithal edilir."""
+    if os.environ.get("HLP_BACKUP_ITEMS"):
+        return []
+    import catalog
+    return catalog.backup_plan(core)
+
+
+def items_to_backup(core):
+    return main_items(core) + [p for a in app_plan(core) for p in a["extra"] + a["paths"]]
+
+
+def not_in_backup(core, plan) -> list:
+    """Yedege bilerek girmeyenler (arayuzde 'bu yedekte neler yok' listesi)."""
+    out = []
+    if any(a["id"] == "immich" for a in plan) or (EV / "photos").exists():
+        out.append({"path": str(EV / "photos"), "why": "Immich fotoğraf ve video kütüphanesi (çok büyük olduğu için)"})
+    out.append({"path": str(EV / "downloads"), "why": "İndirilenler ve medya: filmler, müzik, kitaplar, Samba'ya koyduğunuz dosyalar"})
+    out.append({"path": str(BACKUP_DIR), "why": "Önceki yedekler (bu klasör de aynı diskte durur)"})
+    out.append({"path": "Docker imajları", "why": "Yeni sunucuda internetten yeniden indirilir"})
+    out.append({"path": "Linux ve kurulu paketler", "why": "Yeni sunucuda kurulum betiğiyle yeniden kurulur"})
+    return out
 
 
 # ---------------------------------------------------------------- ayarlar dosyasi
@@ -278,7 +305,7 @@ def register(app, core):
     r.add_get("/api/audit", api_audit)
 
     # ------------------------------------------------------------ yedekler
-    job = {"state": "idle", "name": None, "started": 0, "error": None}
+    job = {"state": "idle", "name": None, "started": 0, "error": None, "warnings": [], "step": None}
     tokens: dict[str, tuple[str, float]] = {}
 
     def list_backups():
@@ -301,41 +328,94 @@ def register(app, core):
                 pass
 
     async def do_backup(reason: str, request=None):
+        """Arsiv uc adimda olusur: (1) servis/panel ayarlari, uygulamalar calisirken; (2) her kurulu uygulamanin verisi,
+        uygulama birkac saniye durdurulmus halde (tar -r ile ekleme); (3) gzip.
+
+        Neden durdurma? Katalog uygulamalarinin neredeyse hepsi SQLite (ChartFools portfolio.db, Memos, Gitea...) ya da Postgres
+        (Immich) kullanir. Calisan bir veritabani dosyasini tar ile kopyalamak yarim yazilmis sayfalar ve -wal dosyasiyla
+        uyumsuz bir kopya uretebilir. Alternatifler: `sqlite3 .backup` sunucuda kurulu degil ve her uygulamanin veritabani
+        adini bilmeyi gerektirir; Immich icin pg_dumpall ise geri yuklemeyi elle psql adimina cevirir. Kisa durdurma tek ve
+        genel yontemdir: tum veri tipleri (SQLite, Postgres, JSON, Git depolari) tutarli kopyalanir, geri yukleme "arsivi ac,
+        compose up" kadar basittir (Immich'in Postgres imaji sabit surume baglidir, veri klasoru aynen calisir).
+        Kesinti uygulama basina genelde birkac saniyedir ve gece otomatik yedekte fark edilmez.
+        """
         BACKUP_DIR.mkdir(parents=True, exist_ok=True)
         os.chmod(BACKUP_DIR, 0o700)
         name = time.strftime("nextloom-%Y%m%d-%H%M%S.tar.gz")
-        part = BACKUP_DIR / (name + ".part")
-        job.update(state="running", name=name, started=int(time.time()), error=None)
-        try:
-            items = items_to_backup(core)
-            rel = [str(p.relative_to("/")) if p.is_absolute() else str(p) for p in items]
-            rc, out = await sh("nice", "-n", "19", "ionice", "-c", "3", *BK_SUDO, "tar", "-czf", str(part), "--ignore-failed-read",
-                               "--warning=no-file-changed", "-C", "/", *rel, timeout=1800, mut=True)
-            if DRYRUN:
-                part.write_bytes(b"dry-run")
-            elif rc not in (0, 1):  # tar 1 = dosya degisti uyarisi
+        tarp = BACKUP_DIR / (name + ".part.tar")
+        gz = BACKUP_DIR / (name + ".part.tar.gz")
+        job.update(state="running", name=name, started=int(time.time()), error=None, warnings=[], step="Ayarlar arşivleniyor...")
+        low = ["nice", "-n", "19", "ionice", "-c", "3", *BK_SUDO]
+
+        def rel(paths):
+            return [str(p.relative_to("/")) if p.is_absolute() else str(p) for p in paths]
+
+        async def tar(mode, paths):
+            files = rel(paths) or ["-T", "/dev/null"]   # bos arsiv de gecerli olsun
+            rc, out = await sh(*low, "tar", mode, str(tarp), "--ignore-failed-read", "--warning=no-file-changed",
+                               "--exclude=node_modules", "--exclude=.next", "-C", "/", *files, timeout=1800, mut=True)
+            if not DRYRUN and rc not in (0, 1):  # tar 1 = dosya degisti uyarisi
                 raise RuntimeError(out.strip()[-300:] or f"tar kodu {rc}")
+
+        try:
+            plan = app_plan(core)
+            await tar("-cf", main_items(core) + [p for a in plan for p in a["extra"]])
+            for a in plan:
+                proj = f"hlapp-{a['id']}"
+                compose = ["docker", "compose", "-p", proj, "-f", str(a["dir"] / "docker-compose.yml")]
+                was = False
+                if a["stop"]:
+                    rc, out = await sh("docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={proj}", timeout=15)
+                    was = DRYRUN or (rc == 0 and bool(out.strip()))
+                    if rc != 0 and not DRYRUN:
+                        job["warnings"].append(f"{a['name']} durumu okunamadı; verisi durdurulmadan kopyalandı.")
+                try:
+                    if was:
+                        job.update(step=f"{a['name']} kısa süreliğine durduruldu, verisi kopyalanıyor...")
+                        rc, out = await sh(*compose, "stop", timeout=180, mut=True)
+                        if rc != 0:
+                            raise RuntimeError(f"{a['name']} durdurulamadı, verisi tutarlı kopyalanamaz: " + out.strip()[-200:])
+                    else:
+                        job.update(step=f"{a['name']} verisi kopyalanıyor...")
+                    await tar("-rf", a["paths"])
+                finally:
+                    if was:
+                        rc, out = await sh(*compose, "start", timeout=300, mut=True)
+                        if rc != 0:
+                            job["warnings"].append(f"{a['name']} yedekten sonra yeniden başlatılamadı; Servisler sayfasından başlatın.")
+                            core.audit_sys("yedek.uyari", f"{a['id']} yeniden baslatilamadi")
+            job.update(step="Sıkıştırılıyor...")
+            rc, out = await sh(*low, "gzip", "-f", str(tarp), timeout=1800, mut=True)
+            if DRYRUN:
+                gz.write_bytes(b"dry-run")
+            elif rc != 0:
+                raise RuntimeError("gzip: " + (out.strip()[-300:] or f"kod {rc}"))
             if BK_SUDO and not DRYRUN:
-                await sh("chown", f"{USER}:{USER}", str(part), sudo=True, mut=True)
-            os.chmod(part, 0o600)
-            part.replace(BACKUP_DIR / name)
+                await sh("chown", f"{USER}:{USER}", str(gz), sudo=True, mut=True)
+            os.chmod(gz, 0o600)
+            gz.replace(BACKUP_DIR / name)
             prune_old()
-            job.update(state="done")
+            job.update(state="done", step=None)
             core.audit(request, "yedek.olusturuldu", f"{name} ({reason})") if request else core.audit_sys("yedek.olusturuldu", f"{name} ({reason})")
         except Exception as e:  # noqa: BLE001
-            job.update(state="error", error=str(e)[:300])
-            try:
-                part.unlink()
-            except OSError:
-                pass
+            job.update(state="error", error=str(e)[:300], step=None)
+            for p in (tarp, gz):
+                try:
+                    p.unlink()
+                except OSError:
+                    pass
             core.audit_sys("yedek.hata", str(e)[:200])
 
     async def backups_get(request):
         s = settings(core)
+        plan = app_plan(core)
         total = sum(b["size"] for b in list_backups())
         return web.json_response({"items": list_backups(), "job": job, "auto_backup": s["auto_backup"], "retention": s["retention"],
                                   "auto_hour": s["auto_hour"], "dir": str(BACKUP_DIR), "total": total,
-                                  "includes": [str(p) for p in items_to_backup(core)]})
+                                  "includes": [str(p) for p in main_items(core)],
+                                  "apps": [{"id": a["id"], "name": a["name"], "paths": [str(p) for p in a["extra"] + a["paths"]],
+                                            "skipped": a["skipped"], "stop": a["stop"]} for a in plan],
+                                  "excludes": not_in_backup(core, plan)})
 
     async def backups_run(request):
         if job["state"] == "running":
