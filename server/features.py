@@ -333,7 +333,7 @@ def register(app, core):
 
         Neden durdurma? Katalog uygulamalarinin neredeyse hepsi SQLite (ChartFools portfolio.db, Memos, Gitea...) ya da Postgres
         (Immich) kullanir. Calisan bir veritabani dosyasini tar ile kopyalamak yarim yazilmis sayfalar ve -wal dosyasiyla
-        uyumsuz bir kopya uretebilir. Alternatifler: `sqlite3 .backup` sunucuda kurulu degil ve her uygulamanin veritabani
+        uyumsuz bir kopya uretebilir. Alternatifler: `sqlite3 .backup` icin CLI sunucuda kurulu olmayabilir ve her uygulamanin veritabani
         adini bilmeyi gerektirir; Immich icin pg_dumpall ise geri yuklemeyi elle psql adimina cevirir. Kisa durdurma tek ve
         genel yontemdir: tum veri tipleri (SQLite, Postgres, JSON, Git depolari) tutarli kopyalanir, geri yukleme "arsivi ac,
         compose up" kadar basittir (Immich'in Postgres imaji sabit surume baglidir, veri klasoru aynen calisir).
@@ -350,16 +350,17 @@ def register(app, core):
         def rel(paths):
             return [str(p.relative_to("/")) if p.is_absolute() else str(p) for p in paths]
 
-        async def tar(mode, paths):
+        async def tar(mode, paths, excludes=()):
             files = rel(paths) or ["-T", "/dev/null"]   # bos arsiv de gecerli olsun
             rc, out = await sh(*low, "tar", mode, str(tarp), "--ignore-failed-read", "--warning=no-file-changed",
-                               "--exclude=node_modules", "--exclude=.next", "-C", "/", *files, timeout=1800, mut=True)
+                               *[f"--exclude={x}" for x in excludes], "-C", "/", *files, timeout=1800, mut=True)
             if not DRYRUN and rc not in (0, 1):  # tar 1 = dosya degisti uyarisi
                 raise RuntimeError(out.strip()[-300:] or f"tar kodu {rc}")
 
         try:
             plan = app_plan(core)
-            await tar("-cf", main_items(core) + [p for a in plan for p in a["extra"]])
+            extra = [p for a in plan for p in a["extra"]]   # derleme kaynaklari: bagimlilik/derleme ciktilari yeniden uretilir
+            await tar("-cf", main_items(core) + extra, [f"{x}/{d}" for x in rel(extra) for d in ("node_modules", ".next")])
             for a in plan:
                 proj = f"hlapp-{a['id']}"
                 compose = ["docker", "compose", "-p", proj, "-f", str(a["dir"] / "docker-compose.yml")]
