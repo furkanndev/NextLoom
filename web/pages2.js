@@ -189,17 +189,21 @@ async function sysLoad() {
         h("p", { class: "muted small" }, "Mekanik disklerde 'yeniden eşlenen sektör' sayısı artıyorsa disk ölüyor demektir; hemen yedek alın."))),
     card("Son açılış/kapanışlar", h("pre", { class: "log small" }, s.boots.join("\n") || "-")),
     h("div", { class: "grid2" },
-      h("div", { id: "sysDiskBox" }, card("Yer kaplayanlar", h("p", { class: "muted" }, "Taranıyor..."))),
+      h("div", { id: "sysDiskBox" }, card("Yer kaplayanlar", h("p", { class: "muted" }, "Yükleniyor..."))),
       h("div", { id: "sysTimersBox" }, card("Zamanlanmış görevler", h("p", { class: "muted" }, "Yükleniyor...")))));
-  loadDiskUsage("/");
+  loadDiskUsage("/", false, true);
   loadTimers();
 }
 let duCurPath = "/";
-async function loadDiskUsage(path, refresh = false) {
+async function loadDiskUsage(path, refresh = false, cachedOnly = false) {
   duCurPath = path || "/";
   const box = $("#sysDiskBox"); if (!box) return;
+  if (!cachedOnly) {
+    box.replaceChildren(card("Yer kaplayanlar", h("p", { class: "muted" }, `${duCurPath} taranıyor... (büyük klasörler 15–45 sn sürebilir)`)));
+  }
+  const q = `path=${encodeURIComponent(duCurPath)}${refresh ? "&refresh=1" : ""}${cachedOnly ? "&cached=1" : ""}`;
   const [du, fcRes, dfRows] = await Promise.all([
-    getJson(`/api/system/disk-usage?path=${encodeURIComponent(duCurPath)}${refresh ? "&refresh=1" : ""}`),
+    getJson(`/api/system/disk-usage?${q}`),
     getJson("/api/blackbox/disk-forecast"),
     SERVER.caps && SERVER.caps.docker ? getJson("/api/docker/df") : Promise.resolve(null),
   ]);
@@ -210,21 +214,26 @@ async function loadDiskUsage(path, refresh = false) {
       ? `Dolma tahmini: ~${fc.days_left} gün (${fc.gb_per_day} GB/gün · boş ${fc.avail_gb} GB)`
       : `Günlük değişim: ${fc.gb_per_day >= 0 ? "+" : ""}${fc.gb_per_day} GB/gün (boş ${fc.avail_gb} GB)`) : null;
   const parent = duCurPath === "/" ? null : (duCurPath.slice(0, duCurPath.lastIndexOf("/")) || "/");
+  const quick = h("div", { class: "row-gap wrap", style: "margin-bottom:8px" },
+    ...["/", "/home", "/var", "/var/log", "/opt"].map((p) =>
+      h("button", { class: "btn small" + (duCurPath === p && du && du.items ? " primary" : " ghost"), onclick: () => loadDiskUsage(p) }, p)));
   const headRow = h("div", { class: "du-crumbs row-gap wrap" },
     parent ? h("button", { class: "btn small ghost", onclick: () => loadDiskUsage(parent) }, "↑ Üst klasör") : null,
     h("code", { class: "grow" }, duCurPath),
-    h("button", { class: "btn small ghost", onclick: () => loadDiskUsage(duCurPath, true) }, "Yeniden tara"));
-  const items = (du && du.items) || [];
-  const maxB = items.length ? Math.max(1, items[0].bytes) : 1;
-  const list = items.length ? h("div", { class: "du-list" }, ...items.slice(0, 15).map((it) =>
-    h("button", { type: "button", class: "du-row", onclick: () => loadDiskUsage(it.path) },
-      h("div", { class: "du-top" }, h("span", { class: "ell" }, document.createTextNode(it.name)), h("span", { class: "num" }, fmtBytes(it.bytes))),
-      h("div", { class: "du-bar" }, h("div", { class: "du-fill", style: `width:${Math.max(2, Math.round(100 * it.bytes / maxB))}%` })))))
-    : h("p", { class: "muted small" }, du ? "Alt klasör bulunamadı." : "Disk kullanımı okunamadı.");
+    h("button", { class: "btn small primary", onclick: () => loadDiskUsage(duCurPath, !!(du && du.items)) }, du && du.items ? "Yeniden tara" : "Klasörü tara"));
+  const items = du && du.items;
+  const maxB = items && items.length ? Math.max(1, items[0].bytes) : 1;
+  const list = items === null ? h("p", { class: "muted small" }, "Diski yormamak için otomatik tam tarama yapılmaz; incelemek istediğiniz klasöre veya 'Klasörü tara' düğmesine tıklayın.")
+    : items && items.length ? h("div", { class: "du-list" }, ...items.slice(0, 15).map((it) =>
+        h("button", { type: "button", class: "du-row", onclick: () => loadDiskUsage(it.path) },
+          h("div", { class: "du-top" }, h("span", { class: "ell" }, document.createTextNode(it.name)), h("span", { class: "num" }, fmtBytes(it.bytes))),
+          h("div", { class: "du-bar" }, h("div", { class: "du-fill", style: `width:${Math.max(2, Math.round(100 * it.bytes / maxB))}%` })))))
+    : h("p", { class: "muted small" }, du ? "Alt klasör bulunamadı." : "Disk kullanımı okunamadı veya zaman aşımına uğradı.");
+  const partNote = du && du.partial ? h("p", { class: "muted small" }, "Kısmi sonuç (bazı klasörler zaman aşımı veya izin sınırı nedeniyle atlandı).") : null;
   const dockerSummary = dfRows && dfRows.length
     ? h("p", { class: "muted small", style: "margin-top:8px" }, "Docker: " + dfRows.map((r) => `${r.Type} ${r.Size} (geri kazanılabilir ${r.Reclaimable})`).join(" · "))
     : null;
-  box.replaceChildren(card("Yer kaplayanlar", fcEl, headRow, list, dockerSummary));
+  box.replaceChildren(card("Yer kaplayanlar", fcEl, quick, headRow, list, partNote, dockerSummary));
 }
 async function loadTimers() {
   const box = $("#sysTimersBox"); if (!box) return;

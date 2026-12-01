@@ -357,22 +357,27 @@ def register(app, core):
         except OSError:
             pass
         refresh = request.query.get("refresh") == "1"
+        cached_only = request.query.get("cached") == "1"
         lock = du_locks.setdefault(norm, asyncio.Lock())
         async with lock:
             now_t = time.time()
             cached = du_cache.get(norm)
-            if not refresh and cached and now_t - cached[0] < 60:
+            if not refresh and cached and now_t - cached[0] < 600:
                 return web.json_response(cached[1])
+            if cached_only:
+                return web.json_response({"path": norm, "items": None, "fs": {}, "partial": False})
             rc, out = await F.sh(
-                "nice", "-n", "19", "ionice", "-c", "3", "timeout", "15",
+                "nice", "-n", "19", "ionice", "-c", "3", "timeout", "45",
                 "du", "-x", "-B1", "--max-depth=1", "--", norm,
-                sudo=True, timeout=20,
+                sudo=True, timeout=50,
             )
-            if rc in (124, 127) or ("sudo:" in out and rc != 0):
-                rc, out = await F.sh("timeout", "15", "du", "-x", "-B1", "--max-depth=1", "--", norm, timeout=20)
+            if rc == 127 or ("sudo:" in out and rc != 0):
+                rc, out = await F.sh("timeout", "45", "du", "-x", "-B1", "--max-depth=1", "--", norm, timeout=50)
             items = parse_du_bytes(out, norm)
-            if rc not in (0, 1) and not items:
+            if rc not in (0, 1, 124) and not items:
                 return F.bad("Disk taraması zaman aşımına uğradı veya başarısız oldu.")
+            if rc == 124 and not items:
+                return F.bad("Bu klasör çok büyük; alt klasörlerden (/home veya /var) taramayı deneyin.")
             fs = {}
             try:
                 st = os.statvfs(norm)
@@ -383,7 +388,7 @@ def register(app, core):
                 }
             except OSError:
                 pass
-            payload = {"path": norm, "items": items[:40], "fs": fs, "partial": rc == 1}
+            payload = {"path": norm, "items": items[:40], "fs": fs, "partial": rc in (1, 124)}
             du_cache[norm] = (time.time(), payload)
             return web.json_response(payload)
 

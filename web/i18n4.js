@@ -123,6 +123,10 @@ Object.assign(EN, { "Güncellemeleri denetle": "Check for updates", "Servislerin
   "Yeniden tara": "Rescan",
   "Alt klasör bulunamadı.": "No subdirectories found.",
   "Disk kullanımı okunamadı.": "Could not read disk usage.",
+  "Disk kullanımı okunamadı veya zaman aşımına uğradı.": "Could not read disk usage or timed out.",
+  "Klasörü tara": "Scan folder",
+  "Diski yormamak için otomatik tam tarama yapılmaz; incelemek istediğiniz klasöre veya 'Klasörü tara' düğmesine tıklayın.": "Automatic full-disk scans are skipped to avoid disk load; click a folder or 'Scan folder' to inspect.",
+  "Kısmi sonuç (bazı klasörler zaman aşımı veya izin sınırı nedeniyle atlandı).": "Partial result (some folders skipped due to timeout or permissions).",
   "Systemd zamanlayıcısı yok.": "No systemd timers found.",
   "Kayıtlı cron görevi yok.": "No cron jobs found.",
   "Çalıştır": "Run", "Zaman": "Schedule", "Kaynak": "Source", "Komut": "Command" });
