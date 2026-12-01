@@ -807,6 +807,7 @@ def make_app():
     import updates
     import autoreboot
     import credentials
+    import procs
     features.register(app, sys.modules[__name__])
     catalog.register(app, sys.modules[__name__])
     system.register(app, sys.modules[__name__])
@@ -815,6 +816,7 @@ def make_app():
     updates.register(app, sys.modules[__name__])
     autoreboot.register(app, sys.modules[__name__])
     credentials.register(app, sys.modules[__name__])
+    procs.register(app, sys.modules[__name__])
     r.add_get("/", index)
     r.add_static("/", WEB, follow_symlinks=False)
     app.cleanup_ctx.append(sampler)
