@@ -115,7 +115,7 @@ function buildNav() {
 }
 $("#moreSheet").addEventListener("click", () => { $("#moreSheet").hidden = true; });
 let cur = null, timers = [];
-function stopAll() { timers.forEach(clearInterval); timers = []; }
+function stopAll() { timers.forEach(clearInterval); timers = []; if (typeof hideChartTip === "function") hideChartTip(); }
 function route() {
   const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : (views.includes(prefs.start) ? prefs.start : "overview");
   if (v === cur) return; cur = v; stopAll();
@@ -218,7 +218,8 @@ async function loadSummary() {
   const s = await api("/api/services").then((r) => r.json()).catch(() => null); if (!s) return;
   $("#svcSummary").replaceChildren(...s.map((x) => h("a", { class: "chip", href: "#services" }, h("span", { class: "dot " + (x.state === "running" ? "on" : "off") }), x.label)));
 }
-function drawLines(cv, series, { max = null, fmt = (v) => v, bands = null } = {}) {
+let chartHover = null;
+function drawLines(cv, series, { max = null, fmt = (v) => v, bands = null, hoverIdx = null } = {}) {
   const dpr = devicePixelRatio || 1, w = cv.clientWidth, hgt = cv.clientHeight;
   cv.width = w * dpr; cv.height = hgt * dpr; const c = cv.getContext("2d"); c.scale(dpr, dpr); c.clearRect(0, 0, w, hgt);
   const css = getComputedStyle(document.documentElement), line = css.getPropertyValue("--line"), mut = css.getPropertyValue("--muted");
@@ -241,7 +242,24 @@ function drawLines(cv, series, { max = null, fmt = (v) => v, bands = null } = {}
     s.data.forEach((v, i) => { const x = 38 + (w - 38) * i / (n - 1), y = 6 + (hgt - 22) * (1 - Math.min(v || 0, mx) / mx); i ? c.lineTo(x, y) : c.moveTo(x, y); });
     c.stroke();
   }
-  c.fillStyle = mut; c.fillText("1 saat önce", 38, hgt - 3); c.textAlign = "right"; c.fillText("şimdi", w, hgt - 3); c.textAlign = "left";
+  if (hoverIdx != null && series[0] && series[0].data.length >= 2) {
+    const n = series[0].data.length, idx = Math.max(0, Math.min(n - 1, hoverIdx));
+    const hx = 38 + (w - 38) * idx / (n - 1);
+    c.strokeStyle = mut; c.lineWidth = 1; c.setLineDash([3, 3]);
+    c.beginPath(); c.moveTo(hx, 6); c.lineTo(hx, hgt - 16); c.stroke();
+    c.setLineDash([]);
+    for (const s of series) {
+      const v = s.data[idx];
+      if (v == null) continue;
+      const hy = 6 + (hgt - 22) * (1 - Math.min(v || 0, mx) / mx);
+      c.fillStyle = css.getPropertyValue(s.color).trim();
+      c.beginPath(); c.arc(hx, hy, 3.5, 0, Math.PI * 2); c.fill();
+    }
+  }
+  const firstLabel = (metrics && metrics.history && metrics.history.length >= 2)
+    ? new Date(metrics.history[0][0] * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    : "1 saat önce";
+  c.fillStyle = mut; c.fillText(firstLabel, 38, hgt - 3); c.textAlign = "right"; c.fillText("şimdi", w, hgt - 3); c.textAlign = "left";
   let lx = 44;
   for (const s of series) {
     if (!s.name) continue;
@@ -255,15 +273,60 @@ function drawCharts() {
   const col = (i) => H.map((r) => r[i]);
   const t0 = H[0][0], t1 = H[H.length - 1][0];
   const bands = bbEvents.filter((e) => (e.end || t1) >= t0 && e.start <= t1);
-  drawLines($("#chCpu"), [{ data: col(1), color: "--c1", name: "CPU" }, { data: col(2), color: "--c2", name: "Bellek" }, { data: col(6), color: "--c3", name: "Disk bekleme" }], { max: 100, fmt: (v) => Math.round(v) + "%", bands });
-  drawLines($("#chNet"), [{ data: col(3), color: "--c1", name: "İndirme" }, { data: col(4), color: "--c2", name: "Yükleme" }], { fmt: (v) => fmtBytes(v), bands });
+  const hiCpu = chartHover && chartHover.id === "chCpu" ? chartHover.idx : null;
+  const hiNet = chartHover && chartHover.id === "chNet" ? chartHover.idx : null;
+  drawLines($("#chCpu"), [{ data: col(1), color: "--c1", name: "CPU" }, { data: col(2), color: "--c2", name: "Bellek" }, { data: col(6), color: "--c3", name: "Disk bekleme" }], { max: 100, fmt: (v) => Math.round(v) + "%", bands, hoverIdx: hiCpu });
+  drawLines($("#chNet"), [{ data: col(3), color: "--c1", name: "İndirme" }, { data: col(4), color: "--c2", name: "Yükleme" }], { fmt: (v) => fmtRate(v), bands, hoverIdx: hiNet });
+}
+let chTip = null;
+function hideChartTip() {
+  chartHover = null;
+  if (chTip) chTip.hidden = true;
+  drawCharts();
+}
+function chartMove(ev) {
+  if (!metrics || !metrics.history || metrics.history.length < 2) return;
+  const cv = ev.currentTarget, rect = cv.getBoundingClientRect(), x = ev.clientX - rect.left;
+  if (x < 38 || rect.width <= 38) { hideChartTip(); return; }
+  const H = metrics.history, frac = Math.max(0, Math.min(1, (x - 38) / (rect.width - 38)));
+  const idx = Math.round(frac * (H.length - 1)), row = H[idx];
+  chartHover = { id: cv.id, idx };
+  drawCharts();
+  if (!chTip) {
+    chTip = h("div", { class: "ch-tip", hidden: true });
+    document.body.appendChild(chTip);
+  }
+  const timeStr = new Date(row[0] * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const lines = cv.id === "chCpu"
+    ? [
+        ["--c1", "CPU", row[1] + "%"],
+        ["--c2", "Bellek", row[2] + "%"],
+        ["--c3", "Disk bekleme", (row[6] ?? 0) + "%"],
+      ]
+    : [
+        ["--c1", "İndirme", fmtRate(row[3] || 0)],
+        ["--c2", "Yükleme", fmtRate(row[4] || 0)],
+      ];
+  chTip.replaceChildren(
+    h("div", { class: "ch-tip-t" }, timeStr),
+    ...lines.map(([cvar, lbl, val]) => h("div", { class: "ch-tip-r" },
+      h("span", { class: "ch-tip-d", style: `background:var(${cvar})` }),
+      h("span", {}, lbl),
+      h("b", {}, val))),
+    h("div", { class: "ch-tip-h muted" }, "Tıklayınca o anki işlemleri gör"));
+  chTip.hidden = false;
+  const tw = chTip.offsetWidth || 180, th = chTip.offsetHeight || 90;
+  const left = ev.clientX + 14 + tw > innerWidth ? Math.max(8, ev.clientX - tw - 14) : ev.clientX + 14;
+  const top = Math.max(8, Math.min(ev.clientY - 16, innerHeight - th - 8));
+  chTip.style.left = left + "px";
+  chTip.style.top = top + "px";
 }
 async function chartClick(ev) {
   if (!metrics || !metrics.history || metrics.history.length < 2) return;
   const cv = ev.currentTarget, rect = cv.getBoundingClientRect(), x = ev.clientX - rect.left;
   if (x < 38 || rect.width <= 38) return;
-  const H = metrics.history, t0 = H[0][0], t1 = H[H.length - 1][0];
-  const t = Math.round(t0 + (t1 - t0) * Math.max(0, Math.min(1, (x - 38) / (rect.width - 38))));
+  const H = metrics.history, frac = Math.max(0, Math.min(1, (x - 38) / (rect.width - 38)));
+  const idx = Math.round(frac * (H.length - 1)), t = H[idx][0];
   const res = await api(`/api/blackbox/at?t=${t}`).then((r) => r.json()).catch(() => null);
   document.querySelectorAll(".bb-pop").forEach((n) => n.remove());
   const snap = res && res.snapshot;
@@ -280,8 +343,14 @@ async function chartClick(ev) {
   document.body.appendChild(pop);
   setTimeout(() => addEventListener("click", () => pop.remove(), { once: true }), 0);
 }
-if ($("#chCpu")) $("#chCpu").addEventListener("click", chartClick);
-if ($("#chNet")) $("#chNet").addEventListener("click", chartClick);
+for (const id of ["#chCpu", "#chNet"]) {
+  const cv = $(id);
+  if (!cv) continue;
+  cv.style.cursor = "crosshair";
+  cv.addEventListener("mousemove", chartMove);
+  cv.addEventListener("mouseleave", hideChartTip);
+  cv.addEventListener("click", chartClick);
+}
 addEventListener("resize", () => drawCharts());
 
 /* ---------- servisler ---------- */

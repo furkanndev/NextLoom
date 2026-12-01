@@ -129,4 +129,5 @@ Object.assign(EN, { "Güncellemeleri denetle": "Check for updates", "Servislerin
   "Kısmi sonuç (bazı klasörler zaman aşımı veya izin sınırı nedeniyle atlandı).": "Partial result (some folders skipped due to timeout or permissions).",
   "Systemd zamanlayıcısı yok.": "No systemd timers found.",
   "Kayıtlı cron görevi yok.": "No cron jobs found.",
-  "Çalıştır": "Run", "Zaman": "Schedule", "Kaynak": "Source", "Komut": "Command" });
+  "Çalıştır": "Run", "Zaman": "Schedule", "Kaynak": "Source", "Komut": "Command",
+  "Tıklayınca o anki işlemleri gör": "Click to see processes at this time" });

@@ -141,3 +141,9 @@ a.xref { color: var(--accent); text-decoration: underline; text-decoration-style
 .du-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; margin-bottom: 4px; }
 .du-bar { height: 5px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
 .du-fill { height: 100%; background: var(--accent); border-radius: 3px; }
+.ch-tip { position: fixed; z-index: 95; pointer-events: none; min-width: 170px; padding: 8px 10px; border-radius: 9px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.22); font-size: 12px; display: grid; gap: 3px; }
+.ch-tip-t { font-weight: 600; font-variant-numeric: tabular-nums; margin-bottom: 2px; }
+.ch-tip-r { display: flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+.ch-tip-r b { margin-left: auto; }
+.ch-tip-d { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.ch-tip-h { font-size: 11px; margin-top: 2px; }
