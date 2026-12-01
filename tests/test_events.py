@@ -78,8 +78,13 @@ class TestEvents(unittest.TestCase):
 
     def test_open_events_reports_running(self):
         det = EventDetector()
-        feed_into(det, cpu=[90] * 30)
+        feed_into(det, cpu=[90] * 30, usage_cpu={"ffmpeg": 3.0, "node": 1.0})
         self.assertEqual([e["kind"] for e in det.open_events(150)], ["cpu"])
+        opened = det.pop_opened()
+        self.assertEqual(len(opened), 1)
+        self.assertEqual(opened[0]["culprits"][0], {"label": "ffmpeg", "share": 75.0})
+        # Second pop is empty; resuming within merge window does not re-notify
+        self.assertEqual(det.pop_opened(), [])
 
     def test_diagnose_copy(self):
         self.assertEqual(

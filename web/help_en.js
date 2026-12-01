@@ -261,18 +261,19 @@ const GUIDE_EN = {
     [
       "CPU load: when an app or build saturates the CPU cores for a sustained period.",
       "Disk bottleneck (iowait): when backups, downloads, or a database perform heavy disk I/O.",
-      "Memory pressure: when available RAM runs low or the system swaps heavily.",
+      "Memory pressure: when available RAM runs low or the system swaps heavily; kernel OOM kills are also captured immediately.",
       "Overheating: when temperature exceeds the critical threshold and the CPU throttles.",
     ],
     "What the black box records",
     [
-      "Slowdowns lasting longer than 2 minutes are recorded automatically and kept for 30 days.",
-      "Every hour, the top 5 services by CPU, RAM, and disk usage are summarized.",
+      "Sustained slowdowns (default 2 min+) and kernel OOM events are recorded automatically and kept for 30 days by default (configurable in Settings).",
+      "If notifications are enabled, alerts include the culprit diagnosis.",
+      "Every hour, the top 5 services by CPU, RAM, and disk usage plus disk full growth trend are summarized.",
       "On the Overview charts, click any point in the last hour to see the top 5 processes at that moment.",
-      "Disk usage is measured at the service/container level (cgroup v2); older systems may show 'unknown'.",
+      "Disk usage is measured at the service/container level (cgroup v2); use the Disk usage analyzer in [[#system|System]] to inspect large folders.",
     ],
-    "Process termination safeguards",
-    "Critical system processes (systemd, sshd, dockerd, the panel itself, and kernel threads) cannot be terminated from the panel. Terminating other processes requires password confirmation and is recorded in the Activity log."] },
+    "Process termination and priority safeguards",
+    "Critical system processes (systemd, sshd, dockerd, the panel itself, and kernel threads) cannot be terminated or reprioritized from the panel. Other processes can be terminated or lowered in CPU priority (nice) after password confirmation, and every action is recorded in the Activity log."] },
 };
 
 /* Ingilizce modda rehber metinlerini uygula; blok sayisi uyusmazsa rehber oldugu gibi (Turkce) kalir. */

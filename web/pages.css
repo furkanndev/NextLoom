@@ -133,3 +133,11 @@ a.xref { color: var(--accent); text-decoration: underline; text-decoration-style
 .bb-pop { position: fixed; z-index: 90; max-width: 340px; padding: 10px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.22); font-size: 12px; }
 .bb-pop h4 { margin: 0 0 6px; font-size: 13px; }
 .bb-pop ul { margin: 4px 0 0 16px; padding: 0; }
+.tk-nice { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.du-crumbs { align-items: center; margin-bottom: 8px; }
+.du-list { display: grid; gap: 6px; }
+.du-row { width: 100%; text-align: left; background: transparent; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; color: inherit; cursor: pointer; font: inherit; }
+.du-row:hover { background: var(--panel2); }
+.du-top { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; margin-bottom: 4px; }
+.du-bar { height: 5px; background: var(--panel2); border-radius: 3px; overflow: hidden; }
+.du-fill { height: 100%; background: var(--accent); border-radius: 3px; }

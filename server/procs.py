@@ -29,8 +29,10 @@ from procparse import (
     Usage,
     classify_cgroup,
     cpu_percent,
+    estimate_disk_full,
     is_protected,
     parse_io_stat,
+    parse_oom_lines,
     parse_psi,
     parse_stat,
     parse_status,
@@ -111,6 +113,12 @@ class Collector:
         self._last_cpu_map: dict[tuple[int, int], float] = {}
         self._last_groups: list[dict] = []
         self._uid_cache: dict[int, str] = {}
+        self._seen_ooms: list[tuple[int, int, str]] = []
+        if self.store is not None:
+            cutoff = int(time.time()) - 86400
+            for ev in self.store.events(cutoff):
+                if ev.get("kind") == "oom" and "pid" in ev and "comm" in ev:
+                    self._seen_ooms.append((int(ev.get("start", 0)), int(ev["pid"]), str(ev["comm"])))
 
     def _uid_name(self, uid: int) -> str:
         if uid in self._uid_cache:
@@ -169,6 +177,7 @@ class Collector:
             "ppid": st["ppid"],
             "state": st["state"],
             "ticks": st["utime"] + st["stime"],
+            "nice": st["nice"],
             "kind": kind,
             "key": key,
             "label": label,
@@ -178,6 +187,8 @@ class Collector:
         }
 
     def sample_once(self, now: float, metrics: dict, th: dict) -> None:
+        if th:
+            self.detector.update_thresholds(th)
         dt = (now - self._prev_t) if self._prev_t is not None else 0.0
         cur_procs: dict[tuple[int, int], int] = {}
         cpu_map: dict[tuple[int, int], float] = {}
@@ -290,11 +301,16 @@ class Collector:
                     "io": _top_n(self._hour_io, 5),
                 }
             )
+            disk_info = _root_disk_gb(metrics)
+            if disk_info is not None:
+                used_gb, total_gb, avail_gb = disk_info
+                self.store.append_disk({"t": self._cur_hour, "used_gb": used_gb, "total_gb": total_gb, "avail_gb": avail_gb})
             self._hour_cpu.clear()
             self._hour_mem.clear()
             self._hour_io.clear()
             if int(now) - self._last_prune >= 86400:
-                self.store.prune(int(now))
+                keep_days = int(th.get("bb_keep_days", 30)) if th else 30
+                self.store.prune(int(now), keep_days=keep_days)
                 self._last_prune = int(now)
         self._cur_hour = cur_hour
 
@@ -417,6 +433,7 @@ class Collector:
             "kthread": info["kthread"],
             "cmd": cmd,
             "threads": info["threads"],
+            "nice": info["nice"],
             "uptime_s": uptime_s,
             "ports": ports,
             "rss": info["rss"],
@@ -443,9 +460,67 @@ class Collector:
     def groups(self) -> list[dict]:
         return list(self._last_groups)
 
+    def ingest_oom_text(self, text: str) -> list[dict]:
+        """Parse kernel OOM lines, deduplicate against seen OOMs, and persist new events."""
+        added: list[dict] = []
+        for ev in parse_oom_lines(text):
+            ts, pid, comm = ev["start"], ev["pid"], ev["comm"]
+            if any(p == pid and c == comm and abs(t - ts) <= 5 for t, p, c in self._seen_ooms):
+                continue
+            self._seen_ooms.append((ts, pid, comm))
+            if len(self._seen_ooms) > 200:
+                self._seen_ooms = self._seen_ooms[-200:]
+            rec = {k: v for k, v in ev.items() if k != "ts"}
+            if self.store is not None:
+                self.store.append_event(rec)
+            added.append(rec)
+        return added
 
-def check_signal(proc_root: Path, pid: int, starttime: int, panel_pids: set[int]) -> str | None:
+    def disk_forecast(self, metrics: dict | None = None) -> dict | None:
+        if self.store is None:
+            return None
+        since = int(time.time()) - 7 * 86400
+        samples = self.store.disk_samples(since)
+        disk_info = _root_disk_gb(metrics or {})
+        if disk_info is not None:
+            _, total_gb, avail_gb = disk_info
+        elif samples:
+            last = samples[-1]
+            total_gb = float(last.get("total_gb", 0))
+            avail_gb = last.get("avail_gb")
+        else:
+            return None
+        return estimate_disk_full(samples, total_gb=total_gb, avail_gb=avail_gb)
+
+
+def _root_disk_gb(metrics: dict) -> tuple[float, float, float] | None:
+    if hasattr(os, "statvfs"):
+        try:
+            st = os.statvfs("/")
+            total_gb = round(st.f_blocks * st.f_frsize / 1e9, 2)
+            avail_gb = round(st.f_bavail * st.f_frsize / 1e9, 2)
+            used_gb = round((st.f_blocks - st.f_bfree) * st.f_frsize / 1e9, 2)
+            if total_gb > 0:
+                return (used_gb, total_gb, avail_gb)
+        except OSError:
+            pass
+    tot = float(metrics.get("disk_total") or 0)
+    used = float(metrics.get("disk_used") or 0)
+    if tot > 0:
+        return (used, tot, max(0.0, tot - used))
+    return None
+
+
+def check_signal(
+    proc_root: Path,
+    pid: int,
+    starttime: int,
+    panel_pids: set[int],
+    protected_msg: str = "Bu işlem korumalı; sonlandırılamaz.",
+) -> str | None:
     """Validate that pid still has the expected starttime and is not protected."""
+    if pid < 1:
+        return "Geçersiz PID."
     pdir = Path(proc_root) / str(pid)
     stat_txt = _read_text(pdir / "stat")
     cg_txt = _read_text(pdir / "cgroup")
@@ -460,7 +535,7 @@ def check_signal(proc_root: Path, pid: int, starttime: int, panel_pids: set[int]
     kind, key = classify_cgroup(cg_txt)
     kthread = st["ppid"] == 2 or (st["ppid"] == 0 and pid != 1)
     if is_protected(pid, st["comm"], kind, key, panel_pids, kthread):
-        return "Bu işlem korumalı; sonlandırılamaz."
+        return protected_msg
     return None
 
 
@@ -468,6 +543,7 @@ def register(app, core) -> None:
     store = BlackboxStore(core.DATA / "blackbox")
     collector = Collector(store=store)
     app["procs_collector"] = collector
+    core.disk_forecast = lambda: collector.disk_forecast(core.METRICS.latest if hasattr(core, "METRICS") else {})
 
     async def refresh_docker_names() -> None:
         rc, out = await F.sh("docker", "ps", "--no-trunc", "--format", "{{.ID}} {{.Names}}", timeout=5)
@@ -479,13 +555,54 @@ def register(app, core) -> None:
                     names[parts[0]] = parts[1]
             collector.names = names
 
+    _notify_titles = {
+        "cpu": "Slowdown: CPU",
+        "io": "Slowdown: Disk",
+        "mem": "Slowdown: Memory",
+        "temp": "Slowdown: Temperature",
+        "oom": "Out of Memory (OOM)",
+    }
+    notify_cooldowns: dict[str, float] = {}
+    bg_tasks: set[asyncio.Task] = set()
+
+    def fire_notify(kind: str, text: str) -> None:
+        fn = getattr(core, "notify_send", None)
+        if not fn or not text:
+            return
+        now_t = time.time()
+        cd = 60 if kind == "oom" else 1800
+        if now_t - notify_cooldowns.get(kind, 0.0) < cd:
+            return
+        notify_cooldowns[kind] = now_t
+        title = _notify_titles.get(kind, f"Slowdown: {kind}")
+
+        async def _send():
+            try:
+                await fn(title, text)
+            except Exception:
+                pass
+
+        t = asyncio.create_task(_send())
+        bg_tasks.add(t)
+        t.add_done_callback(bg_tasks.discard)
+
+    async def poll_oom() -> tuple[bool, list[dict]]:
+        rc, out = await F.sh("journalctl", "-k", "--since", "-5 minutes", "-n", "500", "--no-pager", "-o", "short-unix", timeout=8)
+        if rc != 0:
+            rc, out = await F.sh("journalctl", "-k", "--since", "-5 minutes", "-n", "500", "--no-pager", "-o", "short-unix", sudo=True, timeout=8)
+        if rc != 0:
+            return False, []
+        return True, collector.ingest_oom_text(out)
+
     async def procs_loop(a):
         warned_slow = False
         interval = 5
         last_names = 0.0
+        last_oom = 0.0
+        oom_backoff = 60
 
         async def loop():
-            nonlocal warned_slow, interval, last_names
+            nonlocal warned_slow, interval, last_names, last_oom, oom_backoff
             while True:
                 now = time.time()
                 if now - last_names >= 60:
@@ -494,11 +611,22 @@ def register(app, core) -> None:
                     except Exception:
                         pass
                     last_names = now
+                if now - last_oom >= oom_backoff:
+                    try:
+                        ok, new_ooms = await poll_oom()
+                        oom_backoff = 60 if ok else 600
+                        for ev in new_ooms:
+                            fire_notify("oom", ev.get("diagnosis", ""))
+                    except Exception:
+                        oom_backoff = 600
+                    last_oom = now
                 t0 = time.perf_counter()
                 try:
                     metrics = core.METRICS.latest if hasattr(core, "METRICS") else {}
                     th = core.thresholds() if hasattr(core, "thresholds") else {}
                     collector.sample_once(now, metrics, th)
+                    for ev in collector.detector.pop_opened():
+                        fire_notify(ev["kind"], ev.get("diagnosis", ""))
                 except Exception as e:
                     print("procs:", e, file=sys.stderr)
                 elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -512,6 +640,8 @@ def register(app, core) -> None:
         a["procs_task"] = asyncio.create_task(loop())
         yield
         a["procs_task"].cancel()
+        for t in list(bg_tasks):
+            t.cancel()
 
     app.cleanup_ctx.append(procs_loop)
 
@@ -561,23 +691,31 @@ def register(app, core) -> None:
         end = start + 86399
         return web.json_response({"day": day, "hours": store.hourly(start, end)})
 
+    async def api_bb_disk_forecast(request):
+        return web.json_response({"forecast": core.disk_forecast()})
+
     async def api_proc_signal(request):
         try:
             pid = int(request.match_info["pid"])
         except ValueError:
             return F.bad("Geçersiz PID.")
+        if pid < 1:
+            return F.bad("Geçersiz PID.")
         try:
             body = await request.json()
         except Exception:
             return F.bad("Geçersiz istek gövdesi.")
-        await F.reauth(core, request, body.get("password", ""))
         sig = body.get("sig")
         if sig not in ("term", "kill"):
             return F.bad("Geçersiz sinyal.")
+        raw_st = body.get("starttime")
+        if isinstance(raw_st, bool):
+            return F.bad("Geçersiz starttime.")
         try:
-            starttime = int(body.get("starttime"))
+            starttime = int(raw_st)
         except (TypeError, ValueError):
             return F.bad("Geçersiz starttime.")
+        await F.reauth(core, request, body.get("password", ""))
 
         err = check_signal(collector.proc_root, pid, starttime, collector._panel_pids)
         if err:
@@ -606,11 +744,90 @@ def register(app, core) -> None:
         core.audit(request, "islem.sonlandir", f"{pid} {name} {sig}")
         return web.json_response({"ok": True})
 
+    async def api_proc_nice(request):
+        try:
+            pid = int(request.match_info["pid"])
+        except ValueError:
+            return F.bad("Geçersiz PID.")
+        if pid < 1:
+            return F.bad("Geçersiz PID.")
+        try:
+            body = await request.json()
+        except Exception:
+            return F.bad("Geçersiz istek gövdesi.")
+        raw_nice = body.get("nice")
+        if isinstance(raw_nice, bool):
+            return F.bad("Geçersiz öncelik değeri.")
+        try:
+            nice_val = int(raw_nice)
+        except (TypeError, ValueError):
+            return F.bad("Geçersiz öncelik değeri.")
+        if not 0 <= nice_val <= 19:
+            return F.bad("Öncelik değeri 0 ile 19 arasında olmalıdır.")
+        raw_st = body.get("starttime")
+        if isinstance(raw_st, bool):
+            return F.bad("Geçersiz starttime.")
+        try:
+            starttime = int(raw_st)
+        except (TypeError, ValueError):
+            return F.bad("Geçersiz starttime.")
+        await F.reauth(core, request, body.get("password", ""))
+
+        err = check_signal(
+            collector.proc_root,
+            pid,
+            starttime,
+            collector._panel_pids,
+            protected_msg="Bu işlem korumalı; önceliği değiştirilemez.",
+        )
+        if err:
+            return F.bad(err)
+
+        pdir = collector.proc_root / str(pid)
+        stat_txt = _read_text(pdir / "stat")
+        status_txt = _read_text(pdir / "status")
+        st_parsed = parse_stat(stat_txt) if stat_txt else {"comm": str(pid), "nice": 0}
+        name = st_parsed["comm"]
+        cur_nice = st_parsed["nice"]
+        uid = parse_status(status_txt)["uid"] if status_txt else -1
+
+        tids: list[int] = []
+        task_dir = pdir / "task"
+        try:
+            for entry in task_dir.iterdir():
+                if entry.name.isdigit():
+                    tids.append(int(entry.name))
+        except OSError:
+            pass
+        if not tids:
+            tids = [pid]
+
+        done = False
+        if hasattr(os, "getuid") and hasattr(os, "setpriority") and uid == os.getuid() and nice_val >= cur_nice:
+            try:
+                for tid in tids:
+                    os.setpriority(os.PRIO_PROCESS, tid, nice_val)
+                done = True
+            except ProcessLookupError:
+                return F.bad("İşlem artık yok ya da değişti.")
+            except PermissionError:
+                done = False
+
+        if not done:
+            rc, _ = await F.sh("renice", "-n", str(nice_val), "-p", *[str(t) for t in tids], sudo=True, mut=True)
+            if rc != 0:
+                return F.bad("Öncelik değiştirme yetkisi yok (parolasız sudo kurulu değil).", 403)
+
+        core.audit(request, "islem.oncelik", f"{pid} {name} nice={nice_val}")
+        return web.json_response({"ok": True, "nice": nice_val})
+
     r = app.router
     r.add_get("/api/procs", api_procs)
     r.add_get("/api/procs/groups", api_proc_groups)
     r.add_get("/api/procs/{pid}", api_proc_detail)
     r.add_post("/api/procs/{pid}/signal", api_proc_signal)
+    r.add_post("/api/procs/{pid}/nice", api_proc_nice)
     r.add_get("/api/blackbox/at", api_bb_at)
     r.add_get("/api/blackbox/events", api_bb_events)
     r.add_get("/api/blackbox/hourly", api_bb_hourly)
+    r.add_get("/api/blackbox/disk-forecast", api_bb_disk_forecast)

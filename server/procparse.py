@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import posixpath
 import re
 from collections import deque
 from dataclasses import dataclass, field
@@ -41,6 +42,7 @@ def parse_stat(text: str) -> dict:
         "ppid": int(rest[1]),
         "utime": int(rest[11]),
         "stime": int(rest[12]),
+        "nice": int(rest[16]),
         "starttime": int(rest[19]),
     }
 
@@ -179,6 +181,7 @@ _KIND_NAMES = {
     "io": "Disk darboğazı",
     "mem": "Bellek sıkışması",
     "temp": "Aşırı ısınma",
+    "oom": "Bellek tükendi (OOM)",
 }
 
 
@@ -247,16 +250,31 @@ class EventDetector:
     """Detect sustained resource bottlenecks and attribute culprits."""
 
     def __init__(self, thresholds: dict | None = None) -> None:
-        self.th = thresholds or THRESHOLDS
+        self.th = dict(THRESHOLDS)
+        if thresholds:
+            self.update_thresholds(thresholds)
         self._states: dict[str, dict] = {
-            k: {"above_since": None, "below_since": None, "active": None, "closing_since": None}
+            k: {"above_since": None, "below_since": None, "active": None, "closing_since": None, "pending_usage": {}}
             for k in ("cpu", "io", "mem", "temp")
         }
+        self._opened: list[dict] = []
 
-    def _accumulate(self, kind: str, active: dict, u: Usage, val: float) -> None:
-        if val > active["peak"]:
-            active["peak"] = val
-        acc = active["usage"]
+    def update_thresholds(self, cfg: dict) -> None:
+        """Update thresholds dynamically without resetting active incident states."""
+        th = dict(THRESHOLDS)
+        if "bb_cpu_on" in cfg:
+            th["cpu_on"] = max(50, min(99, int(cfg["bb_cpu_on"])))
+            th["cpu_off"] = min(70, th["cpu_on"] - 15)
+        if "bb_io_on" in cfg:
+            th["io_on"] = max(15, min(95, int(cfg["bb_io_on"])))
+            th["io_off"] = min(15, th["io_on"] - 10)
+        if "bb_mem_avail_on" in cfg:
+            th["mem_avail_on"] = max(2, min(40, int(cfg["bb_mem_avail_on"])))
+        if "bb_start_after" in cfg:
+            th["start_after"] = max(30, min(600, int(cfg["bb_start_after"])))
+        self.th = th
+
+    def _add_usage(self, kind: str, acc: dict[str, float], u: Usage) -> None:
         if kind in ("cpu", "temp"):
             for label, v in u.cpu.items():
                 acc[label] = acc.get(label, 0.0) + float(v)
@@ -268,6 +286,11 @@ class EventDetector:
                 fv = float(v)
                 if fv > acc.get(label, 0.0):
                     acc[label] = fv
+
+    def _accumulate(self, kind: str, active: dict, u: Usage, val: float) -> None:
+        if val > active["peak"]:
+            active["peak"] = val
+        self._add_usage(kind, active["usage"], u)
 
     def _finalize(self, kind: str, active: dict, end_t: int) -> dict:
         culprits = _build_culprits(active["usage"])
@@ -293,14 +316,18 @@ class EventDetector:
                 if on:
                     if st["above_since"] is None:
                         st["above_since"] = s.t
+                        st["pending_usage"] = {}
+                    self._add_usage(kind, st["pending_usage"], u)
                     if s.t - st["above_since"] >= th["start_after"]:
-                        active = {"start": st["above_since"], "peak": val, "usage": {}, "end": s.t}
-                        self._accumulate(kind, active, u, val)
+                        active = {"start": st["above_since"], "peak": val, "usage": dict(st["pending_usage"]), "end": s.t}
+                        st["pending_usage"] = {}
                         st["active"] = active
                         st["below_since"] = None
                         st["closing_since"] = None
+                        self._opened.append(self._finalize(kind, active, s.t))
                 else:
                     st["above_since"] = None
+                    st["pending_usage"] = {}
                 continue
 
             if st["closing_since"] is not None:
@@ -314,6 +341,7 @@ class EventDetector:
                     st["above_since"] = None
                     st["below_since"] = None
                     st["closing_since"] = None
+                    st["pending_usage"] = {}
                 continue
 
             # Active and not yet closing
@@ -328,6 +356,12 @@ class EventDetector:
                 st["below_since"] = None
 
         return closed
+
+    def pop_opened(self) -> list[dict]:
+        """Return and clear events that newly opened since the last call."""
+        out = list(self._opened)
+        self._opened.clear()
+        return out
 
     def open_events(self, now: int) -> list[dict]:
         """Return currently active (unclosed) events."""
@@ -353,6 +387,7 @@ class BlackboxStore:
         self.root = Path(root)
         self._events_path = self.root / "events.jsonl"
         self._hourly_path = self.root / "hourly.jsonl"
+        self._disk_path = self.root / "disk.jsonl"
 
     def _ensure_dir(self) -> None:
         self.root.mkdir(parents=True, exist_ok=True)
@@ -391,6 +426,14 @@ class BlackboxStore:
     def append_hourly(self, rec: dict) -> None:
         self._append(self._hourly_path, rec)
 
+    def append_disk(self, rec: dict) -> None:
+        self._append(self._disk_path, rec)
+
+    def disk_samples(self, since: int) -> list[dict]:
+        items = [r for r in self._read_jsonl(self._disk_path) if r.get("t", 0) >= since]
+        items.sort(key=lambda r: r.get("t", 0))
+        return items
+
     def events(self, since: int) -> list[dict]:
         items = [e for e in self._read_jsonl(self._events_path) if e.get("end", e.get("start", 0)) >= since]
         items.sort(key=lambda e: (e.get("start", 0), e.get("end", 0)), reverse=True)
@@ -415,8 +458,10 @@ class BlackboxStore:
 
     def prune(self, now: int, keep_days: int = 30) -> None:
         cutoff = int(now) - keep_days * 86400
+        disk_cutoff = int(now) - max(keep_days, 7) * 86400
         self._prune_file(self._events_path, cutoff, "end")
         self._prune_file(self._hourly_path, cutoff, "t")
+        self._prune_file(self._disk_path, disk_cutoff, "t")
 
 
 class Ring:
@@ -437,3 +482,207 @@ class Ring:
                 best_diff = diff
                 best = item
         return best
+
+
+_OOM_KILLED_RE = re.compile(r"^(\d+(?:\.\d+)?)\s+.*?(?:Out of memory:\s+)?Killed process\s+(\d+)\s+\((.+?)\)\s+total-vm:")
+_TIMER_UNIT_RE = re.compile(r"^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*\.timer$")
+_VIRTUAL_PREFIXES = ("/proc", "/sys", "/dev", "/run")
+_CRON_MACROS = {"@reboot", "@yearly", "@annually", "@monthly", "@weekly", "@daily", "@midnight", "@hourly"}
+
+
+def parse_oom_lines(text: str) -> list[dict]:
+    """Parse kernel OOM kill lines from 'journalctl -k -o short-unix'."""
+    out: list[dict] = []
+    seen: list[tuple[int, int, str]] = []
+    for line in text.splitlines():
+        m = _OOM_KILLED_RE.search(line)
+        if not m:
+            continue
+        ts = int(float(m.group(1)))
+        pid = int(m.group(2))
+        comm = m.group(3)
+        if any(p == pid and c == comm and abs(t - ts) <= 5 for t, p, c in seen):
+            continue
+        seen.append((ts, pid, comm))
+        out.append(
+            {
+                "kind": "oom",
+                "ts": ts,
+                "start": ts,
+                "end": ts,
+                "pid": pid,
+                "comm": comm,
+                "peak": 100.0,
+                "culprits": [{"label": f"{comm} (PID {pid})", "share": 100.0}],
+                "diagnosis": f"Bellek tükendi (OOM): {comm} (PID {pid}) çekirdek tarafından sonlandırıldı.",
+            }
+        )
+    return out
+
+
+def estimate_disk_full(
+    samples: list[dict],
+    total_gb: float,
+    avail_gb: float | None = None,
+    min_span_s: int = 21600,
+) -> dict | None:
+    """Estimate days until disk full using centered OLS over up to 7 days."""
+    if total_gb <= 0:
+        return None
+    pts = sorted(
+        ((int(s["t"]), float(s["used_gb"])) for s in samples if "t" in s and "used_gb" in s),
+        key=lambda x: x[0],
+    )
+    if not pts:
+        return None
+    t_max = pts[-1][0]
+    window = [(t, u) for t, u in pts if t >= t_max - 7 * 86400]
+    if len(window) < 6:
+        return None
+    t_min = window[0][0]
+    if t_max - t_min < min_span_s:
+        return None
+
+    xs = [(t - t_min) / 86400.0 for t, _ in window]
+    ys = [u for _, u in window]
+    n = len(xs)
+    mx = sum(xs) / n
+    my = sum(ys) / n
+    den = sum((x - mx) ** 2 for x in xs)
+    if den <= 0:
+        return None
+    gb_per_day = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den
+
+    latest_used = ys[-1]
+    free_gb = avail_gb if avail_gb is not None else max(0.0, total_gb - latest_used)
+    days_left = None
+    if gb_per_day > 0.05 and free_gb >= 0:
+        est = free_gb / gb_per_day
+        if est <= 90.0:
+            days_left = round(est, 1)
+
+    return {
+        "days_left": days_left,
+        "gb_per_day": round(gb_per_day, 2),
+        "used_gb": round(latest_used, 1),
+        "total_gb": round(total_gb, 1),
+        "avail_gb": round(free_gb, 1),
+    }
+
+
+def safe_browse_dir(path: str) -> str | None:
+    """Validate and normalize an absolute POSIX directory path for du inspection."""
+    if not isinstance(path, str) or not path or "\x00" in path or not path.startswith("/"):
+        return None
+    norm = posixpath.normpath(path)
+    if not norm.startswith("/"):
+        return None
+    for vp in _VIRTUAL_PREFIXES:
+        if norm == vp or norm.startswith(vp + "/"):
+            return None
+    return norm
+
+
+def parse_du_bytes(text: str, root: str) -> list[dict]:
+    """Parse 'du -x -B1 --max-depth=1' output into sorted child entries."""
+    norm_root = root.rstrip("/") or "/"
+    out: list[dict] = []
+    for line in text.splitlines():
+        if "\t" not in line:
+            continue
+        sz_s, path = line.split("\t", 1)
+        sz_s = sz_s.strip()
+        if not sz_s.isdigit():
+            continue
+        p = path.strip()
+        if (p.rstrip("/") or "/") == norm_root:
+            continue
+        out.append({"path": p, "name": posixpath.basename(p.rstrip("/")) or p, "bytes": int(sz_s)})
+    out.sort(key=lambda x: x["bytes"], reverse=True)
+    return out
+
+
+def validate_timer_unit(unit: str) -> bool:
+    """Return True if unit is a safe, non-template systemd .timer name."""
+    if not isinstance(unit, str) or ".." in unit or unit.endswith("@.timer"):
+        return False
+    return bool(_TIMER_UNIT_RE.match(unit))
+
+
+def _usec_to_sec(v) -> int | None:
+    if not isinstance(v, (int, float)) or v <= 0:
+        return None
+    return int(v // 1_000_000) if v > 10_000_000_000_000 else int(v)
+
+
+def parse_systemd_timers(timers_json: str, unit_files_json: str = "[]") -> list[dict]:
+    """Merge systemd list-timers JSON and list-unit-files JSON."""
+    try:
+        timers = json.loads(timers_json or "[]")
+    except ValueError:
+        timers = []
+    try:
+        files = json.loads(unit_files_json or "[]")
+    except ValueError:
+        files = []
+
+    states: dict[str, str] = {}
+    for f in files:
+        if isinstance(f, dict) and f.get("unit_file"):
+            states[f["unit_file"]] = str(f.get("state") or "unknown")
+
+    by_unit: dict[str, dict] = {}
+    for t in timers:
+        if not isinstance(t, dict) or not t.get("unit"):
+            continue
+        u = t["unit"]
+        by_unit[u] = {
+            "unit": u,
+            "activates": t.get("activates") or "",
+            "next": _usec_to_sec(t.get("next")),
+            "last": _usec_to_sec(t.get("last")),
+            "state": states.get(u, "active"),
+        }
+
+    for u, st in states.items():
+        if u not in by_unit:
+            by_unit[u] = {
+                "unit": u,
+                "activates": u[:-6] + ".service" if u.endswith(".timer") else "",
+                "next": None,
+                "last": None,
+                "state": st,
+            }
+
+    return sorted(by_unit.values(), key=lambda x: x["unit"])
+
+
+def parse_crontab_lines(text: str, source: str = "kullanıcı", has_user_col: bool = False) -> list[dict]:
+    """Parse user crontab or /etc/cron.d entries into display records."""
+    rows: list[dict] = []
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if re.match(r"^[A-Za-z_][A-Za-z0-9_]*\s*=", line):
+            continue
+        parts = line.split()
+        if parts[0].lower() in _CRON_MACROS:
+            sched_len = 1
+        elif len(parts) >= (7 if has_user_col else 6):
+            sched_len = 5
+        else:
+            continue
+
+        min_parts = sched_len + (2 if has_user_col else 1)
+        if len(parts) < min_parts:
+            continue
+        schedule = " ".join(parts[:sched_len])
+        if has_user_col:
+            user = parts[sched_len]
+            cmd = " ".join(parts[sched_len + 1 :])
+        else:
+            user = source
+            cmd = " ".join(parts[sched_len:])
+        rows.append({"schedule": schedule, "user": user, "cmd": cmd, "source": source})
+    return rows

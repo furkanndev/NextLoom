@@ -21,6 +21,7 @@
     io: { label: "Disk", cls: "warn", icon: "💾" },
     mem: { label: "Bellek", cls: "bad", icon: "🧠" },
     temp: { label: "Sıcaklık", cls: "bad", icon: "🌡" },
+    oom: { label: "OOM", cls: "bad", icon: "💥" },
   };
 
   function fmtDur(sec) {
@@ -75,30 +76,15 @@
       ? h("div", { class: "callout warn" },
           h("b", {}, "Docker konteyneri"),
           h("span", {}, "Bu işlem bir Docker konteynerine ait; sonlandırmak konteyneri durdurabilir ya da yeniden başlatabilir. Bunun yerine Servisler sayfasından yeniden başlatmayı düşünün. "),
-          h("a", { href: "#services", onclick: () => { const m = document.querySelector(".modal-bg"); if (m) m.remove(); } }, "Servisler →"))
+          h("a", { href: "#services", onclick: () => { const dlg = $("#dlg"); if (dlg && dlg.open) dlg.close("nav"); } }, "Servisler →"))
       : null;
 
-    const killProc = async (sig) => {
-      const label = sig === "kill" ? "Zorla sonlandır (SIGKILL)" : "Sonlandır (SIGTERM)";
-      const pw = await askPassword(`${d.name} (${d.pid}) — ${label}`, "İşlemi sonlandırmak için panel parolanızı girin.");
-      if (!pw) return;
-      const res = await postJson(`/api/procs/${d.pid}/signal`, { starttime: d.starttime, sig, password: pw });
-      if (res && res.ok) {
-        toast("Sinyal gönderildi");
-        const m = document.querySelector(".modal-bg"); if (m) m.remove();
-        tasksLoad();
-      } else {
-        toast((res && res.error) || "Sonlandırılamadı");
-      }
-    };
-
-    const acts = [
-      { label: "Kapat", value: "close" },
-      ...(!d.protected ? [
-        { label: "Sonlandır", value: "term", kind: "danger", keep: true, onclick: () => killProc("term") },
-        { label: "Zorla sonlandır", value: "kill", kind: "danger", keep: true, onclick: () => killProc("kill") },
-      ] : []),
-    ];
+    const niceChoice = (val, lbl) => h("button", {
+      type: "button",
+      class: "btn small" + (d.nice === val ? " primary" : ""),
+      disabled: d.protected || d.nice === val,
+      onclick: () => { const dlg = $("#dlg"); if (dlg && dlg.open) dlg.close("nice:" + val); },
+    }, lbl);
 
     const body = [
       dockerWarn,
@@ -107,22 +93,49 @@
         h("div", {}, h("b", {}, "Kullanıcı: "), `${d.user} (PID ${d.pid})`),
         h("div", {}, h("b", {}, "Çalışma süresi: "), fmtDur(d.uptime_s)),
         h("div", {}, h("b", {}, "İş parçacığı: "), String(d.threads)),
+        h("div", {}, h("b", {}, "Öncelik (nice): "), String(d.nice ?? 0)),
         h("div", {}, h("b", {}, "Dinlenen portlar: "), portsTxt),
         h("div", {}, h("b", {}, "Komut: "), h("code", { class: "tk-cmd" }, d.cmd || d.name)),
       ),
-      d.protected ? h("p", { class: "muted small" }, "Korumalı işlem — panelden sonlandırılamaz.") : null,
+      !d.protected ? h("div", { class: "tk-nice" },
+        h("div", { class: "row-gap wrap" },
+          h("span", { class: "muted small" }, "İşlemci önceliği:"),
+          niceChoice(0, "Normal (0)"),
+          niceChoice(10, "Düşük (10)"),
+          niceChoice(19, "Çok düşük (19)")),
+        h("p", { class: "muted small" }, "Öncelik yalnızca işlemci paylaşımını etkiler; bellek ve disk kullanımını değiştirmez."))
+        : h("p", { class: "muted small" }, "Korumalı işlem — panelden sonlandırılamaz veya önceliği değiştirilemez."),
     ];
 
-    const bg = h("div", { class: "modal-bg" },
-      h("div", { class: "modal" },
-        h("h3", {}, `${d.name} (${d.pid})`),
-        ...body,
-        h("div", { class: "acts" }, ...acts.map((a) =>
-          h("button", {
-            class: "btn " + (a.kind || ""),
-            onclick: () => { if (a.onclick) a.onclick(); else bg.remove(); },
-          }, a.label)))));
-    document.body.appendChild(bg);
+    const acts = [
+      ...(!d.protected ? [
+        { label: "Sonlandır", value: "term", kind: "danger" },
+        { label: "Zorla sonlandır", value: "kill", kind: "danger" },
+      ] : []),
+      { label: "Kapat", value: "close" },
+    ];
+
+    const choice = await modal(`${d.name} (${d.pid})`, body, acts);
+    if (!choice || choice === "close" || choice === "nav") return;
+
+    if (choice.startsWith("nice:")) {
+      const nv = parseInt(choice.slice(5), 10);
+      const pw = await askPassword(`${d.name} (${d.pid}) — Öncelik: ${nv}`, "İşlemci önceliğini değiştirmek için panel parolanızı girin.");
+      if (!pw) return;
+      const res = await postJson(`/api/procs/${d.pid}/nice`, { starttime: d.starttime, nice: nv, password: pw });
+      if (res && res.ok) { toast(`Öncelik ${nv} olarak ayarlandı`); tasksLoad(); }
+      else toast((res && res.error) || "Öncelik değiştirilemedi");
+      return;
+    }
+
+    if (choice === "term" || choice === "kill") {
+      const label = choice === "kill" ? "Zorla sonlandır (SIGKILL)" : "Sonlandır (SIGTERM)";
+      const pw = await askPassword(`${d.name} (${d.pid}) — ${label}`, "İşlemi sonlandırmak için panel parolanızı girin.");
+      if (!pw) return;
+      const res = await postJson(`/api/procs/${d.pid}/signal`, { starttime: d.starttime, sig: choice, password: pw });
+      if (res && res.ok) { toast("Sinyal gönderildi"); tasksLoad(); }
+      else toast((res && res.error) || "Sonlandırılamadı");
+    }
   }
 
   function procRow(p, indent = 0) {
@@ -231,9 +244,10 @@
   async function renderHistory() {
     const wrap = $("#tasksContent");
     if (!wrap) return;
-    const [evRes, hrRes] = await Promise.all([
+    const [evRes, hrRes, fcRes] = await Promise.all([
       getJson("/api/blackbox/events"),
       getJson(`/api/blackbox/hourly?day=${encodeURIComponent(historyDay)}`),
+      getJson("/api/blackbox/disk-forecast"),
     ]);
     const open = (evRes && evRes.open) || [];
     const events = (evRes && evRes.events) || [];
@@ -243,6 +257,14 @@
     ];
 
     $("#tasksMeta").textContent = `${allEvs.length} olay`;
+    const fc = fcRes && fcRes.forecast;
+    const fcBanner = fc
+      ? h("div", { class: "callout " + (fc.days_left != null && fc.days_left <= 14 ? "warn" : "note") },
+          h("b", {}, "Disk dolma tahmini: "),
+          fc.days_left != null
+            ? `Bu hızla yaklaşık ${fc.days_left} gün sonra dolabilir (${fc.gb_per_day} GB/gün · boş ${fc.avail_gb} GB).`
+            : `Günlük değişim ${fc.gb_per_day >= 0 ? "+" : ""}${fc.gb_per_day} GB/gün (yakın dolma riski yok).`)
+      : null;
 
     const evNodes = allEvs.length ? allEvs.map((e) => {
       const m = KIND_META[e.kind] || { label: e.kind, cls: "muted", icon: "•" };
@@ -277,6 +299,7 @@
     const minDay = new Date(Date.now() - 30 * 86400 * 1000).toISOString().slice(0, 10);
 
     wrap.replaceChildren(
+      fcBanner,
       h("div", { class: "card" }, h("h3", {}, "Yavaşlama olayları"), ...evNodes),
       h("div", { class: "card" },
         h("div", { class: "row-gap wrap" },

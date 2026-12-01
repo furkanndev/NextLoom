@@ -187,7 +187,86 @@ async function sysLoad() {
         ? (sm.drives.length ? sm.drives.map((d) => h("div", { class: "kv" }, h("span", { class: "k" }, "/dev/" + d.name), h("span", { class: "v" }, badge(d.health === "PASSED" ? "ok" : "bad", trw(d.health)), d.hours != null ? ` ${d.hours} saat` : "", d.temp != null ? ` ${d.temp} C` : "", d.realloc ? ` yeniden eşlenen: ${d.realloc}` : ""))) : h("p", { class: "muted" }, "Sürücü bulunamadı."))
         : [h("p", { class: "muted" }, "SMART araçları kurulu değil. Mekanik disk ömrünü izlemek için kurmanız önerilir."), h("button", { class: "btn small", onclick: () => { window.__termPrefill = "sudo apt install -y smartmontools"; location.hash = "#terminal"; } }, "Kurulum komutunu terminale yaz")],
         h("p", { class: "muted small" }, "Mekanik disklerde 'yeniden eşlenen sektör' sayısı artıyorsa disk ölüyor demektir; hemen yedek alın."))),
-    card("Son açılış/kapanışlar", h("pre", { class: "log small" }, s.boots.join("\n") || "-")));
+    card("Son açılış/kapanışlar", h("pre", { class: "log small" }, s.boots.join("\n") || "-")),
+    h("div", { class: "grid2" },
+      h("div", { id: "sysDiskBox" }, card("Yer kaplayanlar", h("p", { class: "muted" }, "Taranıyor..."))),
+      h("div", { id: "sysTimersBox" }, card("Zamanlanmış görevler", h("p", { class: "muted" }, "Yükleniyor...")))));
+  loadDiskUsage("/");
+  loadTimers();
+}
+let duCurPath = "/";
+async function loadDiskUsage(path, refresh = false) {
+  duCurPath = path || "/";
+  const box = $("#sysDiskBox"); if (!box) return;
+  const [du, fcRes, dfRows] = await Promise.all([
+    getJson(`/api/system/disk-usage?path=${encodeURIComponent(duCurPath)}${refresh ? "&refresh=1" : ""}`),
+    getJson("/api/blackbox/disk-forecast"),
+    SERVER.caps && SERVER.caps.docker ? getJson("/api/docker/df") : Promise.resolve(null),
+  ]);
+  if (!$("#sysDiskBox")) return;
+  const fc = fcRes && fcRes.forecast;
+  const fcEl = fc ? h("p", { class: "small " + (fc.days_left != null && fc.days_left <= 14 ? "err" : "muted") },
+    fc.days_left != null
+      ? `Dolma tahmini: ~${fc.days_left} gün (${fc.gb_per_day} GB/gün · boş ${fc.avail_gb} GB)`
+      : `Günlük değişim: ${fc.gb_per_day >= 0 ? "+" : ""}${fc.gb_per_day} GB/gün (boş ${fc.avail_gb} GB)`) : null;
+  const parent = duCurPath === "/" ? null : (duCurPath.slice(0, duCurPath.lastIndexOf("/")) || "/");
+  const headRow = h("div", { class: "du-crumbs row-gap wrap" },
+    parent ? h("button", { class: "btn small ghost", onclick: () => loadDiskUsage(parent) }, "↑ Üst klasör") : null,
+    h("code", { class: "grow" }, duCurPath),
+    h("button", { class: "btn small ghost", onclick: () => loadDiskUsage(duCurPath, true) }, "Yeniden tara"));
+  const items = (du && du.items) || [];
+  const maxB = items.length ? Math.max(1, items[0].bytes) : 1;
+  const list = items.length ? h("div", { class: "du-list" }, ...items.slice(0, 15).map((it) =>
+    h("button", { type: "button", class: "du-row", onclick: () => loadDiskUsage(it.path) },
+      h("div", { class: "du-top" }, h("span", { class: "ell" }, document.createTextNode(it.name)), h("span", { class: "num" }, fmtBytes(it.bytes))),
+      h("div", { class: "du-bar" }, h("div", { class: "du-fill", style: `width:${Math.max(2, Math.round(100 * it.bytes / maxB))}%` })))))
+    : h("p", { class: "muted small" }, du ? "Alt klasör bulunamadı." : "Disk kullanımı okunamadı.");
+  const dockerSummary = dfRows && dfRows.length
+    ? h("p", { class: "muted small", style: "margin-top:8px" }, "Docker: " + dfRows.map((r) => `${r.Type} ${r.Size} (geri kazanılabilir ${r.Reclaimable})`).join(" · "))
+    : null;
+  box.replaceChildren(card("Yer kaplayanlar", fcEl, headRow, list, dockerSummary));
+}
+async function loadTimers() {
+  const box = $("#sysTimersBox"); if (!box) return;
+  const res = await getJson("/api/system/timers");
+  if (!$("#sysTimersBox")) return;
+  if (!res) { box.replaceChildren(card("Zamanlanmış görevler", h("p", { class: "muted" }, "Veri alınamadı."))); return; }
+  const fmtTs = (t) => t ? new Date(t * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "-";
+  const timerAct = async (t, action) => {
+    const lbl = action === "enable" ? "Aç" : action === "disable" ? "Kapat" : "Şimdi çalıştır";
+    const note = t.critical && action === "disable"
+      ? `${t.unit} sistem bakımı için önemlidir (güncelleme/disk/günlük). Kapatmak istediğinizden emin misiniz?`
+      : `${t.unit} zamanlayıcısı için "${lbl}" işlemi uygulanacak.`;
+    const pw = await askPassword(`${t.unit} — ${lbl}`, note);
+    if (!pw) return;
+    const r = await postJson("/api/system/timer", { unit: t.unit, action, password: pw });
+    toast(r.ok ? "Uygulandı" : (r.error || "Başarısız"));
+    loadTimers();
+  };
+  const timers = res.timers || [];
+  const crons = res.crons || [];
+  const tNodes = timers.length ? timers.map((t) => {
+    const on = t.state === "enabled" || t.state === "enabled-runtime";
+    const cls = on ? "ok" : t.state === "disabled" ? "info" : "muted";
+    return h("div", { class: "check unit" },
+      h("div", { class: "grow" },
+        h("b", {}, document.createTextNode(t.unit)),
+        h("div", { class: "muted small" }, `Sonraki: ${fmtTs(t.next)} · Son: ${fmtTs(t.last)}`)),
+      h("div", { class: "row-gap wrap" },
+        badge(cls, t.state),
+        t.can_toggle ? h("button", { class: "btn small", onclick: () => timerAct(t, on ? "disable" : "enable") }, on ? "Kapat" : "Aç") : null,
+        h("button", { class: "btn small ghost", onclick: () => timerAct(t, "start") }, "Çalıştır")));
+  }) : [h("p", { class: "muted" }, "Systemd zamanlayıcısı yok.")];
+  const cronEl = crons.length ? h("details", { class: "tk-ev", style: "margin-top:10px" },
+    h("summary", {}, h("b", {}, `Cron görevleri (${crons.length})`)),
+    h("div", { class: "scroll" }, h("table", { class: "mini" },
+      h("thead", {}, h("tr", {}, ...["Zaman", "Kullanıcı", "Kaynak", "Komut"].map((x) => h("th", {}, x)))),
+      h("tbody", {}, ...crons.map((c) => h("tr", {},
+        h("td", {}, h("code", {}, c.schedule)),
+        h("td", {}, document.createTextNode(c.user)),
+        h("td", {}, document.createTextNode(c.source)),
+        h("td", {}, h("code", { class: "tk-cmd" }, c.cmd)))))))) : h("p", { class: "muted small", style: "margin-top:8px" }, "Kayıtlı cron görevi yok.");
+  box.replaceChildren(card("Zamanlanmış görevler", ...tNodes, cronEl));
 }
 $("#sysRefresh").onclick = () => sysLoad();
 

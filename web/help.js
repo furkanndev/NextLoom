@@ -284,18 +284,19 @@ const GUIDES = [
       L([
         "İşlemci yükü (CPU): Bir uygulama ya da derleme uzun süre çekirdekleri doldurduğunda.",
         "Disk darboğazı (iowait): Yedekleme, dosya indirme veya veritabanı yoğun okuma/yazma yaptığında.",
-        "Bellek sıkışması: Boş RAM azaldığında ya da sistem swap alanını yoğun kullandığında.",
+        "Bellek sıkışması: Boş RAM azaldığında ya da sistem swap alanını yoğun kullandığında; çekirdek bir işlemi bellek yetmediği için öldürürse (OOM) bu da anında kaydedilir.",
         "Aşırı ısınma: Sıcaklık tehlike eşiğini aştığında işlemci hızı düşebilir.",
       ]),
       HH("Kara kutu neleri kaydeder?"),
       L([
-        "2 dakikadan uzun süren yavaşlamalar kendiliğinden olay olarak kaydedilir ve 30 gün saklanır.",
-        "Her saat başı en çok CPU, RAM ve disk kullanan ilk 5 servis özetlenir.",
+        "Belirlenen süreden (varsayılan 2 dk) uzun süren yavaşlamalar ile çekirdek OOM olayları otomatik kaydedilir ve varsayılan olarak 30 gün saklanır (Ayarlar'dan değiştirilebilir).",
+        "Bir bildirim kanalı seçiliyse yavaşlama açıldığında suçlusuyla birlikte telefonunuza bildirim gelir.",
+        "Her saat başı en çok CPU, RAM ve disk kullanan ilk 5 servis ile disk dolma eğilimi özetlenir.",
         "Genel Bakış grafiğinde son 1 saatin herhangi bir anına tıklayarak o an çalışan ilk 5 işlemi görebilirsiniz.",
-        "Disk kullanımı servis/konteyner düzeyinde (cgroup v2) ölçülür; eski sistemlerde 'bilinmiyor' görünebilir.",
+        "Disk kullanımı servis/konteyner düzeyinde (cgroup v2) ölçülür; hangi klasörün yer kapladığını görmek için [[#system|Sistem]] sayfasındaki Yer kaplayanlar aracını kullanabilirsiniz.",
       ]),
-      HH("İşlem sonlandırma korumaları"),
-      P("Panelden sistemin çalışması için kritik olan işlemler (systemd, sshd, dockerd, panelin kendisi ve çekirdek iş parçacıkları) sonlandırılamaz. Diğer işlemler için parola doğrulaması gerekir ve işlem Etkinlik günlüğüne yazılır."),
+      HH("İşlem sonlandırma ve öncelik korumaları"),
+      P("Panelden sistemin çalışması için kritik olan işlemler (systemd, sshd, dockerd, panelin kendisi ve çekirdek iş parçacıkları) sonlandırılamaz ve önceliği değiştirilemez. Diğer işlemlerde parola doğrulamasıyla işlemci önceliğini (nice) düşürebilirsiniz; işlem Etkinlik günlüğüne yazılır."),
     ] },
 ];
 

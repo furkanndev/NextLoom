@@ -14,6 +14,13 @@ from pathlib import Path
 from aiohttp import ClientSession, ClientTimeout, TCPConnector, WSMsgType, web
 
 import features as F
+from procparse import (
+    parse_crontab_lines,
+    parse_du_bytes,
+    parse_systemd_timers,
+    safe_browse_dir,
+    validate_timer_unit,
+)
 
 VNC_PASS = Path("/etc/x11vnc.pass")
 VNC_UNIT = Path("/etc/systemd/system/x11vnc.service")
@@ -333,6 +340,126 @@ def register(app, core):
     r.add_get("/api/system/journal", api_journal)
     r.add_get("/api/system/ports", api_ports)
     r.add_post("/api/powersched", api_power_schedule)  # /api/power/{action} ile cakismasin
+
+    # ------------------------------------------------------------ disk alan analizi ve zamanlayicilar
+    du_cache: dict[str, tuple[float, dict]] = {}
+    du_locks: dict[str, asyncio.Lock] = {}
+    _CRIT_TIMERS = ("apt-daily", "fstrim", "logrotate", "systemd-tmpfiles", "dpkg-db-backup")
+
+    async def api_disk_usage(request):
+        raw_path = request.query.get("path", "/")
+        norm = safe_browse_dir(raw_path)
+        if norm is None:
+            return F.bad("Geçersiz veya erişilemeyen klasör.")
+        try:
+            if Path(norm).exists() and not Path(norm).is_dir():
+                return F.bad("Bu yol bir klasör değil.")
+        except OSError:
+            pass
+        refresh = request.query.get("refresh") == "1"
+        lock = du_locks.setdefault(norm, asyncio.Lock())
+        async with lock:
+            now_t = time.time()
+            cached = du_cache.get(norm)
+            if not refresh and cached and now_t - cached[0] < 60:
+                return web.json_response(cached[1])
+            rc, out = await F.sh(
+                "nice", "-n", "19", "ionice", "-c", "3", "timeout", "15",
+                "du", "-x", "-B1", "--max-depth=1", "--", norm,
+                sudo=True, timeout=20,
+            )
+            if rc in (124, 127) or ("sudo:" in out and rc != 0):
+                rc, out = await F.sh("timeout", "15", "du", "-x", "-B1", "--max-depth=1", "--", norm, timeout=20)
+            items = parse_du_bytes(out, norm)
+            if rc not in (0, 1) and not items:
+                return F.bad("Disk taraması zaman aşımına uğradı veya başarısız oldu.")
+            fs = {}
+            try:
+                st = os.statvfs(norm)
+                fs = {
+                    "total": st.f_blocks * st.f_frsize,
+                    "used": (st.f_blocks - st.f_bfree) * st.f_frsize,
+                    "avail": st.f_bavail * st.f_frsize,
+                }
+            except OSError:
+                pass
+            payload = {"path": norm, "items": items[:40], "fs": fs, "partial": rc == 1}
+            du_cache[norm] = (time.time(), payload)
+            return web.json_response(payload)
+
+    async def _discover_timers() -> list[dict]:
+        rc1, out1 = await F.sh("systemctl", "list-timers", "--all", "--output=json", "--no-pager", timeout=8)
+        rc2, out2 = await F.sh("systemctl", "list-unit-files", "--type=timer", "--output=json", "--no-pager", timeout=8)
+        timers = parse_systemd_timers(out1 if rc1 == 0 else "[]", out2 if rc2 == 0 else "[]")
+        for t in timers:
+            u = t["unit"]
+            st = t.get("state", "")
+            t["can_toggle"] = st in ("enabled", "disabled", "enabled-runtime")
+            t["critical"] = any(u.startswith(p) for p in _CRIT_TIMERS)
+        return timers
+
+    async def api_timers(request):
+        timers = await _discover_timers()
+        crons: list[dict] = []
+        rc, out = await F.sh("crontab", "-l", timeout=5)
+        if rc == 0:
+            crons.extend(parse_crontab_lines(out, source=os.environ.get("USER", "kullanıcı"), has_user_col=False))
+        rc_r, out_r = await F.sh("crontab", "-l", "-u", "root", sudo=True, timeout=5)
+        if rc_r == 0:
+            crons.extend(parse_crontab_lines(out_r, source="root", has_user_col=False))
+        try:
+            crons.extend(parse_crontab_lines(Path("/etc/crontab").read_text(errors="replace"), source="/etc/crontab", has_user_col=True))
+        except OSError:
+            pass
+        cron_d = Path("/etc/cron.d")
+        if cron_d.is_dir():
+            for p in sorted(cron_d.iterdir()):
+                if p.name.startswith(".") or ".dpkg-" in p.name or not p.is_file():
+                    continue
+                try:
+                    txt = p.read_text(errors="replace")
+                except OSError:
+                    rc_c, txt = await F.sh("cat", str(p), sudo=True, timeout=4)
+                    if rc_c != 0:
+                        continue
+                crons.extend(parse_crontab_lines(txt, source=f"/etc/cron.d/{p.name}", has_user_col=True))
+        return web.json_response({"timers": timers, "crons": crons})
+
+    async def api_timer_action(request):
+        try:
+            b = await request.json()
+        except Exception:
+            return F.bad("Geçersiz istek.")
+        unit = str(b.get("unit", ""))
+        action = str(b.get("action", ""))
+        if not validate_timer_unit(unit):
+            return F.bad("Geçersiz zamanlayıcı adı.")
+        if action not in ("enable", "disable", "start"):
+            return F.bad("Geçersiz eylem.")
+        await F.reauth(core, request, str(b.get("password", "")))
+
+        timers = await _discover_timers()
+        found = next((t for t in timers if t["unit"] == unit), None)
+        if not found:
+            return F.bad("Zamanlayıcı bulunamadı.", 404)
+        if action in ("enable", "disable") and not found["can_toggle"]:
+            return F.bad("Bu zamanlayıcı açılıp kapatılamaz (statik/üretilmiş).")
+
+        if action == "enable":
+            args = ["systemctl", "enable", "--now", unit]
+        elif action == "disable":
+            args = ["systemctl", "disable", "--now", unit]
+        else:
+            args = ["systemctl", "start", unit]
+        rc, out = await F.sh(*args, sudo=True, timeout=20, mut=True)
+        if rc != 0:
+            return F.bad(out.strip()[:200] or "Komut başarısız oldu.")
+        audit(request, "zamanlayici." + action, unit)
+        return web.json_response({"ok": True})
+
+    r.add_get("/api/system/disk-usage", api_disk_usage)
+    r.add_get("/api/system/timers", api_timers)
+    r.add_post("/api/system/timer", api_timer_action)
 
     # ------------------------------------------------------------ canli loglar
     async def ws_logs(request):

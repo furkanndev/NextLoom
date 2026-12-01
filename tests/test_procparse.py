@@ -18,8 +18,8 @@ from procparse import (
 
 class TestProcParse(unittest.TestCase):
     def test_parse_stat_comm_with_spaces_and_parens(self):
-        s = parse_stat("4121 (a) b c) S 1 4121 4121 0 -1 4194560 0 0 0 0 250 50 0 0 20 0 1 0 98765 0 0")
-        self.assertEqual((s["pid"], s["comm"], s["state"], s["ppid"]), (4121, "a) b c", "S", 1))
+        s = parse_stat("4121 (a) b c) S 1 4121 4121 0 -1 4194560 0 0 0 0 250 50 0 0 20 10 1 0 98765 0 0")
+        self.assertEqual((s["pid"], s["comm"], s["state"], s["ppid"], s["nice"]), (4121, "a) b c", "S", 1, 10))
         self.assertEqual((s["utime"], s["stime"], s["starttime"]), (250, 50, 98765))
 
     def test_parse_status(self):

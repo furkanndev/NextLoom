@@ -691,6 +691,12 @@ def register(app, core):
                 add("warn", "Güvenlik güncellemeleri bekliyor", f"{sd['security_updates']} güvenlik, toplam {sd['updates']} güncelleme", "security")
             if sd["reboot_required"]:
                 add("warn", "Yeniden başlatma gerekiyor", "Güncellemeler için sunucu yeniden başlatılmalı", "security")
+        fc_fn = getattr(core, "disk_forecast", None)
+        if fc_fn:
+            fc = fc_fn()
+            if fc and fc.get("days_left") is not None and fc["days_left"] <= 14:
+                lvl = "bad" if fc["days_left"] <= 3 else "warn"
+                add(lvl, "Disk yakında dolabilir", f"Bu hızla yaklaşık {fc['days_left']} gün sonra dolacak", "system")
         return out
 
     async def alerts_get(request):

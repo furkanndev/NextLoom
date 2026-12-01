@@ -111,6 +111,20 @@ class TestCollector(unittest.TestCase):
             root = Path(td)
             make_proc(root, 4121, comm="ffmpeg", starttime=500)
             self.assertIsNone(check_signal(root, 4121, 500, set()))
+            self.assertEqual(check_signal(root, 0, 500, set()), "Geçersiz PID.")
+
+    def test_ingest_oom_dedup_across_restart(self):
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            root, cg, store = td_p / "proc", td_p / "cg", BlackboxStore(td_p / "bb")
+            log = "1700000100.0 host kernel: Out of memory: Killed process 4121 (ffmpeg) total-vm:100kB, anon-rss:50kB\n"
+            c1 = Collector(proc_root=root, cg_root=cg, store=store, hz=100)
+            self.assertEqual(len(c1.ingest_oom_text(log)), 1)
+            self.assertEqual(len(c1.ingest_oom_text(log)), 0)
+            # Simulate panel restart with seeded store
+            c2 = Collector(proc_root=root, cg_root=cg, store=store, hz=100)
+            c2._seen_ooms = [(1700000100, 4121, "ffmpeg")]
+            self.assertEqual(len(c2.ingest_oom_text(log)), 0)
 
 
 if __name__ == "__main__":

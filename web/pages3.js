@@ -62,18 +62,18 @@ $("#updRefresh").onclick = async () => { const r = await postJson("/api/updates/
 async function notifyCard() {
   const c = await getJson("/api/settings/notify") || { thresholds: {}, kind: "" };
   const th = c.thresholds;
-  const num = (k, label) => { const i = h("input", { type: "number", value: th[k] ?? "", min: "1", max: "120" }); return [h("label", { class: "pref" }, h("span", {}, label), i), i]; };
-  const [r1, dw] = num("disk_warn", "Disk uyarı eşiği (%)"), [r2, db] = num("disk_bad", "Disk kritik eşiği (%)"), [r3, tw] = num("temp_warn", "Sıcaklık uyarı eşiği (°C)"), [r4, tb] = num("temp_bad", "Sıcaklık kritik eşiği (°C)"), [r5, mw] = num("mem_warn", "Bellek uyarı eşiği (%)");
+  const num = (k, label, min = 1, max = 120) => { const i = h("input", { type: "number", value: th[k] ?? "", min: String(min), max: String(max) }); return [h("label", { class: "pref" }, h("span", {}, label), i), i]; };
+  const [r1, dw] = num("disk_warn", "Disk uyarı eşiği (%)", 50, 99), [r2, db] = num("disk_bad", "Disk kritik eşiği (%)", 51, 100), [r3, tw] = num("temp_warn", "Sıcaklık uyarı eşiği (°C)", 40, 110), [r4, tb] = num("temp_bad", "Sıcaklık kritik eşiği (°C)", 41, 120), [r5, mw] = num("mem_warn", "Bellek uyarı eşiği (%)", 50, 100), [r6, bcpu] = num("bb_cpu_on", "Kara kutu CPU eşiği (%)", 50, 99), [r7, bio] = num("bb_io_on", "Kara kutu disk bekleme eşiği (%)", 15, 95), [r8, bmem] = num("bb_mem_avail_on", "Kara kutu düşük boş RAM (%)", 2, 40), [r9, bdur] = num("bb_start_after", "Kara kutu en az süre (sn)", 30, 600), [r10, bdays] = num("bb_keep_days", "Kara kutu saklama süresi (gün)", 7, 90);
   const kind = h("select", {}, ...[["", "Kapalı"], ["ntfy", "ntfy"], ["telegram", "Telegram"], ["webhook", "Genel webhook"]].map(([v, l]) => h("option", { value: v, selected: c.kind === v }, l)));
   const url = h("input", { type: "text", value: c.url || "", placeholder: "https://ntfy.sh/konu-adiniz" });
   const token = h("input", { type: "password", placeholder: c.token_set ? "(kayıtlı; değiştirmek için yazın)" : "Bot token", autocomplete: "off" });
   const chat = h("input", { type: "text", value: c.chat || "", placeholder: "Sohbet kimliği" });
   const pw = h("input", { type: "password", placeholder: "Panel parolası", autocomplete: "off" });
   const msg = h("p", { class: "err", role: "alert" });
-  const body = () => ({ password: pw.value, kind: kind.value, url: url.value, token: token.value, chat: chat.value, thresholds: { disk_warn: dw.value, disk_bad: db.value, temp_warn: tw.value, temp_bad: tb.value, mem_warn: mw.value } });
+  const body = () => ({ password: pw.value, kind: kind.value, url: url.value, token: token.value, chat: chat.value, thresholds: { disk_warn: dw.value, disk_bad: db.value, temp_warn: tw.value, temp_bad: tb.value, mem_warn: mw.value, bb_cpu_on: bcpu.value, bb_io_on: bio.value, bb_mem_avail_on: bmem.value, bb_start_after: bdur.value, bb_keep_days: bdays.value } });
   return card("Uyarı eşikleri ve bildirimler",
-    h("p", { class: "muted small" }, "Eşik aşılınca Genel Bakış'ta uyarı çıkar. Bir bildirim kanalı seçerseniz aynı uyarılar telefonunuza da gönderilir (her sorun için 6 saatte en çok bir kez)."),
-    r1, r2, r3, r4, r5,
+    h("p", { class: "muted small" }, "Eşik aşılınca Genel Bakış'ta uyarı çıkar. Bir bildirim kanalı seçerseniz aynı uyarılar ile Kara Kutu yavaşlama/OOM teşhisleri (suçlusuyla birlikte) telefonunuza gönderilir."),
+    r1, r2, r3, r4, r5, r6, r7, r8, r9, r10,
     h("label", { class: "fld" }, h("span", {}, "Bildirim kanalı"), kind),
     h("label", { class: "fld" }, h("span", {}, "ntfy / webhook adresi"), url), h("label", { class: "fld" }, h("span", {}, "Telegram bot token"), token), h("label", { class: "fld" }, h("span", {}, "Telegram sohbet kimliği"), chat),
     h("label", { class: "fld" }, h("span", {}, "Panel parolası (doğrulama)"), pw), msg,

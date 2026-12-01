@@ -11,8 +11,14 @@ from aiohttp import ClientSession, ClientTimeout, TCPConnector, web
 
 import features as F
 
-DEFAULTS = {"disk_warn": 80, "disk_bad": 90, "temp_warn": 75, "temp_bad": 85, "mem_warn": 92}
-RANGES = {"disk_warn": (50, 99), "disk_bad": (51, 100), "temp_warn": (40, 110), "temp_bad": (41, 120), "mem_warn": (50, 100)}
+DEFAULTS = {
+    "disk_warn": 80, "disk_bad": 90, "temp_warn": 75, "temp_bad": 85, "mem_warn": 92,
+    "bb_cpu_on": 85, "bb_io_on": 25, "bb_mem_avail_on": 8, "bb_start_after": 120, "bb_keep_days": 30,
+}
+RANGES = {
+    "disk_warn": (50, 99), "disk_bad": (51, 100), "temp_warn": (40, 110), "temp_bad": (41, 120), "mem_warn": (50, 100),
+    "bb_cpu_on": (50, 99), "bb_io_on": (15, 95), "bb_mem_avail_on": (2, 40), "bb_start_after": (30, 600), "bb_keep_days": (7, 90),
+}
 KINDS = ("", "ntfy", "telegram", "webhook")
 COOLDOWN = 6 * 3600
 
