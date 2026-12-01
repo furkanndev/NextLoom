@@ -8,9 +8,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 from procparse import BlackboxStore
 
 try:
-    from procs import Collector
+    from procs import Collector, check_signal
 except ImportError:
     Collector = None
+    check_signal = None
 
 CID = "a" * 64
 METRICS = {"cpu": 10.0, "iowait": 1.0, "mem_used": 1000, "mem_total": 4000, "temp": 45.0}
@@ -92,6 +93,24 @@ class TestCollector(unittest.TestCase):
             c.sample_once(3599.0, METRICS, TH)
             c.sample_once(3604.0, METRICS, TH)
             self.assertEqual(len(store.hourly(0, 7200)), 1)
+
+    def test_check_signal_rejects_reused_pid(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            make_proc(root, 4121, comm="ffmpeg", starttime=500)
+            self.assertEqual(check_signal(root, 4121, 499, set()), "İşlem artık yok ya da değişti.")
+
+    def test_check_signal_rejects_protected(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            make_proc(root, 77, comm="sshd", starttime=100, cg="0::/system.slice/ssh.service\n")
+            self.assertEqual(check_signal(root, 77, 100, set()), "Bu işlem korumalı; sonlandırılamaz.")
+
+    def test_check_signal_ok(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            make_proc(root, 4121, comm="ffmpeg", starttime=500)
+            self.assertIsNone(check_signal(root, 4121, 500, set()))
 
 
 if __name__ == "__main__":

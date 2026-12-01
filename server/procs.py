@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import os
+import signal
 import sys
 import time
 from pathlib import Path
@@ -443,6 +444,26 @@ class Collector:
         return list(self._last_groups)
 
 
+def check_signal(proc_root: Path, pid: int, starttime: int, panel_pids: set[int]) -> str | None:
+    """Validate that pid still has the expected starttime and is not protected."""
+    pdir = Path(proc_root) / str(pid)
+    stat_txt = _read_text(pdir / "stat")
+    cg_txt = _read_text(pdir / "cgroup")
+    if stat_txt is None or cg_txt is None:
+        return "İşlem artık yok ya da değişti."
+    try:
+        st = parse_stat(stat_txt)
+    except (ValueError, IndexError):
+        return "İşlem artık yok ya da değişti."
+    if st["starttime"] != starttime:
+        return "İşlem artık yok ya da değişti."
+    kind, key = classify_cgroup(cg_txt)
+    kthread = st["ppid"] == 2 or (st["ppid"] == 0 and pid != 1)
+    if is_protected(pid, st["comm"], kind, key, panel_pids, kthread):
+        return "Bu işlem korumalı; sonlandırılamaz."
+    return None
+
+
 def register(app, core) -> None:
     store = BlackboxStore(core.DATA / "blackbox")
     collector = Collector(store=store)
@@ -540,10 +561,56 @@ def register(app, core) -> None:
         end = start + 86399
         return web.json_response({"day": day, "hours": store.hourly(start, end)})
 
+    async def api_proc_signal(request):
+        try:
+            pid = int(request.match_info["pid"])
+        except ValueError:
+            return F.bad("Geçersiz PID.")
+        try:
+            body = await request.json()
+        except Exception:
+            return F.bad("Geçersiz istek gövdesi.")
+        await F.reauth(core, request, body.get("password", ""))
+        sig = body.get("sig")
+        if sig not in ("term", "kill"):
+            return F.bad("Geçersiz sinyal.")
+        try:
+            starttime = int(body.get("starttime"))
+        except (TypeError, ValueError):
+            return F.bad("Geçersiz starttime.")
+
+        err = check_signal(collector.proc_root, pid, starttime, collector._panel_pids)
+        if err:
+            return F.bad(err)
+
+        pdir = collector.proc_root / str(pid)
+        stat_txt = _read_text(pdir / "stat")
+        status_txt = _read_text(pdir / "status")
+        name = parse_stat(stat_txt)["comm"] if stat_txt else str(pid)
+        uid = parse_status(status_txt)["uid"] if status_txt else -1
+
+        signum = signal.SIGTERM if sig == "term" else signal.SIGKILL
+        if hasattr(os, "getuid") and uid == os.getuid():
+            try:
+                os.kill(pid, signum)
+            except ProcessLookupError:
+                return F.bad("İşlem artık yok ya da değişti.")
+            except PermissionError:
+                return F.bad("Bu işlemi sonlandırmak için yetki yok.", 403)
+        else:
+            flag = "-TERM" if sig == "term" else "-KILL"
+            rc, _ = await F.sh("kill", flag, str(pid), sudo=True, mut=True)
+            if rc != 0:
+                return F.bad("Bu işlemi sonlandırmak için yetki yok (parolasız sudo kurulu değil).", 403)
+
+        core.audit(request, "islem.sonlandir", f"{pid} {name} {sig}")
+        return web.json_response({"ok": True})
+
     r = app.router
     r.add_get("/api/procs", api_procs)
     r.add_get("/api/procs/groups", api_proc_groups)
     r.add_get("/api/procs/{pid}", api_proc_detail)
+    r.add_post("/api/procs/{pid}/signal", api_proc_signal)
     r.add_get("/api/blackbox/at", api_bb_at)
     r.add_get("/api/blackbox/events", api_bb_events)
     r.add_get("/api/blackbox/hourly", api_bb_hourly)
