@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from dataclasses import dataclass, field
 
 _DOCKER_RE = re.compile(r"(?:docker-|/docker/)([0-9a-f]{64})(?:\.scope|/|$)")
 _AVG10_RE = re.compile(r"\bavg10=([0-9]+(?:\.[0-9]+)?)")
@@ -153,3 +154,182 @@ def is_protected(
     if name in PROTECTED_NAMES or name.startswith("systemd"):
         return True
     return False
+
+
+THRESHOLDS: dict[str, int | float] = {
+    "cpu_on": 85,
+    "cpu_off": 70,
+    "psi_cpu_on": 40,
+    "io_on": 25,
+    "io_off": 15,
+    "psi_io_on": 30,
+    "mem_avail_on": 8,
+    "swapin_bps_on": 1_048_576,
+    "start_after": 120,
+    "end_after": 60,
+    "merge_within": 300,
+}
+
+_KIND_NAMES = {
+    "cpu": "İşlemci yükü",
+    "io": "Disk darboğazı",
+    "mem": "Bellek sıkışması",
+    "temp": "Aşırı ısınma",
+}
+
+
+@dataclass
+class Sample:
+    t: int
+    cpu: float
+    iowait: float
+    psi_cpu: float | None
+    psi_io: float | None
+    mem_avail_pct: float
+    swapin_bps: float
+    temp: float | None
+    temp_warn: float
+    temp_bad: float
+
+
+@dataclass
+class Usage:
+    cpu: dict[str, float] = field(default_factory=dict)
+    io: dict[str, int] = field(default_factory=dict)
+    mem: dict[str, int] = field(default_factory=dict)
+
+
+def diagnose(kind: str, duration_s: int, culprits: list[dict]) -> str:
+    """Build a human-readable Turkish diagnosis sentence for an event."""
+    mins = max(1, round(duration_s / 60))
+    head = f"{_KIND_NAMES.get(kind, kind)}, {mins} dk."
+    if not culprits:
+        return head
+    top = culprits[0]
+    if top["share"] >= 40:
+        return f"{head} En büyük pay: {top['label']} %{int(top['share'])}."
+    names = ", ".join(c["label"] for c in culprits[:3])
+    return f"{head} Birden fazla servis: {names}."
+
+
+def _build_culprits(usage_map: dict[str, float]) -> list[dict]:
+    total = sum(v for v in usage_map.values() if v > 0)
+    if total <= 0:
+        return []
+    ranked = sorted(((k, v) for k, v in usage_map.items() if v > 0), key=lambda x: x[1], reverse=True)[:5]
+    return [{"label": label, "share": round(val / total * 100.0, 1)} for label, val in ranked]
+
+
+def _kind_state(kind: str, s: Sample, th: dict) -> tuple[bool, bool, float]:
+    if kind == "cpu":
+        on = s.cpu >= th["cpu_on"] or (s.psi_cpu is not None and s.psi_cpu >= th["psi_cpu_on"])
+        off = s.cpu < th["cpu_off"] and (s.psi_cpu is None or s.psi_cpu < th["psi_cpu_on"])
+        return on, off, float(s.cpu)
+    if kind == "io":
+        on = s.iowait >= th["io_on"] or (s.psi_io is not None and s.psi_io >= th["psi_io_on"])
+        off = s.iowait < th["io_off"] and (s.psi_io is None or s.psi_io < th["psi_io_on"])
+        val = max(float(s.iowait), float(s.psi_io)) if s.psi_io is not None else float(s.iowait)
+        return on, off, val
+    if kind == "mem":
+        on = s.mem_avail_pct < th["mem_avail_on"] or s.swapin_bps > th["swapin_bps_on"]
+        return on, not on, float(round(100.0 - s.mem_avail_pct, 1))
+    # temp
+    on = s.temp is not None and s.temp >= s.temp_bad
+    off = s.temp is None or s.temp < s.temp_warn
+    return on, off, float(s.temp or 0.0)
+
+
+class EventDetector:
+    """Detect sustained resource bottlenecks and attribute culprits."""
+
+    def __init__(self, thresholds: dict | None = None) -> None:
+        self.th = thresholds or THRESHOLDS
+        self._states: dict[str, dict] = {
+            k: {"above_since": None, "below_since": None, "active": None, "closing_since": None}
+            for k in ("cpu", "io", "mem", "temp")
+        }
+
+    def _accumulate(self, kind: str, active: dict, u: Usage, val: float) -> None:
+        if val > active["peak"]:
+            active["peak"] = val
+        acc = active["usage"]
+        if kind in ("cpu", "temp"):
+            for label, v in u.cpu.items():
+                acc[label] = acc.get(label, 0.0) + float(v)
+        elif kind == "io":
+            for label, v in u.io.items():
+                acc[label] = acc.get(label, 0.0) + float(v)
+        elif kind == "mem":
+            for label, v in u.mem.items():
+                fv = float(v)
+                if fv > acc.get(label, 0.0):
+                    acc[label] = fv
+
+    def _finalize(self, kind: str, active: dict, end_t: int) -> dict:
+        culprits = _build_culprits(active["usage"])
+        dur = max(0, end_t - active["start"])
+        return {
+            "kind": kind,
+            "start": active["start"],
+            "end": end_t,
+            "peak": active["peak"],
+            "culprits": culprits,
+            "diagnosis": diagnose(kind, dur, culprits),
+        }
+
+    def feed(self, s: Sample, u: Usage) -> list[dict]:
+        """Process one sample and return any events that finished closing."""
+        closed: list[dict] = []
+        th = self.th
+        for kind, st in self._states.items():
+            on, off, val = _kind_state(kind, s, th)
+            active = st["active"]
+
+            if active is None:
+                if on:
+                    if st["above_since"] is None:
+                        st["above_since"] = s.t
+                    if s.t - st["above_since"] >= th["start_after"]:
+                        active = {"start": st["above_since"], "peak": val, "usage": {}, "end": s.t}
+                        self._accumulate(kind, active, u, val)
+                        st["active"] = active
+                        st["below_since"] = None
+                        st["closing_since"] = None
+                else:
+                    st["above_since"] = None
+                continue
+
+            if st["closing_since"] is not None:
+                if on:
+                    st["closing_since"] = None
+                    st["below_since"] = None
+                    self._accumulate(kind, active, u, val)
+                elif s.t - st["closing_since"] >= th["merge_within"]:
+                    closed.append(self._finalize(kind, active, active["end"]))
+                    st["active"] = None
+                    st["above_since"] = None
+                    st["below_since"] = None
+                    st["closing_since"] = None
+                continue
+
+            # Active and not yet closing
+            self._accumulate(kind, active, u, val)
+            if off:
+                if st["below_since"] is None:
+                    st["below_since"] = s.t
+                if s.t - st["below_since"] >= th["end_after"]:
+                    st["closing_since"] = s.t
+                    active["end"] = s.t
+            else:
+                st["below_since"] = None
+
+        return closed
+
+    def open_events(self, now: int) -> list[dict]:
+        """Return currently active (unclosed) events."""
+        out: list[dict] = []
+        for kind, st in self._states.items():
+            active = st["active"]
+            if active is not None:
+                out.append(self._finalize(kind, active, now))
+        return out
