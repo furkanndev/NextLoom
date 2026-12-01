@@ -255,6 +255,24 @@ const GUIDE_EN = {
     ["Heat: dust and a hot room shorten its life. The panel warns when the temperature is above 75 C.", "Battery: a battery that always stays charged can swell. Use the battery protection mode (charge limit) if possible.", "Mechanical disk (HDD): slow and sensitive to shock. Moving to an SSD makes the server much smoother; it is the most effective upgrade.", "Memory: limited. Going up to 16 GB means more apps.", "Wi-Fi: a USB adapter is unstable. If possible connect to the router with Ethernet.", "Wake-on-LAN works only with Ethernet."],
     "Power cuts",
     "Sudden shutdowns can corrupt the file system and databases. A small UPS (uninterruptible power supply) is one of the best investments. Not sleeping while the lid is closed is set in the system settings (lid switch ignore)."] },
+  yavaslama: { title: "Why did the server slow down?", tags: "slowdown lag blackbox tasks cpu disk memory temperature iowait", tx: [
+    "If the server slowed down earlier and recovered before you checked, you can find the answer in the History tab of [[#tasks|Tasks]].",
+    "Four slowdown types",
+    [
+      "CPU load: when an app or build saturates the CPU cores for a sustained period.",
+      "Disk bottleneck (iowait): when backups, downloads, or a database perform heavy disk I/O.",
+      "Memory pressure: when available RAM runs low or the system swaps heavily.",
+      "Overheating: when temperature exceeds the critical threshold and the CPU throttles.",
+    ],
+    "What the black box records",
+    [
+      "Slowdowns lasting longer than 2 minutes are recorded automatically and kept for 30 days.",
+      "Every hour, the top 5 services by CPU, RAM, and disk usage are summarized.",
+      "On the Overview charts, click any point in the last hour to see the top 5 processes at that moment.",
+      "Disk usage is measured at the service/container level (cgroup v2); older systems may show 'unknown'.",
+    ],
+    "Process termination safeguards",
+    "Critical system processes (systemd, sshd, dockerd, the panel itself, and kernel threads) cannot be terminated from the panel. Terminating other processes requires password confirmation and is recorded in the Activity log."] },
 };
 
 /* Ingilizce modda rehber metinlerini uygula; blok sayisi uyusmazsa rehber oldugu gibi (Turkce) kalir. */

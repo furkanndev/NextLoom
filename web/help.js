@@ -277,11 +277,31 @@ const GUIDES = [
         ["portainer", "Portainer", "Görsel Docker yönetimi."], ["uptime-kuma", "Uptime Kuma", "Servis ve internet kesinti izleme."], ["tailscale", "Tailscale", "Evin dışından güvenli erişim (VPN)."],
       ].map(([id, n, d]) => ({ t: "svc", id, name: n, text: d })),
     ] },
+  { id: "yavaslama", group: "easy", title: "Sunucu neden yavaşladı?", tags: "yavaslama kasma kara kutu gorevler cpu disk bellek sicaklik iowait",
+    blocks: [
+      P("Sunucu ara ara kasıp siz bakana kadar düzeldiyse, cevabı [[#tasks|Görevler]] sayfasındaki Geçmiş sekmesinde bulabilirsiniz."),
+      HH("Dört yavaşlama türü"),
+      L([
+        "İşlemci yükü (CPU): Bir uygulama ya da derleme uzun süre çekirdekleri doldurduğunda.",
+        "Disk darboğazı (iowait): Yedekleme, dosya indirme veya veritabanı yoğun okuma/yazma yaptığında.",
+        "Bellek sıkışması: Boş RAM azaldığında ya da sistem swap alanını yoğun kullandığında.",
+        "Aşırı ısınma: Sıcaklık tehlike eşiğini aştığında işlemci hızı düşebilir.",
+      ]),
+      HH("Kara kutu neleri kaydeder?"),
+      L([
+        "2 dakikadan uzun süren yavaşlamalar kendiliğinden olay olarak kaydedilir ve 30 gün saklanır.",
+        "Her saat başı en çok CPU, RAM ve disk kullanan ilk 5 servis özetlenir.",
+        "Genel Bakış grafiğinde son 1 saatin herhangi bir anına tıklayarak o an çalışan ilk 5 işlemi görebilirsiniz.",
+        "Disk kullanımı servis/konteyner düzeyinde (cgroup v2) ölçülür; eski sistemlerde 'bilinmiyor' görünebilir.",
+      ]),
+      HH("İşlem sonlandırma korumaları"),
+      P("Panelden sistemin çalışması için kritik olan işlemler (systemd, sshd, dockerd, panelin kendisi ve çekirdek iş parçacıkları) sonlandırılamaz. Diğer işlemler için parola doğrulaması gerekir ve işlem Etkinlik günlüğüne yazılır."),
+    ] },
 ];
 
 /* ---------- baglantilar: metinde [[kimlik|yazi]] ya da otomatik eslesen ifadeler tiklanir ---------- */
 /* Hedef: rehber kimligi, ya da "#sayfa" (bir panel sayfasi). Otomatik eslesmeler her metin parcasinda hedef basina bir kez uygulanir. */
-const PAGE_NAMES = [["overview", "Genel Bakış", "Overview"], ["monitors", "Çalışma Durumu", "Uptime"], ["network", "Ağ", "Network"], ["system", "Sistem", "System"], ["security", "Güvenlik", "Security"],
+const PAGE_NAMES = [["overview", "Genel Bakış", "Overview"], ["monitors", "Çalışma Durumu", "Uptime"], ["network", "Ağ", "Network"], ["system", "Sistem", "System"], ["tasks", "Görevler", "Tasks"], ["security", "Güvenlik", "Security"],
   ["audit", "Etkinlik", "Activity"], ["servers", "Sunucular", "Servers"], ["services", "Servisler", "Services"], ["apps", "Uygulamalar", "Apps"], ["updates", "Güncellemeler", "Updates"],
   ["terminal", "Terminal", "Terminal"], ["screen", "Uzak Ekran", "Remote Screen"], ["files", "Dosyalar", "Files"], ["backups", "Yedekler", "Backups"], ["settings", "Ayarlar", "Settings"]];
 const WORD = "[\wçğıöşüÇĞİÖŞÜ]*";

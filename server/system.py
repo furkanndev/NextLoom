@@ -212,13 +212,6 @@ def register(app, core):
     # ------------------------------------------------------------ sistem
     async def api_system(request):
         res = {}
-        rc, out = await F.sh("ps", "-eo", "pid,user:14,pcpu,pmem,rss,comm", "--sort=-pcpu", timeout=8)
-        procs = []
-        for ln in out.splitlines()[1:14]:
-            c = ln.split(None, 5)
-            if len(c) == 6 and c[5] not in ("ps", "sh", "bash"):
-                procs.append({"pid": int(c[0]), "user": c[1], "cpu": float(c[2]), "mem": float(c[3]), "rss": int(c[4]) * 1024, "name": c[5]})
-        res["procs"] = procs
         units = []
         for u, (label, warn, acts) in UNITS.items():
             rc, out = await F.sh("systemctl", "is-active", u, timeout=5)
