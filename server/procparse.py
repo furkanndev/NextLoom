@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+import json
+import os
 import re
+from collections import deque
 from dataclasses import dataclass, field
+from pathlib import Path
 
 _DOCKER_RE = re.compile(r"(?:docker-|/docker/)([0-9a-f]{64})(?:\.scope|/|$)")
 _AVG10_RE = re.compile(r"\bavg10=([0-9]+(?:\.[0-9]+)?)")
@@ -333,3 +337,103 @@ class EventDetector:
             if active is not None:
                 out.append(self._finalize(kind, active, now))
         return out
+
+
+def _safe_chmod(path: Path, mode: int) -> None:
+    try:
+        os.chmod(path, mode)
+    except OSError:
+        pass
+
+
+class BlackboxStore:
+    """Append-only JSONL store for blackbox events and hourly summaries."""
+
+    def __init__(self, root: Path) -> None:
+        self.root = Path(root)
+        self._events_path = self.root / "events.jsonl"
+        self._hourly_path = self.root / "hourly.jsonl"
+
+    def _ensure_dir(self) -> None:
+        self.root.mkdir(parents=True, exist_ok=True)
+        _safe_chmod(self.root, 0o700)
+
+    def _append(self, path: Path, rec: dict) -> None:
+        self._ensure_dir()
+        line = json.dumps(rec, ensure_ascii=False) + "\n"
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(line)
+        _safe_chmod(path, 0o600)
+
+    def _read_jsonl(self, path: Path) -> list[dict]:
+        if not path.exists():
+            return []
+        out: list[dict] = []
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                for line in f:
+                    s = line.strip()
+                    if not s:
+                        continue
+                    try:
+                        obj = json.loads(s)
+                        if isinstance(obj, dict):
+                            out.append(obj)
+                    except ValueError:
+                        continue
+        except OSError:
+            return []
+        return out
+
+    def append_event(self, ev: dict) -> None:
+        self._append(self._events_path, ev)
+
+    def append_hourly(self, rec: dict) -> None:
+        self._append(self._hourly_path, rec)
+
+    def events(self, since: int) -> list[dict]:
+        items = [e for e in self._read_jsonl(self._events_path) if e.get("end", e.get("start", 0)) >= since]
+        items.sort(key=lambda e: (e.get("start", 0), e.get("end", 0)), reverse=True)
+        return items
+
+    def hourly(self, start: int, end: int) -> list[dict]:
+        items = [r for r in self._read_jsonl(self._hourly_path) if start <= r.get("t", 0) <= end]
+        items.sort(key=lambda r: r.get("t", 0))
+        return items
+
+    def _prune_file(self, path: Path, cutoff: int, time_key: str) -> None:
+        if not path.exists():
+            return
+        kept = [r for r in self._read_jsonl(path) if r.get(time_key, 0) >= cutoff]
+        tmp = path.with_suffix(".jsonl.tmp")
+        self._ensure_dir()
+        with open(tmp, "w", encoding="utf-8") as f:
+            for r in kept:
+                f.write(json.dumps(r, ensure_ascii=False) + "\n")
+        _safe_chmod(tmp, 0o600)
+        os.replace(tmp, path)
+
+    def prune(self, now: int, keep_days: int = 30) -> None:
+        cutoff = int(now) - keep_days * 86400
+        self._prune_file(self._events_path, cutoff, "end")
+        self._prune_file(self._hourly_path, cutoff, "t")
+
+
+class Ring:
+    """In-memory ring buffer of recent process/group snapshots."""
+
+    def __init__(self, maxlen: int = 720) -> None:
+        self._buf: deque[dict] = deque(maxlen=maxlen)
+
+    def push(self, t: int, procs: list[dict], groups: list[dict]) -> None:
+        self._buf.append({"t": int(t), "procs": procs, "groups": groups})
+
+    def at(self, t: int) -> dict | None:
+        best = None
+        best_diff = 11
+        for item in self._buf:
+            diff = abs(item["t"] - t)
+            if diff < best_diff:
+                best_diff = diff
+                best = item
+        return best
