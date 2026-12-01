@@ -149,6 +149,8 @@ def register(app, core):
                 out.append("Yedekleme sürüyor")
         except OSError:
             pass
+        if getattr(core, "backup_busy", None) and core.backup_busy():
+            out.append("Uzak yedek eşitlemesi veya geri yükleme sürüyor")
         try:
             ncpu = core.METRICS.ncpu
             if os.getloadavg()[0] > 0.6 * ncpu:

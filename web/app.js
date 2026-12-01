@@ -395,7 +395,7 @@ function svcCard(x, i) {
       h("span", { class: "state" }, h("span", { class: "dot " + (on ? "on" : x.state === "restarting" ? "bad" : "off") }), busy ? "işleniyor" : on ? "çalışıyor" : missing ? "yok" : "durdu")),
     x.update === "available" ? h("div", { class: "svc-upd", title: x.compose ? "Aşağıdaki 'İmajı güncelle' düğmesiyle güncelleyebilirsiniz." : "Bu konteyner docker compose ile yönetilmediği için panelden güncellenemez." },
       h("span", { class: "dot warn" }), "Yeni sürüm var") : null,
-    h("div", { class: "res" }, on && x.cpu ? [h("span", {}, "CPU " + x.cpu), h("span", {}, "RAM " + (x.mem || "-"))] : h("span", {}, x.status),
+    h("div", { class: "res" }, on && x.cpu ? [h("span", {}, "CPU " + x.cpu), h("span", {}, "RAM " + (x.mem || "-")), x.net_io ? h("span", {}, "Ağ " + x.net_io) : null] : h("span", {}, x.status),
       x.port ? h("span", { class: "svc-port" }, "Port " + x.port) : null),
     h("div", { class: "acts" },
       url && on ? h("a", { class: "btn small primary", href: url, target: "_blank", rel: "noopener" }, "Aç") : null,
@@ -404,6 +404,7 @@ function svcCard(x, i) {
     h("div", { class: "acts sub" },
       x.name === "samba" && typeof helpGo === "function" ? h("button", { class: "btn small ghost", title: `smb://${location.hostname}/NextLoom-Downloads`, onclick: () => helpGo("samba") }, "Nasıl bağlanırım?") : null,
       h("button", { class: "btn small ghost", disabled: missing, onclick: () => showLogs(x) }, "Loglar"),
+      h("button", { class: "btn small ghost", disabled: missing, onclick: () => openSvcDetails(x) }, "Detay / Ayar"),
       x.compose ? h("button", { class: "btn small " + (x.update === "available" ? "primary" : "ghost"), disabled: busy, onclick: () => svcImageUpdate(x) }, "İmajı güncelle") : null,
       PAGES.svcPassword ? h("button", { class: "btn small ghost", disabled: missing, onclick: () => PAGES.svcPassword(x) }, "Parola") : null));
 }
@@ -432,18 +433,143 @@ async function svcAction(x, a) {
 }
 async function showLogs(x) {
   const pre = h("pre", { class: "log" }, "Yükleniyor...");
-  let ws = null;
+  const qInp = h("input", { type: "search", placeholder: "Logda ara...", style: "flex:1 1 160px" });
+  const errChk = h("input", { type: "checkbox" });
+  const tailSel = h("select", {}, ...[300, 1000, 2000].map((n) => h("option", { value: String(n) }, `${n} satır`)));
+  const liveChk = h("input", { type: "checkbox" });
+  let ws = null, rawBuf = "";
+
+  const applyFilter = () => {
+    const q = qInp.value.trim().toLowerCase(), eo = errChk.checked;
+    if (!q && !eo) { pre.textContent = rawBuf || "(boş)"; }
+    else {
+      const re = /\b(?:err(?:or)?|warn(?:ing)?|fail(?:ed)?|fatal|panic|exception|traceback|critical)\b/i;
+      const lines = rawBuf.split("\n").filter((ln) => (!q || ln.toLowerCase().includes(q)) && (!eo || re.test(ln)));
+      pre.textContent = lines.join("\n") || "(eşleşen satır yok)";
+    }
+    pre.scrollTop = pre.scrollHeight;
+  };
+  const loadStatic = async () => {
+    const j = await api(`/api/services/${x.name}/logs?tail=${tailSel.value}`).then((r) => r.json()).catch(() => null);
+    if (!ws) { rawBuf = (j && j.log) || ""; applyFilter(); }
+  };
   const stop = () => { if (ws) { ws.close(); ws = null; } };
   const start = () => {
-    stop(); pre.textContent = "";
+    stop(); rawBuf = ""; pre.textContent = "";
     ws = new WebSocket(`${WS}//${location.host}/ws/logs/${x.name}`);
-    ws.onmessage = (m) => { pre.textContent += m.data; if (pre.textContent.length > 200000) pre.textContent = pre.textContent.slice(-150000); pre.scrollTop = pre.scrollHeight; };
+    ws.onmessage = (m) => {
+      rawBuf += m.data;
+      if (rawBuf.length > 200000) rawBuf = rawBuf.slice(-150000);
+      applyFilter();
+    };
   };
-  const live = h("label", { class: "inline" }, h("input", { type: "checkbox", onchange: (ev) => { if (ev.target.checked) start(); else stop(); } }), " Canlı takip (yeni satırlar anında görünür)");
-  const p = modal(x.label + " logları", [live, pre], [{ label: "Kapat", value: "x" }]);
-  const j = await api(`/api/services/${x.name}/logs?tail=300`).then((r) => r.json()).catch(() => null);
-  if (!ws) { pre.textContent = j ? (j.log || "(boş)") : "Alınamadı."; pre.scrollTop = pre.scrollHeight; }
+  liveChk.onchange = () => { if (liveChk.checked) start(); else { stop(); loadStatic(); } };
+  qInp.oninput = applyFilter;
+  errChk.onchange = applyFilter;
+  tailSel.onchange = () => { if (!liveChk.checked) loadStatic(); };
+  const dlBtn = h("button", { type: "button", class: "btn small", onclick: () => {
+    const qs = `tail=${tailSel.value}&q=${encodeURIComponent(qInp.value.trim())}&errors=${errChk.checked ? "1" : "0"}&download=1`;
+    location.assign(`/api/services/${x.name}/logs?${qs}`);
+  } }, "İndir");
+  const tools = h("div", { class: "row-gap wrap", style: "margin-bottom:8px;align-items:center" },
+    qInp, h("label", { class: "inline" }, errChk, " Yalnızca hatalar"), tailSel, dlBtn);
+  const live = h("label", { class: "inline", style: "margin-bottom:8px" }, liveChk, " Canlı takip (yeni satırlar anında görünür)");
+  const p = modal(x.label + " logları", [tools, live, pre], [{ label: "Kapat", value: "x" }]);
+  loadStatic();
   await p; stop();
+}
+async function openSvcDetails(x) {
+  const [insp, cfg] = await Promise.all([
+    api(`/api/services/${x.name}/inspect`).then((r) => r.ok ? r.json() : null).catch(() => null),
+    x.compose ? api(`/api/services/${x.name}/config`).then((r) => r.ok ? r.json() : null).catch(() => null) : Promise.resolve(null),
+  ]);
+  if (!insp) { toast("Konteyner bilgisi alınamadı."); return; }
+
+  let curTab = "inspect";
+  const bodyBox = h("div", {});
+  let envInputs = [], yamlTa = null, applyChk = null;
+
+  const renderTab = () => {
+    if (curTab === "inspect") {
+      const healthEl = insp.health ? h("div", { class: "tk-det" },
+        h("div", {}, h("b", {}, "Sağlık (healthcheck): "), insp.health.status || "-"),
+        ...(insp.health.logs || []).slice(-2).map((l) => h("div", { class: "muted small" }, `[${l.exit}] ${l.out}`))) : null;
+      bodyBox.replaceChildren(
+        h("div", { class: "tk-det" },
+          h("div", {}, h("b", {}, "İmaj: "), document.createTextNode(insp.image || "-")),
+          h("div", {}, h("b", {}, "Yeniden başlatma: "), `${insp.restart_policy || "-"} (${insp.restart_count} kez)`),
+          h("div", {}, h("b", {}, "Son çıkış kodu: "), String(insp.exit_code), insp.oom_killed ? [" ", h("span", { class: "badge bad" }, "OOMKilled")] : null),
+          x.net_io ? h("div", {}, h("b", {}, "Ağ I/O: "), x.net_io) : null,
+          x.block_io ? h("div", {}, h("b", {}, "Disk I/O: "), x.block_io) : null,
+          x.pids ? h("div", {}, h("b", {}, "Süreç (PIDs): "), String(x.pids)) : null,
+          insp.ports.length ? h("div", {}, h("b", {}, "Portlar: "), insp.ports.join(", ")) : null),
+        healthEl,
+        insp.networks.length ? [h("h4", { class: "svc-subh" }, "Ağlar"), h("ul", { class: "tk-culp" }, ...insp.networks.map((n) => h("li", {}, `${n.name}: ${n.ip || "-"} (ağ geçidi ${n.gateway || "-"})`)))] : null,
+        insp.mounts.length ? [h("h4", { class: "svc-subh" }, "Bağlı klasörler (Mounts)"),
+          h("div", { class: "scroll" }, h("table", { class: "mini" },
+            h("thead", {}, h("tr", {}, ...["Kaynak", "Hedef", "Mod"].map((t) => h("th", {}, t)))),
+            h("tbody", {}, ...insp.mounts.map((m) => h("tr", {}, h("td", {}, document.createTextNode(m.source)), h("td", {}, document.createTextNode(m.dest)), h("td", {}, m.rw ? "rw" : "ro"))))))] : null,
+        insp.env.length ? [h("h4", { class: "svc-subh" }, "Ortam değişkenleri"),
+          h("div", { class: "scroll", style: "max-height:150px" }, h("table", { class: "mini" },
+            h("tbody", {}, ...insp.env.map((e) => h("tr", {}, h("td", {}, h("code", {}, e.key)), h("td", {}, e.masked ? h("span", { class: "muted" }, "(gizli)") : document.createTextNode(e.value)))))))] : null);
+      return;
+    }
+
+    const envList = h("div", { class: "svc-env" });
+    envInputs = [];
+    const addEnvRow = (k, v, masked) => {
+      const ki = h("input", { type: "text", value: k || "", placeholder: "ANAHTAR" });
+      const vi = h("input", { type: masked ? "password" : "text", value: v || "", placeholder: masked ? "(kayıtlı; değiştirmek için yazın)" : "değer", autocomplete: "off" });
+      envInputs.push([ki, vi]);
+      envList.append(h("div", { class: "svc-env-row" }, ki, vi));
+    };
+    (cfg.env || []).forEach((e) => addEnvRow(e.key, e.value, e.masked));
+    yamlTa = h("textarea", { class: "tk-yaml", rows: "10", spellcheck: "false" }, cfg.compose_yaml || "");
+    applyChk = h("input", { type: "checkbox", checked: true });
+    bodyBox.replaceChildren(
+      ...(cfg.warns || []).map((w) => h("div", { class: "callout warn" }, h("span", {}, w))),
+      h("div", { class: "muted small", style: "margin-bottom:6px" }, `Proje: ${cfg.project} · Klasör: ${cfg.working_dir}`),
+      h("h4", { class: "svc-subh" }, ".env değişkenleri"),
+      envList,
+      h("button", { type: "button", class: "btn small ghost", style: "margin-top:6px", onclick: () => addEnvRow("", "", false) }, "+ Değişken ekle"),
+      h("details", { style: "margin-top:10px" },
+        h("summary", { style: "cursor:pointer" }, h("b", {}, cfg.compose_file || "docker-compose.yml")),
+        yamlTa),
+      h("label", { class: "inline", style: "margin-top:10px" }, applyChk, " Kaydedince servisi yeniden başlat (up -d)"));
+  };
+
+  const tabBar = cfg && cfg.compose ? h("div", { class: "tabs row-gap", style: "margin-bottom:10px" },
+    h("button", { type: "button", class: "btn small primary", onclick: (ev) => { curTab = "inspect"; ev.target.className = "btn small primary"; ev.target.nextSibling.className = "btn small ghost"; renderTab(); } }, "İnceleme"),
+    h("button", { type: "button", class: "btn small ghost", onclick: (ev) => { curTab = "config"; ev.target.className = "btn small primary"; ev.target.previousSibling.className = "btn small ghost"; renderTab(); } }, "Ayar / .env")) : null;
+
+  renderTab();
+  const acts = cfg && cfg.compose ? [{ label: "Ayarları kaydet", value: "save", kind: "primary" }, { label: "Kapat", value: "close" }] : [{ label: "Kapat", value: "close" }];
+  const choice = await modal(`${x.label} — Detay`, [tabBar, bodyBox], acts);
+  if (choice !== "save") return;
+
+  const envPayload = envInputs.map(([k, v]) => ({ key: k.value.trim(), value: v.value })).filter((e) => e.key);
+  const pw = await askPassword(`${x.label} ayarları kaydedilsin mi?`, "Yapılandırma doğrulanır; hatalıysa otomatik geri alınır.");
+  if (!pw) return;
+  const r = await postJson(`/api/services/${x.name}/config`, {
+    env: envPayload,
+    compose_yaml: yamlTa ? yamlTa.value : null,
+    apply: applyChk ? applyChk.checked : true,
+    password: pw,
+  });
+  if (!r.ok) { toast(r.error || "Kaydedilemedi"); return; }
+  if (!r.applying) { toast("Ayarlar kaydedildi"); return; }
+  toast("Doğrulandı, uygulanıyor..."); svcBusy.add(x.name); loadServices();
+  for (let i = 0; i < 120; i++) {
+    await new Promise((ok) => setTimeout(ok, 3000));
+    const st = await getJson(`/api/services/${x.name}/config-state`);
+    if (st && st.state !== "running") {
+      svcBusy.delete(x.name);
+      toast(st.state === "done" ? `${x.label}: uygulandı` : `Hata: ${(st.out || "").slice(-120)}`);
+      loadServices();
+      return;
+    }
+  }
+  svcBusy.delete(x.name);
 }
 
 /* ---------- terminal ---------- */

@@ -158,7 +158,7 @@ const GUIDE_EN = {
     ["Press 'Back up now' on the Backups page (it runs in the background at low priority). Apps that hold data are stopped for a few seconds so their databases are copied consistently, then started again right away.", "When it finishes it shows in the list. You are asked for the panel password to download it.", "Copy the downloaded file to an external disk or an encrypted cloud; keep at least one copy away from home."],
     "The 3-2-1 rule: 3 copies of your data, on 2 different media, 1 of them away from home.",
     "Restoring one thing (the server still works)",
-    "Restoring is deliberately not done from the panel; to prevent overwriting by mistake it is done by hand in the terminal. Example: bringing back only the ChartFools data:",
+    "You can set up automatic syncing to a mounted USB drive or SFTP target under 'Off-site / remote backup' on the Backups page. To restore a single app or config safely from the panel, click 'Contents / Restore' on the archive row (the existing folder is temporarily backed up and the service is restarted). Or do it manually in the terminal — e.g. ChartFools data:",
     ["Stop the app.", "Look at the archive's contents.", "Extract only that folder into place.", "Start the app and check."],
     "The server is gone: moving to a new server",
     "The disk failed, the server was stolen or you are moving to a new computer. If you have a backup file (nextloom-....tar.gz) downloaded somewhere else, plus the photo/downloads folders you copied separately, everything comes back. In order:",

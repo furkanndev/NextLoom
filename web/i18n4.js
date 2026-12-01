@@ -130,4 +130,16 @@ Object.assign(EN, { "Güncellemeleri denetle": "Check for updates", "Servislerin
   "Systemd zamanlayıcısı yok.": "No systemd timers found.",
   "Kayıtlı cron görevi yok.": "No cron jobs found.",
   "Çalıştır": "Run", "Zaman": "Schedule", "Kaynak": "Source", "Komut": "Command",
-  "Tıklayınca o anki işlemleri gör": "Click to see processes at this time" });
+  "Tıklayınca o anki işlemleri gör": "Click to see processes at this time",
+  "Harici / uzak kopya": "Off-site / remote backup",
+  "Uzak hedefi ayarla": "Configure remote target",
+  "Bağlantıyı sına": "Test connection",
+  "Şimdi eşitle": "Sync now", "Eşitleniyor...": "Syncing...",
+  "İçerik / Geri yükle": "Contents / Restore", "Geri yükle": "Restore",
+  "UFW'yi aç": "Enable UFW", "UFW'yi kapat": "Disable UFW", "Kural ekle": "Add rule",
+  "Ev ağına daralt": "Restrict to LAN", "Engelle": "Ban", "Kaldır": "Unban",
+  "Dinleyen portlar ve aktif bağlantılar": "Listening ports and active connections",
+  "Aktif bağlantılar": "Active connections", "Karşı IP": "Peer IP", "Süreç": "Process",
+  "Detay / Ayar": "Details / Config", "İnceleme": "Inspect", "Ayar / .env": "Config / .env",
+  "Logda ara...": "Search logs...", "Yalnızca hatalar": "Errors only",
+  "Ayarları kaydet": "Save config", "+ Değişken ekle": "+ Add variable" });

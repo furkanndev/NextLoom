@@ -499,6 +499,7 @@ async def api_services(request):
             "state": c.get("State", "missing"),
             "status": c.get("Status", ""), "compose": "com.docker.compose.project.working_dir=" in (c.get("Labels") or ""),
             "cpu": st.get("CPUPerc"), "mem": (st.get("MemUsage") or "").split("/")[0].strip() or None,
+            "net_io": st.get("NetIO"), "block_io": st.get("BlockIO"), "pids": st.get("PIDs"),
             "update": SVC_UPDATES.get(name, {}).get("state"),
         })
     return web.json_response(out)
@@ -519,10 +520,23 @@ async def api_service_logs(request):
     if not await known_container(name):
         return web.json_response({"error": "geçersiz"}, status=400)
     try:
-        tail = max(10, min(1000, int(request.query.get("tail", "200"))))
+        tail = max(10, min(2000, int(request.query.get("tail", "200"))))
     except ValueError:
         tail = 200
     rc, out = await run("docker", "logs", "--tail", str(tail), "--timestamps", name, timeout=20)
+    q = request.query.get("q", "").strip()
+    errs = request.query.get("errors") == "1"
+    if q or errs:
+        from advparse import filter_log_lines
+        out = filter_log_lines(out, query=q, errors_only=errs)
+    if request.query.get("download") == "1":
+        return web.Response(
+            text=out,
+            headers={
+                "Content-Disposition": f'attachment; filename="{name}-logs.txt"',
+                "Content-Type": "text/plain; charset=utf-8",
+            },
+        )
     return web.json_response({"ok": rc == 0, "log": out[-200000:]})
 
 
@@ -806,9 +820,12 @@ def make_app():
     import notify
     import updates
     import autoreboot
+    import backups_ext
     import credentials
+    import docker_ext
     import procs
     features.register(app, sys.modules[__name__])
+    backups_ext.register(app, sys.modules[__name__])
     catalog.register(app, sys.modules[__name__])
     system.register(app, sys.modules[__name__])
     servers.register(app, sys.modules[__name__])
@@ -817,6 +834,7 @@ def make_app():
     autoreboot.register(app, sys.modules[__name__])
     credentials.register(app, sys.modules[__name__])
     procs.register(app, sys.modules[__name__])
+    docker_ext.register(app, sys.modules[__name__])
     r.add_get("/", index)
     r.add_static("/", WEB, follow_symlinks=False)
     app.cleanup_ctx.append(sampler)

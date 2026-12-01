@@ -16,6 +16,15 @@ from pathlib import Path
 
 from aiohttp import web
 
+from advparse import (
+    can_delete_ufw_rule,
+    parse_established_conns,
+    parse_fail2ban_status,
+    parse_ufw_numbered,
+    validate_ban_ip,
+    validate_ufw_rule_input,
+)
+
 HOME = Path.home()
 EV = Path(os.environ.get("HLP_COMPOSE_DIR", str(HOME / "ev-sunucusu")))
 ENV_FILE = Path(os.environ.get("HLP_ENV", str(EV / ".env")))
@@ -398,6 +407,8 @@ def register(app, core):
             prune_old()
             job.update(state="done", step=None)
             core.audit(request, "yedek.olusturuldu", f"{name} ({reason})") if request else core.audit_sys("yedek.olusturuldu", f"{name} ({reason})")
+            if getattr(core, "backup_post_hook", None):
+                await core.backup_post_hook()
         except Exception as e:  # noqa: BLE001
             job.update(state="error", error=str(e)[:300], step=None)
             for p in (tarp, gz):
@@ -413,6 +424,8 @@ def register(app, core):
         total = sum(b["size"] for b in list_backups())
         return web.json_response({"items": list_backups(), "job": job, "auto_backup": s["auto_backup"], "retention": s["retention"],
                                   "auto_hour": s["auto_hour"], "dir": str(BACKUP_DIR), "total": total,
+                                  "remote": s.get("backup_remote") or {"mode": "", "retention": 7},
+                                  "sync": getattr(core, "backup_sync_state", {"state": "idle"}),
                                   "includes": [str(p) for p in main_items(core)],
                                   "apps": [{"id": a["id"], "name": a["name"], "paths": [str(p) for p in a["extra"] + a["paths"]],
                                             "skipped": a["skipped"], "stop": a["stop"]} for a in plan],
@@ -514,16 +527,15 @@ def register(app, core):
         res["security_updates"] = len([ln for ln in lines if "security" in ln.lower()])
         res["reboot_required"] = Path("/var/run/reboot-required").exists()
         # ufw
-        rc, out = await sh("ufw", "status", sudo=True)
-        rules = []
-        active = "Status: active" in out or "Durum: etkin" in out
-        for ln in out.splitlines():
-            m = re.match(r"^(\S+(?: \(v6\))?)\s+(ALLOW(?: IN)?|DENY|REJECT|LIMIT)\s+(.+?)\s*(#.*)?$", ln)
-            if m:
-                rules.append({"to": m.group(1), "action": m.group(2), "from": m.group(3).strip(), "note": (m.group(4) or "").lstrip("# ")})
-        res["ufw_active"] = active
-        res["ufw_rules"] = rules
-        res["ufw_open_any"] = [x for x in rules if x["from"].startswith("Anywhere") and not x["to"].endswith("(v6)")]
+        rc, out_num = await sh("ufw", "status", "numbered", sudo=True)
+        _, out_verb = await sh("ufw", "status", "verbose", sudo=True)
+        ufw_num = parse_ufw_numbered(out_num)
+        ufw_verb = parse_ufw_numbered(out_verb)
+        res["ufw_sudo_ok"] = rc == 0
+        res["ufw_active"] = ufw_num["active"] or ufw_verb["active"]
+        res["ufw_default_in"] = ufw_verb["default_in"]
+        res["ufw_rules"] = ufw_num["rules"]
+        res["ufw_open_any"] = ufw_num["open_any"]
         # sshd
         rc, out = await sh("sshd", "-T", sudo=True)
         ssh = {}
@@ -538,6 +550,23 @@ def register(app, core):
         # fail2ban
         rc, out = await sh("systemctl", "is-active", "fail2ban", timeout=5)
         res["fail2ban"] = out.strip() == "active"
+        f2b_jails = []
+        if res["fail2ban"] and shutil.which("fail2ban-client"):
+            rc_j, out_j = await sh("fail2ban-client", "status", sudo=True, timeout=6)
+            if rc_j == 0:
+                parsed_base = parse_fail2ban_status(out_j, {})
+                jouts = {}
+                for j in parsed_base:
+                    rc_x, out_x = await sh("fail2ban-client", "status", j["jail"], sudo=True, timeout=6)
+                    if rc_x == 0:
+                        jouts[j["jail"]] = out_x
+                f2b_jails = parse_fail2ban_status(out_j, jouts)
+        res["fail2ban_jails"] = f2b_jails
+        # aktif baglantilar
+        rc_c, out_c = await sh("ss", "-H", "-tnp", "state", "established", sudo=True, timeout=6)
+        if rc_c != 0:
+            rc_c, out_c = await sh("ss", "-H", "-tn", "state", "established", timeout=6)
+        res["connections"] = parse_established_conns(out_c) if rc_c == 0 else []
         # basarisiz girisler
         rc, out = await sh("journalctl", "-u", "ssh", "-u", "sshd", "--since", "7 days ago", "--no-pager", "-q", timeout=20)
         fails = [ln for ln in out.splitlines() if "Failed password" in ln or "Invalid user" in ln]
@@ -579,7 +608,177 @@ def register(app, core):
             sec_cache["t"] = time.time()
         return web.json_response(sec_cache["data"])
 
+    async def _ssh_and_panel_ports() -> tuple[int, int]:
+        ssh_p = 22
+        rc, out = await sh("sshd", "-T", sudo=True, timeout=6)
+        if rc == 0:
+            for ln in out.splitlines():
+                if ln.startswith("port "):
+                    p = ln.split()[1]
+                    if p.isdigit():
+                        ssh_p = int(p)
+                        break
+        pub_p = int(os.environ.get("HLP_PUBPORT", "18000"))
+        return ssh_p, pub_p
+
+    async def _ensure_lan_access() -> None:
+        import catalog
+        ssh_p, pub_p = await _ssh_and_panel_ports()
+        srcs = await catalog.lan_sources()
+        for port, cmt in ((ssh_p, "SSH-NextLoom"), (pub_p, "NextLoom")):
+            for src in srcs:
+                await sh("ufw", "allow", "from", src, "to", "any", "port", str(port), "proto", "tcp", "comment", cmt, sudo=True, timeout=10, mut=True)
+
+    async def api_ufw_toggle(request):
+        try:
+            b = await request.json()
+        except Exception:
+            return bad("Geçersiz istek.")
+        enable = bool(b.get("enable"))
+        await reauth(core, request, str(b.get("password", "")))
+        if enable:
+            await _ensure_lan_access()
+            rc, out = await sh("ufw", "--force", "enable", sudo=True, timeout=15, mut=True)
+        else:
+            rc, out = await sh("ufw", "disable", sudo=True, timeout=15, mut=True)
+        if rc != 0:
+            return bad(out.strip()[:200] or "UFW komutu başarısız.", 403)
+        sec_cache["data"] = None
+        audit(request, "guvenlik.ufw", "etkin" if enable else "kapalı")
+        return web.json_response({"ok": True})
+
+    async def api_ufw_rule(request):
+        try:
+            b = await request.json()
+        except Exception:
+            return bad("Geçersiz istek.")
+        op = str(b.get("op") or "")
+        if op not in ("add", "delete", "restrict_lan"):
+            return bad("Geçersiz işlem.")
+
+        if op == "add":
+            err, parsed = validate_ufw_rule_input(
+                b.get("port", ""), b.get("proto", "tcp"), b.get("action", "allow"),
+                b.get("scope", "lan"), b.get("cidr", ""), b.get("comment", ""),
+            )
+            if err:
+                return bad(err)
+            await reauth(core, request, str(b.get("password", "")))
+            import catalog
+            sources = await catalog.lan_sources() if parsed["scope"] == "lan" else ([parsed["cidr"]] if parsed["scope"] == "cidr" else [None])
+            for src in sources:
+                args = ["ufw", parsed["action"]]
+                if src:
+                    args += ["from", src]
+                args += ["to", "any", "port", parsed["port"], "proto", parsed["proto"]]
+                if parsed["comment"]:
+                    args += ["comment", parsed["comment"]]
+                rc, out = await sh(*args, sudo=True, timeout=10, mut=True)
+                if rc != 0:
+                    return bad(out.strip()[:200] or "Kural eklenemedi.", 403)
+            sec_cache["data"] = None
+            audit(request, "guvenlik.ufw_ekle", f"{parsed['action']} {parsed['port']}/{parsed['proto']} ({parsed['scope']})")
+            return web.json_response({"ok": True})
+
+        try:
+            num = int(b.get("num"))
+        except (TypeError, ValueError):
+            return bad("Geçersiz kural numarası.")
+        exp_to = str(b.get("to") or "")
+        exp_act = str(b.get("action") or "")
+        exp_from = str(b.get("from") or "")
+        await reauth(core, request, str(b.get("password", "")))
+
+        rc_u, out_u = await sh("ufw", "status", "numbered", sudo=True, timeout=8)
+        if rc_u != 0:
+            return bad("UFW durumu okunamadı (sudo yetkisi gerekir).", 403)
+        st = parse_ufw_numbered(out_u)
+        cur_rule = next((r for r in st["rules"] if r["num"] == num), None)
+        if not cur_rule or cur_rule["to"] != exp_to or cur_rule["action"] != exp_act or cur_rule["from"] != exp_from:
+            return bad("UFW kural listesi değişmiş; sayfayı yenileyip tekrar deneyin.", 409)
+
+        if op == "delete":
+            ssh_p, pub_p = await _ssh_and_panel_ports()
+            err = can_delete_ufw_rule(st["rules"], st["active"], num, ssh_p, pub_p)
+            if err:
+                return bad(err)
+            rc_d, out_d = await sh("ufw", "--force", "delete", str(num), sudo=True, timeout=10, mut=True)
+            if rc_d != 0:
+                return bad(out_d.strip()[:200] or "Kural silinemedi.", 403)
+            sec_cache["data"] = None
+            audit(request, "guvenlik.ufw_sil", f"{exp_to} {exp_from}")
+            return web.json_response({"ok": True})
+
+        # restrict_lan
+        import catalog
+        base_to = cur_rule["to"].split(" ", 1)[0]
+        port_s, _, proto_s = base_to.partition("/")
+        proto_s = proto_s if proto_s in ("tcp", "udp") else "tcp"
+        if not re.match(r"^\d+(?::\d+)?$", port_s):
+            return bad("Bu kural otomatik olarak ev ağına daraltılamıyor; yeni kural ekleyip eskisini silin.")
+        for src in await catalog.lan_sources():
+            args = ["ufw", "allow", "from", src, "to", "any", "port", port_s, "proto", proto_s]
+            if cur_rule["note"]:
+                args += ["comment", cur_rule["note"][:40]]
+            await sh(*args, sudo=True, timeout=10, mut=True)
+        # Re-read numbered rules before deleting old Anywhere rule
+        rc_u2, out_u2 = await sh("ufw", "status", "numbered", sudo=True, timeout=8)
+        if rc_u2 == 0:
+            st2 = parse_ufw_numbered(out_u2)
+            match2 = next((r for r in st2["rules"] if r["to"] == exp_to and r["action"] == exp_act and r["from"] == exp_from), None)
+            if match2:
+                await sh("ufw", "--force", "delete", str(match2["num"]), sudo=True, timeout=10, mut=True)
+        sec_cache["data"] = None
+        audit(request, "guvenlik.ufw_daralt", f"{port_s}/{proto_s}")
+        return web.json_response({"ok": True})
+
+    async def api_fail2ban_op(request):
+        try:
+            b = await request.json()
+        except Exception:
+            return bad("Geçersiz istek.")
+        op = str(b.get("op") or "")
+        ip_s = str(b.get("ip") or "").strip()
+        jail = str(b.get("jail") or "").strip()
+        if op not in ("ban", "unban"):
+            return bad("Geçersiz işlem.")
+        srv_ips = set()
+        rc_i, out_i = await sh("hostname", "-I", timeout=4)
+        if rc_i == 0:
+            srv_ips.update(out_i.split())
+        err = validate_ban_ip(ip_s, client_ip=core.client_ip(request), server_ips=srv_ips)
+        if err and op == "ban":
+            return bad(err)
+        if op == "unban":
+            err_u = validate_ban_ip(ip_s)
+            if err_u:
+                return bad(err_u)
+        await reauth(core, request, str(b.get("password", "")))
+
+        if jail:
+            rc_j, out_j = await sh("fail2ban-client", "status", sudo=True, timeout=6)
+            jails = [j["jail"] for j in parse_fail2ban_status(out_j, {})] if rc_j == 0 else []
+            if jail not in jails:
+                return bad("Geçersiz fail2ban bölümü (jail).", 404)
+            sub = "banip" if op == "ban" else "unbanip"
+            rc_f, out_f = await sh("fail2ban-client", "set", jail, sub, ip_s, sudo=True, timeout=8, mut=True)
+            if rc_f != 0:
+                return bad(out_f.strip()[:200] or "fail2ban komutu başarısız.", 403)
+        else:
+            if op != "ban":
+                return bad("Bölüm (jail) gerekli.")
+            rc_f, out_f = await sh("ufw", "insert", "1", "deny", "from", ip_s, "comment", "NextLoom-ban", sudo=True, timeout=8, mut=True)
+            if rc_f != 0:
+                return bad(out_f.strip()[:200] or "IP engellenemedi.", 403)
+
+        sec_cache["data"] = None
+        audit(request, "guvenlik." + ("ip_engelle" if op == "ban" else "ip_ac"), f"{ip_s} ({jail or 'ufw'})")
+        return web.json_response({"ok": True})
+
     r.add_get("/api/security", security_get)
+    r.add_post("/api/security/ufw/toggle", api_ufw_toggle)
+    r.add_post("/api/security/ufw/rule", api_ufw_rule)
+    r.add_post("/api/security/fail2ban", api_fail2ban_op)
 
     # ------------------------------------------------------------ ag
     async def network_get(request):
@@ -685,6 +884,9 @@ def register(app, core):
             add("warn", "Hiç yedek alınmamış", "Yedekler sayfasından ilk yedeği alın.", "backups")
         elif time.time() - bl[0]["mtime"] > 7 * 86400:
             add("warn", "Son yedek eski", f"{int((time.time() - bl[0]['mtime']) / 86400)} gün önce", "backups")
+        sync_st = getattr(core, "backup_sync_state", {})
+        if (settings(core).get("backup_remote") or {}).get("mode") and sync_st.get("state") == "error":
+            add("warn", "Uzak yedek eşitlemesi başarısız", sync_st.get("error") or "", "backups")
         sd = sec_cache["data"]
         if sd:
             if sd["security_updates"]:

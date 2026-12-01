@@ -45,6 +45,60 @@ async function secLoad(force) {
   const s = await getJson("/api/security" + (force ? "?force=1" : "")); if (!s) { $("#secBody").textContent = "Veri alınamadı."; return; }
   $("#secMeta").textContent = "Son tarama: " + fmtTime(s.t);
   const ssh = s.ssh || {};
+  const sudoOk = s.ufw_sudo_ok !== false;
+
+  const ufwToggle = async () => {
+    const en = !s.ufw_active;
+    const msg = en ? "UFW açılmadan önce mevcut SSH ve panel portları ev ağına otomatik izinli eklenir." : "Güvenlik duvarı kapatıldığında tüm gelen bağlantılar filtresiz kalır.";
+    const pw = await askPassword(en ? "Güvenlik duvarı açılsın mı?" : "Güvenlik duvarı kapatılsın mı?", msg);
+    if (!pw) return;
+    const r = await postJson("/api/security/ufw/toggle", { enable: en, password: pw });
+    toast(r.ok ? (en ? "UFW açıldı" : "UFW kapatıldı") : (r.error || "Başarısız"));
+    if (r.ok) secLoad(true);
+  };
+
+  const ufwAdd = async () => {
+    const port = h("input", { type: "text", placeholder: "8080 veya 8000:8010" });
+    const proto = h("select", {}, h("option", { value: "tcp" }, "TCP"), h("option", { value: "udp" }, "UDP"));
+    const act = h("select", {}, h("option", { value: "allow" }, "İzin ver (allow)"), h("option", { value: "limit" }, "Hız sınırla (limit)"), h("option", { value: "deny" }, "Engelle (deny)"));
+    const scope = h("select", {}, h("option", { value: "lan" }, "Yalnızca ev ağı (LAN)"), h("option", { value: "cidr" }, "Belirli IP / alt ağ (CIDR)"), h("option", { value: "any" }, "Herkese açık (Anywhere)"));
+    const cidr = h("input", { type: "text", placeholder: "192.168.1.50 veya 10.0.0.0/24", hidden: true });
+    scope.onchange = () => { cidr.hidden = scope.value !== "cidr"; };
+    const note = h("input", { type: "text", placeholder: "Açıklama (isteğe bağlı)" });
+    const ok = await modal("UFW kuralı ekle", [
+      h("label", { class: "fld" }, h("span", {}, "Port"), port),
+      h("label", { class: "fld" }, h("span", {}, "Protokol"), proto),
+      h("label", { class: "fld" }, h("span", {}, "Eylem"), act),
+      h("label", { class: "fld" }, h("span", {}, "Kaynak"), scope),
+      cidr,
+      h("label", { class: "fld" }, h("span", {}, "Not"), note),
+    ], [{ label: "Vazgeç", value: "no" }, { label: "Ekle", value: "ok", kind: "primary" }]);
+    if (ok !== "ok") return;
+    const pw = await askPassword("UFW kuralı eklensin mi?", `${port.value}/${proto.value} kuralını onaylayın.`);
+    if (!pw) return;
+    const r = await postJson("/api/security/ufw/rule", { op: "add", port: port.value, proto: proto.value, action: act.value, scope: scope.value, cidr: cidr.value, comment: note.value, password: pw });
+    toast(r.ok ? "Kural eklendi" : (r.error || "Eklenemedi"));
+    if (r.ok) secLoad(true);
+  };
+
+  const ufwRuleOp = async (op, rule) => {
+    const title = op === "delete" ? "Kural silinsin mi?" : "Ev ağına daraltılsın mı?";
+    const note = op === "delete" ? `${rule.to} · ${rule.from} kuralı silinecek.` : `${rule.to} için ev ağı kuralları eklenip 'Anywhere' kuralı silinecek.`;
+    const pw = await askPassword(title, note);
+    if (!pw) return;
+    const r = await postJson("/api/security/ufw/rule", { op, num: rule.num, to: rule.to, action: rule.action, from: rule.from, password: pw });
+    toast(r.ok ? "Güncellendi" : (r.error || "İşlem başarısız"));
+    if (r.ok) secLoad(true);
+  };
+
+  const banOp = async (op, ip, jail = "") => {
+    const pw = await askPassword(op === "ban" ? `${ip} engellensin mi?` : `${ip} engeli kaldırılsın mı?`, jail ? `Bölüm: ${jail}` : "UFW engelleme kuralı olarak uygulanır.");
+    if (!pw) return;
+    const r = await postJson("/api/security/fail2ban", { op, ip, jail, password: pw });
+    toast(r.ok ? "Uygulandı" : (r.error || "Başarısız"));
+    if (r.ok) secLoad(true);
+  };
+
   const checks = [
     ["Güvenlik duvarı (UFW)", s.ufw_active ? "Etkin" : "Kapalı", s.ufw_active ? "ok" : "bad", "Gelen bağlantıları kurallara göre süzer."],
     ["Herkese açık UFW kuralları", s.ufw_open_any.length ? s.ufw_open_any.length + " kural" : "Yok", s.ufw_open_any.length ? "warn" : "ok", "Kaynağı 'Anywhere' olan kurallar. Yalnızca ev ağına açmanız önerilir."],
@@ -57,16 +111,62 @@ async function secLoad(force) {
     ["Yeniden başlatma gerekli", s.reboot_required ? "Evet" : "Hayır", s.reboot_required ? "warn" : "ok", "Çekirdek veya kritik kütüphane güncellendiyse gerekir."],
   ];
   const upd = h("button", { class: "btn small", onclick: () => { window.__termPrefill = "sudo apt update && sudo apt upgrade"; location.hash = "#terminal"; } }, "Güncellemeyi terminale yaz");
+  const firstJail = (s.fail2ban_jails && s.fail2ban_jails[0] && s.fail2ban_jails[0].jail) || "";
+
+  const f2bCard = s.fail2ban ? card("Fail2ban",
+    ...(s.fail2ban_jails && s.fail2ban_jails.length ? s.fail2ban_jails.map((j) =>
+      h("div", { class: "check" },
+        h("div", {}, h("b", {}, j.jail), h("div", { class: "muted small" }, `Şu an engelli: ${j.currently_banned} · Toplam: ${j.total_banned}`),
+          j.banned_ips.length ? h("div", { class: "chips", style: "margin-top:6px" }, ...j.banned_ips.map((ip) =>
+            h("span", { class: "chip" }, document.createTextNode(ip), " ",
+              h("button", { class: "btn small ghost", onclick: () => banOp("unban", ip, j.jail) }, "Kaldır")))) : null)))
+      : [h("p", { class: "muted small" }, "Etkin jail bulunamadı.")]),
+    s.failed_ips.length ? h("div", { style: "margin-top:8px" }, h("b", { class: "small" }, "Şüpheli SSH adresleri:"),
+      h("div", { class: "chips", style: "margin-top:4px" }, ...s.failed_ips.map(([ip, cnt]) =>
+        h("span", { class: "chip" }, `${ip} (${cnt})`, " ",
+          h("button", { class: "btn small danger", disabled: !sudoOk, onclick: () => banOp("ban", ip, firstJail) }, "Engelle"))))) : null)
+    : (s.failed_ips.length ? card("Başarısız SSH adresleri",
+        h("div", { class: "chips" }, ...s.failed_ips.map(([ip, cnt]) =>
+          h("span", { class: "chip" }, `${ip} (${cnt})`, " ",
+            h("button", { class: "btn small danger", disabled: !sudoOk, onclick: () => banOp("ban", ip, "") }, "UFW ile engelle"))))) : null);
+
   $("#secBody").replaceChildren(
-    card("Kontrol listesi", ...checks.map(([k, v, lv, d]) => h("div", { class: "check" }, h("div", {}, h("b", {}, k), h("div", { class: "muted small" }, d)), badge(lv, v))), h("div", { class: "acts-row" }, upd)),
+    card("Kontrol listesi", ...checks.map(([k, v, lv, d]) => h("div", { class: "check" }, h("div", {}, h("b", {}, k), h("div", { class: "muted small" }, d)), badge(lv, v))),
+      h("div", { class: "acts-row" },
+        h("button", { class: "btn small " + (s.ufw_active ? "danger" : "primary"), disabled: !sudoOk, onclick: ufwToggle }, s.ufw_active ? "UFW'yi kapat" : "UFW'yi aç"),
+        h("button", { class: "btn small", disabled: !sudoOk, onclick: ufwAdd }, "Kural ekle"),
+        upd),
+      !sudoOk ? h("p", { class: "muted small" }, "Parolasız sudo olmadan UFW değişiklikleri devre dışıdır.") : null),
     h("div", { class: "grid2" },
-      card("UFW kuralları", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Port", "İşlem", "Kaynak", "Not"].map((x) => h("th", {}, x)))),
-        h("tbody", {}, ...s.ufw_rules.map((r) => h("tr", {}, h("td", {}, r.to), h("td", {}, r.action), h("td", { class: r.from.startsWith("Anywhere") ? "warn-t" : "" }, r.from), h("td", {}, r.note))))))),
-      card("Dinleyen portlar", h("p", { class: "muted small" }, "Yerel = yalnızca sunucunun kendisi; Ağ = diğer cihazlar da erişebilir."),
+      card("UFW kuralları",
+        s.ufw_default_in ? h("p", { class: "muted small" }, `Varsayılan gelen politika: ${s.ufw_default_in}.`) : null,
+        h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["#", "Port", "İşlem", "Kaynak", "Not", ""].map((x) => h("th", {}, x)))),
+          h("tbody", {}, ...s.ufw_rules.map((r) => h("tr", {},
+            h("td", {}, String(r.num || "-")),
+            h("td", {}, r.to),
+            h("td", {}, r.action),
+            h("td", { class: r.from.startsWith("Anywhere") ? "warn-t" : "" }, r.from),
+            h("td", {}, r.note),
+            h("td", { class: "acts" },
+              r.from.startsWith("Anywhere") && !r.v6 && r.action.startsWith("ALLOW")
+                ? h("button", { class: "btn small ghost", disabled: !sudoOk, onclick: () => ufwRuleOp("restrict_lan", r) }, "Ev ağına daralt") : null,
+              " ",
+              h("button", { class: "btn small danger", disabled: !sudoOk, onclick: () => ufwRuleOp("delete", r) }, "Sil"))))))),
+        h("p", { class: "muted small" }, "Not: 0.0.0.0'a doğrudan yayınlanan Docker portları UFW'yi atlayabilir; NextLoom katalog uygulamaları Caddy arkasında 127.0.0.1'de çalışır.")),
+      card("Dinleyen portlar ve aktif bağlantılar", h("p", { class: "muted small" }, "Yerel = yalnızca sunucunun kendisi; Ağ = diğer cihazlar da erişebilir."),
         h("div", { class: "chips" }, ...s.ports.map((p) => h("span", { class: "chip" }, h("span", { class: "dot " + (p.local ? "on" : "warn") }), p.port + (p.local ? " yerel" : " ağ")))),
         h("h3", { style: "margin-top:14px" }, "Açık oturumlar"),
         s.sessions.length ? h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Tür", "Kullanıcı", "Nereden", "Başlangıç"].map((x) => h("th", {}, x)))),
-          h("tbody", {}, ...s.sessions.map((x) => h("tr", {}, h("td", {}, x.kind), h("td", {}, x.user), h("td", {}, x.from || "yerel"), h("td", {}, x.since)))))) : h("div", { class: "muted" }, "-"))));
+          h("tbody", {}, ...s.sessions.map((x) => h("tr", {}, h("td", {}, x.kind), h("td", {}, x.user), h("td", {}, x.from || "yerel"), h("td", {}, x.since)))))) : h("div", { class: "muted" }, "-"),
+        h("h3", { style: "margin-top:14px" }, "Aktif bağlantılar"),
+        (s.connections && s.connections.length) ? h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Port", "Karşı IP", "Süreç", ""].map((x) => h("th", {}, x)))),
+          h("tbody", {}, ...s.connections.slice(0, 25).map((c) => h("tr", {},
+            h("td", {}, String(c.port)),
+            h("td", {}, document.createTextNode(c.peer)),
+            h("td", {}, document.createTextNode(c.proc || "-")),
+            h("td", { class: "acts" }, !c.peer.startsWith("127.") && c.peer !== "::1"
+              ? h("button", { class: "btn small ghost", disabled: !sudoOk, onclick: () => banOp("ban", c.peer, "") }, "Engelle") : null)))))) : h("div", { class: "muted small" }, "Aktif TCP bağlantısı yok.")),
+      f2bCard));
 }
 PAGES.__secRefresh = () => secLoad(true);
 
@@ -119,8 +219,11 @@ async function bkLoad() {
       h("p", { class: "muted small" }, "Yedekler " + b.dir + " klasöründe tutulur (yalnızca sizin kullanıcınız okuyabilir). Bu klasör sunucunun diskindedir; sunucu bozulursa kaybolur. Önemli yedekleri düzenli olarak indirip başka yere saklayın.")),
     card("Yedek dosyaları", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Ad", "Boyut", "Tarih", ""].map((x) => h("th", {}, x)))),
       h("tbody", {}, ...(b.items.length ? b.items.map((it) => h("tr", {}, h("td", {}, it.name), h("td", {}, fmtSize(it.size)), h("td", {}, fmtTime(it.mtime)),
-        h("td", { class: "acts" }, h("button", { class: "btn small", onclick: () => bkDownload(it.name) }, "İndir"), " ",
+        h("td", { class: "acts" },
+          h("button", { class: "btn small ghost", onclick: () => bkInspect(it.name) }, "İçerik / Geri yükle"), " ",
+          h("button", { class: "btn small", onclick: () => bkDownload(it.name) }, "İndir"), " ",
           h("button", { class: "btn small danger", onclick: () => bkDelete(it.name) }, "Sil")))) : [h("tr", {}, h("td", { colspan: 4, class: "muted" }, "Henüz yedek yok."))]))))),
+    bkRemoteCard(b),
     (b.job.warnings || []).length ? h("div", { class: "alert warn" }, h("span", { class: "dot warn" }), h("b", {}, "Son yedek uyarıları"), ...b.job.warnings.map((w) => h("span", { class: "muted" }, w))) : null,
     card("Bu yedekte neler var?",
       h("b", {}, "Servis ayarları ve panel"), h("ul", { class: "list" }, ...b.includes.map((p) => h("li", {}, p))),
@@ -140,6 +243,90 @@ async function bkDownload(name) {
   location.assign("/api/backups/download?token=" + encodeURIComponent(r.token));
 }
 async function bkDelete(name) { if (await confirmBox(name + " silinsin mi?", "Yedek kalıcı olarak silinir.", "Sil")) { await postJson("/api/backups/delete", { name }); bkLoad(); } }
+function bkRemoteCard(b) {
+  const rem = b.remote || { mode: "", retention: 7 };
+  const sync = b.sync || { state: "idle" };
+  const syncing = sync.state === "running";
+  const desc = rem.mode === "usb"
+    ? `USB disk (UUID: ${rem.uuid}) · klasör: ${rem.subdir} · son ${rem.retention} yedek`
+    : rem.mode === "sftp"
+      ? `SFTP: ${rem.user}@${rem.host}:${rem.port} → ${rem.remote_dir} · son ${rem.retention} yedek`
+      : "Kapalı (yedekler yalnızca bu diskte tutulur)";
+  const syncBadge = sync.state === "error" ? badge("bad", "Hata: " + (sync.error || ""))
+    : syncing ? badge("info", "Eşitleniyor...")
+    : sync.at ? badge("ok", `Son eşitleme: ${fmtTime(sync.at)} (${sync.copied || 0} yeni)`) : null;
+  return card("Harici / uzak kopya",
+    h("p", {}, desc),
+    syncBadge ? h("p", {}, syncBadge) : null,
+    h("div", { class: "row-gap wrap" },
+      h("button", { class: "btn small primary", onclick: () => bkRemoteModal(rem) }, "Uzak hedefi ayarla"),
+      rem.mode ? h("button", { class: "btn small", onclick: async () => { toast("Sınanıyor..."); const r = await postJson("/api/backups/remote/test", {}); toast(r.ok ? (r.info || "Bağlantı tamam") : (r.error || "Başarısız")); } }, "Bağlantıyı sına") : null,
+      rem.mode ? h("button", { class: "btn small", disabled: syncing, onclick: async () => { const r = await postJson("/api/backups/remote/sync", {}); toast(r.ok ? "Eşitleme başladı" : (r.error || "Başlatılamadı")); bkLoad(); } }, syncing ? "Eşitleniyor..." : "Şimdi eşitle") : null));
+}
+async function bkRemoteModal(rem) {
+  const drivesRes = await getJson("/api/backups/drives") || { drives: [] };
+  const mode = h("select", {}, ...[["", "Kapalı"], ["usb", "Harici USB / ikinci disk"], ["sftp", "Uzak sunucu (SFTP / SSH)"]].map(([v, l]) => h("option", { value: v, selected: (rem.mode || "") === v }, l)));
+  const drvSel = h("select", {}, ...(drivesRes.drives.length
+    ? drivesRes.drives.map((d) => h("option", { value: d.uuid, selected: rem.uuid === d.uuid }, `${d.target} (${d.source} · ${d.avail} boş)`))
+    : [h("option", { value: rem.uuid || "" }, rem.uuid ? `Kayıtlı UUID: ${rem.uuid}` : "Bağlı harici disk bulunamadı")]));
+  const subdir = h("input", { type: "text", value: rem.subdir || "nextloom-backups", placeholder: "nextloom-backups" });
+  const host = h("input", { type: "text", value: rem.host || "", placeholder: "192.168.1.200 veya nas.local" });
+  const port = h("input", { type: "number", value: rem.port || 22, min: "1", max: "65535" });
+  const user = h("input", { type: "text", value: rem.user || "", placeholder: "backup" });
+  const rdir = h("input", { type: "text", value: rem.remote_dir || "", placeholder: "/volume1/nextloom-backups" });
+  const ret = h("input", { type: "number", value: rem.retention || 7, min: "1", max: "60" });
+  const pubPre = h("pre", { class: "log small" }, "SSH genel anahtarı alınıyor...");
+  const usbBox = h("div", {}, h("label", { class: "fld" }, h("span", {}, "Harici disk"), drvSel), h("label", { class: "fld" }, h("span", {}, "Diskteki alt klasör"), subdir));
+  const sftpBox = h("div", {},
+    h("label", { class: "fld" }, h("span", {}, "Sunucu adresi"), host),
+    h("label", { class: "fld" }, h("span", {}, "SSH portu"), port),
+    h("label", { class: "fld" }, h("span", {}, "SSH kullanıcı adı"), user),
+    h("label", { class: "fld" }, h("span", {}, "Uzak klasör"), rdir),
+    h("p", { class: "muted small" }, "Bu sunucunun genel SSH anahtarı (uzak makinede ~/.ssh/authorized_keys dosyasına ekleyin):"),
+    pubPre);
+  const syncVis = () => {
+    usbBox.hidden = mode.value !== "usb";
+    sftpBox.hidden = mode.value !== "sftp";
+    if (mode.value === "sftp" && pubPre.textContent.startsWith("SSH")) {
+      getJson("/api/backups/sshkey").then((k) => { pubPre.textContent = (k && k.pubkey) || "Anahtar alınamadı."; });
+    }
+  };
+  mode.onchange = syncVis;
+  syncVis();
+  const ok = await modal("Harici / uzak yedek ayarı", [
+    h("label", { class: "fld" }, h("span", {}, "Hedef türü"), mode),
+    usbBox, sftpBox,
+    h("label", { class: "fld" }, h("span", {}, "Uzak hedefte saklanacak yedek sayısı"), ret),
+  ], [{ label: "Vazgeç", value: "no" }, { label: "Kaydet", value: "ok", kind: "primary" }]);
+  if (ok !== "ok") return;
+  const pw = await askPassword("Uzak yedek ayarını kaydet", "Değişikliği onaylamak için panel parolanızı girin.");
+  if (!pw) return;
+  const payload = { mode: mode.value, retention: +ret.value, uuid: drvSel.value, subdir: subdir.value, host: host.value, port: +port.value, user: user.value, remote_dir: rdir.value, password: pw };
+  const r = await postJson("/api/backups/remote", payload);
+  toast(r.ok ? "Kaydedildi" : (r.error || "Kaydedilemedi"));
+  if (r.ok) bkLoad();
+}
+async function bkInspect(name) {
+  const res = await getJson(`/api/backups/${encodeURIComponent(name)}/contents`);
+  if (!res) { toast("Arşiv içeriği okunamadı."); return; }
+  const units = res.units || [];
+  const restoreUnit = async (u) => {
+    const dlg = $("#dlg"); if (dlg && dlg.open) dlg.close("restore");
+    if (!(await confirmBox(`${u.label} geri yüklensin mi?`, `${name} arşivinden yalnızca "${u.label}" geri yüklenir. Mevcut dosyalar kenara alınır ve ilgili servis durdurulup yeniden başlatılır.`, "Geri yükle", "danger"))) return;
+    const pw = await askPassword(`Geri yükle: ${u.label}`, "Bu işlem mevcut servis verisini arşivdeki kopyayla değiştirir.");
+    if (!pw) return;
+    toast("Geri yükleniyor...");
+    const r = await postJson(`/api/backups/${encodeURIComponent(name)}/restore`, { unit: u.id, password: pw });
+    toast(r.ok ? `${u.label} geri yüklendi (${r.files} öğe)` : (r.error || "Geri yükleme başarısız"));
+  };
+  const body = units.length ? [
+    h("p", { class: "muted small" }, "Arşivdeki birimler aşağıdadır. Tüm diski ezmeden yalnızca bozulan tek bir uygulamayı veya ayarı geri yükleyebilirsiniz."),
+    ...units.map((u) => h("div", { class: "check" },
+      h("div", {}, h("b", {}, u.label), h("div", { class: "muted small" }, `${u.files} öğe · ${fmtSize(u.bytes)}`)),
+      h("button", { type: "button", class: "btn small danger", onclick: () => restoreUnit(u) }, "Geri yükle"))),
+  ] : [h("p", { class: "muted" }, "Tanınan geri yükleme birimi bulunamadı.")];
+  await modal(`${name} içeriği`, body, [{ label: "Kapat", value: "x" }]);
+}
 
 /* ---------- Etkinlik ---------- */
 const AUDIT_LABELS = { "giris.basarili": "Giriş yapıldı", "giris.basarisiz": "Başarısız giriş", cikis: "Çıkış yapıldı", "servis.start": "Servis başlatıldı", "servis.stop": "Servis durduruldu",
@@ -150,7 +337,11 @@ const AUDIT_LABELS = { "giris.basarili": "Giriş yapıldı", "giris.basarisiz": 
   "sistem.start": "Sistem servisi başlatıldı", "sistem.stop": "Sistem servisi durduruldu", "sistem.restart": "Sistem servisi yeniden başlatıldı", "sistem.enable": "Servis açılışa eklendi", "sistem.disable": "Servis açılıştan çıkarıldı",
   "guc.zamanla": "Zamanlı güç işlemi", "guc.zamanlama_iptal": "Zamanlı güç işlemi iptal",
   "otomatik_yeniden_baslat.ayar": "Otomatik yeniden başlatma ayarı", "otomatik_yeniden_baslat.bekliyor": "Otomatik yeniden başlatma bekliyor", "otomatik_yeniden_baslat.baslat": "Otomatik yeniden başlatma başladı",
-  "otomatik_yeniden_baslat.iptal": "Otomatik yeniden başlatma iptal", "otomatik_yeniden_baslat.atlandi": "Otomatik yeniden başlatma atlandı", "otomatik_yeniden_baslat.bekleyen_iptal": "Bekleyen yeniden başlatma iptal edildi" };
+  "otomatik_yeniden_baslat.iptal": "Otomatik yeniden başlatma iptal", "otomatik_yeniden_baslat.atlandi": "Otomatik yeniden başlatma atlandı", "otomatik_yeniden_baslat.bekleyen_iptal": "Bekleyen yeniden başlatma iptal edildi",
+  "yedek.uzak_ayar": "Uzak yedek ayarı", "yedek.uzak_esitle": "Uzak yedek eşitlendi", "yedek.uzak_hata": "Uzak yedek hatası", "yedek.geri_yukle": "Yedekten geri yükleme",
+  "guvenlik.ufw": "UFW durumu değişti", "guvenlik.ufw_ekle": "UFW kuralı eklendi", "guvenlik.ufw_sil": "UFW kuralı silindi", "guvenlik.ufw_daralt": "UFW ev ağına daraltıldı",
+  "guvenlik.ip_engelle": "IP engellendi", "guvenlik.ip_ac": "IP engeli kaldırıldı", "servis.ayar": "Servis ayarı kaydedildi", "servis.ayar_uygula": "Servis ayarı uygulandı",
+  "islem.sonlandir": "İşlem sonlandırıldı", "islem.oncelik": "İşlem önceliği değişti", "zamanlayici.enable": "Zamanlayıcı açıldı", "zamanlayici.disable": "Zamanlayıcı kapatıldı", "zamanlayici.start": "Zamanlayıcı çalıştırıldı" };
 PAGES.audit = async () => {
   const rows = await getJson("/api/audit?limit=300"); if (!rows) return;
   $("#auBody").replaceChildren(...(rows.length ? rows.map((r) => h("tr", {}, h("td", {}, fmtTime(r.t)), h("td", {}, AUDIT_LABELS[r.action] || r.action), h("td", { class: "wrap" }, r.detail || ""), h("td", {}, r.device || "-"), h("td", {}, r.ip)))

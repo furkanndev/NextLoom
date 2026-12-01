@@ -206,7 +206,7 @@ const GUIDES = [
       S(["Yedekler sayfasında 'Şimdi yedekle'ye basın (arka planda düşük öncelikle çalışır). Verisi olan uygulamalar, veritabanları tutarlı kopyalansın diye birkaç saniye durdurulup hemen yeniden başlatılır.", "Bitince listede görünür. İndirmek için panel parolanızı girmeniz istenir.", "İndirdiğiniz dosyayı harici diske ya da şifreli buluta kopyalayın; en az bir kopyası evin dışında olsun."]),
       N("3-2-1 kuralı: verinizin 3 kopyası, 2 farklı ortam, 1 tanesi evin dışında olsun."),
       HH("Tek bir şeyi geri yüklemek (sunucu çalışıyor)"),
-      P("Geri yükleme bilinçli olarak panelden yapılmaz; yanlışlıkla üzerine yazmayı önlemek için terminalde elle yapılır. Örnek: yalnızca ChartFools verisini geri getirmek:"),
+      P("Yedekler sayfasında 'Harici / uzak kopya' bölümünden bağlı bir USB diske veya SSH/SFTP sunucusuna otomatik kopyalama açabilirsiniz. Tek bir uygulamayı veya ayarı geri getirmek için arşivin yanındaki 'İçerik / Geri yükle' düğmesini kullanabilir ya da terminalde elle açabilirsiniz. Örnek: yalnızca ChartFools verisini terminalden geri getirmek:"),
       S(["Uygulamayı durdurun.", "Arşivin içeriğine bakın.", "Yalnızca o klasörü yerine açın.", "Uygulamayı başlatıp kontrol edin."]),
       C("docker compose -p hlapp-chartfools -f ~/ev-sunucusu/apps/chartfools/docker-compose.yml stop\ntar -tzf ~/backups/nextloom-YYYYMMDD-HHMMSS.tar.gz | grep chartfools\nsudo tar -xzpf ~/backups/nextloom-YYYYMMDD-HHMMSS.tar.gz --numeric-owner -C / home/{user}/ev-sunucusu/apps/chartfools/data\ndocker compose -p hlapp-chartfools -f ~/ev-sunucusu/apps/chartfools/docker-compose.yml start"),
       HH("Sunucu tamamen gitti: yeni sunucuya taşıma"),
