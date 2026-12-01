@@ -115,3 +115,21 @@ a.xref { color: var(--accent); text-decoration: underline; text-decoration-style
   .set-tools .btn { flex: 1; }
 }
 .qa details p + p { padding-top: 0; } .qa details p b { color: var(--text); }
+.tk-bar { margin: 10px 0; align-items: center; }
+.tk-search { min-width: 180px; flex: 1 1 200px; }
+.tk-radios { flex-wrap: wrap; }
+.tk-rad { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; cursor: pointer; }
+.tk-tbl th.tk-sort { cursor: pointer; user-select: none; }
+.tk-grp { background: var(--bg2, rgba(127,127,127,.08)); cursor: pointer; }
+.tk-grp .tk-io { margin-left: 10px; }
+.tk-name { margin-right: 6px; }
+.tk-det { display: grid; gap: 6px; margin: 10px 0; font-size: 13px; }
+.tk-cmd { display: block; word-break: break-all; margin-top: 4px; padding: 6px; border-radius: 6px; background: var(--bg2, rgba(127,127,127,.1)); }
+.tk-ev { border-top: 1px solid var(--line); padding: 8px 0; }
+.tk-ev summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; cursor: pointer; }
+.tk-ev-diag { flex: 1 1 220px; }
+.tk-culp { margin: 6px 0 2px 20px; font-size: 13px; }
+.bb-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 14px; margin-bottom: 12px; border-radius: 10px; background: var(--warn-bg, rgba(245,158,11,.14)); border: 1px solid var(--warn, #f59e0b); }
+.bb-pop { position: fixed; z-index: 90; max-width: 340px; padding: 10px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(0,0,0,.22); font-size: 12px; }
+.bb-pop h4 { margin: 0 0 6px; font-size: 13px; }
+.bb-pop ul { margin: 4px 0 0 16px; padding: 0; }

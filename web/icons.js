@@ -62,6 +62,7 @@ const ICON_PATHS = {
   updates: "M12 3v12 M7 10l5 5 5-5 M5 21h14",
   notify: "M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8 M10 20a2 2 0 0 0 4 0",
   system: "M9 3v3 M15 3v3 M9 18v3 M15 18v3 M3 9h3 M3 15h3 M18 9h3 M18 15h3 M7 6h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z M10 10h4v4h-4z",
+  tasks: "M4 6h16 M4 12h16 M4 18h10 M17 16l2 2 3-4",
   apps: "M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M17 14v6 M14 17h6",
 };
 const SVGNS = "http://www.w3.org/2000/svg";

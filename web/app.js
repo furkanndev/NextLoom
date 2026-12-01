@@ -93,7 +93,7 @@ applyPrefs();
 
 /* ---------- gezinme ---------- */
 const NAV_ALL = [
-  { title: "İzleme", items: [["overview", "Genel Bakış"], ["monitors", "Çalışma Durumu"], ["network", "Ağ"], ["system", "Sistem"], ["security", "Güvenlik"], ["audit", "Etkinlik"]] },
+  { title: "İzleme", items: [["overview", "Genel Bakış"], ["monitors", "Çalışma Durumu"], ["network", "Ağ"], ["system", "Sistem"], ["tasks", "Görevler"], ["security", "Güvenlik"], ["audit", "Etkinlik"]] },
   { title: "Yönetim", items: [["servers", "Sunucular"], ["services", "Servisler"], ["apps", "Uygulamalar"], ["updates", "Güncellemeler"], ["terminal", "Terminal"], ["screen", "Uzak Ekran"], ["files", "Dosyalar"], ["backups", "Yedekler"]] },
   { title: "Sistem", items: [["settings", "Ayarlar"], ["help", "Yardım"]] },
 ];
