@@ -12,5 +12,5 @@ run = make_bundle.build()
 print("Kurulum dosyasi:", run)
 ver = make_bundle.VERSION
 cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed", "--name", f"NextLoom-{ver}", "--icon", "desktop/icon.ico",
-       "--add-data", "desktop/offline.html;.", "--add-data", "VERSION;.", "--add-data", f"{run.relative_to(ROOT)};.", "--distpath", "dist/windows", "desktop/shell.py"]
+       "--add-data", "desktop/offline.html;.", "--add-data", "desktop/icon.ico;.", "--add-data", "VERSION;.", "--add-data", f"{run.relative_to(ROOT)};.", "--distpath", "dist/windows", "desktop/shell.py"]
 sys.exit(subprocess.call(cmd, cwd=ROOT))

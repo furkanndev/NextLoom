@@ -36,6 +36,7 @@ PAGES.dockerCard = async () => {
     h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Tür", "Toplam", "Boyut", "Geri kazanılabilir"].map((x) => h("th", {}, x)))),
       h("tbody", {}, ...rows.map((r) => h("tr", {}, h("td", {}, r.Type), h("td", {}, r.TotalCount), h("td", {}, r.Size), h("td", {}, r.Reclaimable))))),
     h("div", { class: "acts-row" }, act("builder", "Derleme önbelleğini temizle"), act("dangling", "Etiketsiz imajları sil"), act("images", "Kullanılmayan tüm imajları sil"))));
+  if (window.dockerExtraCards) await window.dockerExtraCards();
 };
 
 /* ---------- Guvenlik ---------- */
@@ -166,7 +167,8 @@ async function secLoad(force) {
             h("td", {}, document.createTextNode(c.proc || "-")),
             h("td", { class: "acts" }, !c.peer.startsWith("127.") && c.peer !== "::1"
               ? h("button", { class: "btn small ghost", disabled: !sudoOk, onclick: () => banOp("ban", c.peer, "") }, "Engelle") : null)))))) : h("div", { class: "muted small" }, "Aktif TCP bağlantısı yok.")),
-      f2bCard));
+      f2bCard,
+      window.sshKeysCard ? await window.sshKeysCard() : null));
 }
 PAGES.__secRefresh = () => secLoad(true);
 
@@ -199,26 +201,37 @@ async function netLoad() {
     card("Tailscale (evin dışından erişim)", row("Konteyner", n.tailscale.state === "running" ? "Çalışıyor" : n.tailscale.state === "missing" ? "Yok" : "Kapalı", n.tailscale.state === "running" ? "ok" : "info"),
       n.tailscale.status ? h("pre", { class: "log small" }, n.tailscale.status) : h("p", { class: "muted small" }, "Servisler sayfasından Tailscale'i başlatın; kurulum adımları Yardım sayfasında.")),
   ];
-  $("#netBody").replaceChildren(h("div", { class: "grid2" }, ...cards.filter(Boolean)));
+  const lanCard = window.lanDevicesCard ? await window.lanDevicesCard() : null;
+  $("#netBody").replaceChildren(h("div", { class: "grid2" }, ...cards.filter(Boolean)), lanCard);
 }
 
 /* ---------- Yedekler ---------- */
-PAGES.backups = () => { every(bkLoad, 4000); };
+PAGES.backups = () => {
+  $("#bkBody").replaceChildren(h("div", { id: "bkMain" }), h("div", { id: "bkExtra" }));
+  every(bkLoad, 4000);
+  if (window.bkEncryptionAndMediaCards) {
+    window.bkEncryptionAndMediaCards().then((cards) => {
+      const ex = $("#bkExtra");
+      if (ex && cards && cards.length) ex.replaceChildren(h("div", { class: "grid2", style: "margin-top:12px" }, ...cards));
+    });
+  }
+};
 async function bkLoad() {
   const b = await getJson("/api/backups"); if (!b) return;
+  const target = $("#bkMain") || $("#bkBody");
   const running = b.job.state === "running";
   $("#bkRun").disabled = running; $("#bkRun").textContent = running ? "Yedekleniyor..." : "Şimdi yedekle";
   $("#bkMeta").textContent = b.items.length ? `${b.items.length} yedek, ${fmtSize(b.total)}` : "Henüz yedek yok";
   const ret = h("select", { onchange: async (e) => { await postJson("/api/backups/settings", { retention: +e.target.value }); toast("Kaydedildi"); } },
     ...[3, 7, 14, 30].map((n) => h("option", { value: n, selected: n === b.retention }, n + " yedek")));
   const auto = h("input", { type: "checkbox", checked: b.auto_backup, onchange: async (e) => { await postJson("/api/backups/settings", { auto_backup: e.target.checked }); toast(e.target.checked ? "Otomatik yedek açıldı" : "Otomatik yedek kapatıldı"); } });
-  $("#bkBody").replaceChildren(
+  target.replaceChildren(
     b.job.state === "error" ? h("div", { class: "alert bad" }, h("span", { class: "dot bad" }), h("b", {}, "Son yedek başarısız"), h("span", { class: "muted" }, b.job.error)) : null,
     card("Zamanlama", h("label", { class: "inline" }, auto, " Otomatik yedekle, her gece saat "), h("select", { "aria-label": "Yedek saati", onchange: async (e) => { const r = await postJson("/api/backups/settings", { auto_hour: +e.target.value }); toast(r.ok ? "Kaydedildi" : r.error || "Başarısız"); } }, ...Array.from({ length: 24 }, (_, i) => h("option", { value: i, selected: i === b.auto_hour }, String(i).padStart(2, "0") + ":00"))),
       h("label", { class: "inline" }, "Saklanacak yedek sayısı: ", ret),
       h("p", { class: "muted small" }, "Yedekler " + b.dir + " klasöründe tutulur (yalnızca sizin kullanıcınız okuyabilir). Bu klasör sunucunun diskindedir; sunucu bozulursa kaybolur. Önemli yedekleri düzenli olarak indirip başka yere saklayın.")),
     card("Yedek dosyaları", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Ad", "Boyut", "Tarih", ""].map((x) => h("th", {}, x)))),
-      h("tbody", {}, ...(b.items.length ? b.items.map((it) => h("tr", {}, h("td", {}, it.name), h("td", {}, fmtSize(it.size)), h("td", {}, fmtTime(it.mtime)),
+      h("tbody", {}, ...(b.items.length ? b.items.map((it) => h("tr", {}, h("td", {}, it.name, it.name.endsWith(".enc") ? [" ", badge("ok", "şifreli")] : null), h("td", {}, fmtSize(it.size)), h("td", {}, fmtTime(it.mtime)),
         h("td", { class: "acts" },
           h("button", { class: "btn small ghost", onclick: () => bkInspect(it.name) }, "İçerik / Geri yükle"), " ",
           h("button", { class: "btn small", onclick: () => bkDownload(it.name) }, "İndir"), " ",
@@ -306,9 +319,23 @@ async function bkRemoteModal(rem) {
   toast(r.ok ? "Kaydedildi" : (r.error || "Kaydedilemedi"));
   if (r.ok) bkLoad();
 }
-async function bkInspect(name) {
-  const res = await getJson(`/api/backups/${encodeURIComponent(name)}/contents`);
-  if (!res) { toast("Arşiv içeriği okunamadı."); return; }
+async function bkInspect(name, dkey = "") {
+  const qs = dkey ? "?key=" + encodeURIComponent(dkey) : "";
+  const r = await api(`/api/backups/${encodeURIComponent(name)}/contents${qs}`).catch(() => null);
+  const res = r && r.ok ? await r.json().catch(() => null) : null;
+  if (!res) {
+    if (name.endsWith(".enc") && !dkey) {
+      const kInp = h("input", { type: "password", placeholder: "Şifre çözme anahtarı / parolası", autocomplete: "off" });
+      const ans = await modal("Şifreli yedek anahtarı", [
+        h("p", { class: "muted small" }, "Arşiv sunucudaki mevcut anahtarla açılamadı. Başka sunucuya ait bir anahtarınız varsa girin."),
+        kInp,
+      ], [{ label: "Vazgeç", value: "no" }, { label: "Aç", value: "ok", kind: "primary" }]);
+      if (ans === "ok" && kInp.value) return bkInspect(name, kInp.value);
+      return;
+    }
+    toast("Arşiv içeriği okunamadı.");
+    return;
+  }
   const units = res.units || [];
   const restoreUnit = async (u) => {
     const dlg = $("#dlg"); if (dlg && dlg.open) dlg.close("restore");
@@ -316,8 +343,8 @@ async function bkInspect(name) {
     const pw = await askPassword(`Geri yükle: ${u.label}`, "Bu işlem mevcut servis verisini arşivdeki kopyayla değiştirir.");
     if (!pw) return;
     toast("Geri yükleniyor...");
-    const r = await postJson(`/api/backups/${encodeURIComponent(name)}/restore`, { unit: u.id, password: pw });
-    toast(r.ok ? `${u.label} geri yüklendi (${r.files} öğe)` : (r.error || "Geri yükleme başarısız"));
+    const r2 = await postJson(`/api/backups/${encodeURIComponent(name)}/restore`, { unit: u.id, password: pw, decrypt_key: dkey || undefined });
+    toast(r2.ok ? `${u.label} geri yüklendi (${r2.files} öğe)` : (r2.error || "Geri yükleme başarısız"));
   };
   const body = units.length ? [
     h("p", { class: "muted small" }, "Arşivdeki birimler aşağıdadır. Tüm diski ezmeden yalnızca bozulan tek bir uygulamayı veya ayarı geri yükleyebilirsiniz."),
@@ -341,7 +368,18 @@ const AUDIT_LABELS = { "giris.basarili": "Giriş yapıldı", "giris.basarisiz": 
   "yedek.uzak_ayar": "Uzak yedek ayarı", "yedek.uzak_esitle": "Uzak yedek eşitlendi", "yedek.uzak_hata": "Uzak yedek hatası", "yedek.geri_yukle": "Yedekten geri yükleme",
   "guvenlik.ufw": "UFW durumu değişti", "guvenlik.ufw_ekle": "UFW kuralı eklendi", "guvenlik.ufw_sil": "UFW kuralı silindi", "guvenlik.ufw_daralt": "UFW ev ağına daraltıldı",
   "guvenlik.ip_engelle": "IP engellendi", "guvenlik.ip_ac": "IP engeli kaldırıldı", "servis.ayar": "Servis ayarı kaydedildi", "servis.ayar_uygula": "Servis ayarı uygulandı",
-  "islem.sonlandir": "İşlem sonlandırıldı", "islem.oncelik": "İşlem önceliği değişti", "zamanlayici.enable": "Zamanlayıcı açıldı", "zamanlayici.disable": "Zamanlayıcı kapatıldı", "zamanlayici.start": "Zamanlayıcı çalıştırıldı" };
+  "islem.sonlandir": "İşlem sonlandırıldı", "islem.oncelik": "İşlem önceliği değişti", "zamanlayici.enable": "Zamanlayıcı açıldı", "zamanlayici.disable": "Zamanlayıcı kapatıldı", "zamanlayici.start": "Zamanlayıcı çalıştırıldı",
+  "giris.2fa_basarisiz": "Başarısız 2FA girişi", "giris.kurtarma_kodu": "Kurtarma koduyla giriş", "ayar.2fa_etkin": "2FA etkinleştirildi", "ayar.2fa_kapali": "2FA kapatıldı", "ayar.2fa_kurtarma": "2FA kurtarma kodları yenilendi",
+  "ayar.durum_anahtari_yenile": "Sunucu durum anahtarı yenilendi", "guc.ups_ayar": "UPS pil koruması ayarı", "guc.ups_iptal": "UPS kapatması iptal edildi", "guc.pil_siniri": "Pil şarj sınırı ayarlandı",
+  "guc.islemci_profili": "CPU güç profili değişti", "guc.kapak_ayari": "Dizüstü kapak ayarı değişti", "guc.elektrik_kesildi": "Elektrik kesildi (pilde)", "guc.elektrik_geldi": "Şebeke gücü geri geldi",
+  "guc.ups_konteyner_durdur": "Düşük pil: servisler durduruldu", "guc.ups_kapanma": "Düşük pil: güvenli kapatma", "sistem.smart_test": "SMART disk testi başlatıldı",
+  "sistem.cron_ekle": "Cron görevi eklendi", "sistem.cron_toggle": "Cron görevi durumu değişti", "sistem.cron_delete": "Cron görevi silindi",
+  "dosya.duzenle": "Dosya düzenlendi", "dosya.move": "Dosya taşındı", "dosya.copy": "Dosya kopyalandı", "dosya.toplu_sil": "Toplu silme", "dosya.arsiv_ac": "Arşiv çıkarıldı",
+  "dosya.paylas": "Dosya paylaşım bağlantısı", "dosya.paylas_iptal": "Paylaşım iptal edildi", "servis.kabuk": "Konteyner kabuğu açıldı", "servis.geri_al": "Servis önceki sürüme döndü",
+  "docker.volume_sil": "Docker volume silindi", "katalog.ozel_kur": "Özel uygulama kuruldu", "katalog.ozel_kaldir": "Özel uygulama kaldırıldı",
+  "ag.alan_adi_ekle": "Yerel alan adı eklendi", "ag.alan_adi_sil": "Yerel alan adı silindi", "ag.cihaz_etiket": "Ağ cihazı etiketlendi", "ag.cihaz_sil": "Ağ cihazı silindi", "ag.cihaz_temizle": "Çevrimdışı ağ cihazları temizlendi", "ag.cihaz_geri_yukle": "Gizli ağ cihazları geri yüklendi", "ag.wol": "Wake-on-LAN paketi",
+  "guvenlik.ssh_anahtar_ekle": "SSH anahtarı eklendi", "guvenlik.ssh_anahtar_sil": "SSH anahtarı silindi", "yedek.sifreleme": "Yedek şifreleme ayarı",
+  "yedek.anahtar_indir": "Yedek şifreleme anahtarı indirildi", "yedek.medya_ayar": "Medya eşitleme ayarı", "yedek.medya_esitle": "Medya eşitleme tamamlandı", "sunucu.anahtar": "Sunucu durum anahtarı güncellendi" };
 PAGES.audit = async () => {
   const rows = await getJson("/api/audit?limit=300"); if (!rows) return;
   $("#auBody").replaceChildren(...(rows.length ? rows.map((r) => h("tr", {}, h("td", {}, fmtTime(r.t)), h("td", {}, AUDIT_LABELS[r.action] || r.action), h("td", { class: "wrap" }, r.detail || ""), h("td", {}, r.device || "-"), h("td", {}, r.ip)))
@@ -383,8 +421,9 @@ PAGES.settings = async () => {
     card("Sunucu kullanıcı parolası", h("p", { class: "muted small" }, `Kullanıcı: ${info.linux_user || "-"}. SSH, Uzak Masaüstü (RDP) ve Cockpit girişi için geçerlidir.`), l4, l5, m2, b2,
       h("p", { class: "muted small" }, "Kullanıcı adı panelden değiştirilemez: panel, otomatik giriş, Samba ve Docker yolları bu ada bağlıdır. Güvenli adımlar için Yardım > Hesap yönetimi bölümüne bakın.")),
     card("Oturumlar", row("Açık oturum sayısı", String(info.sessions ?? "-")), ...sessionRows(info.session_list || []), h("p", { class: "muted small" }, "Oturumlar 12 saat sonra kendiliğinden kapanır. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve panel parolasını değiştirin."), rev),
+    window.totpCard ? await window.totpCard() : null,
     await certCard(),
-    appearanceCard(), powerCard(), await autoUpdateCard(), await autoRebootCard(), await notifyCard()));
+    appearanceCard(), powerCard(), window.hwPowerCard ? await window.hwPowerCard(() => PAGES.settings()) : null, await autoUpdateCard(), await autoRebootCard(), await notifyCard()));
   makeCollapsible($("#setBody"));
 };
 
@@ -393,9 +432,11 @@ const SET_SUB = () => Object.fromEntries(Object.entries({
   "Panel parolası": T("Panele giriş parolanızı değiştirin", "Change the password you use to log in to the panel"),
   "Sunucu kullanıcı parolası": T("SSH, Uzak Masaüstü ve Cockpit girişi", "SSH, Remote Desktop and Cockpit login"),
   "Oturumlar": T("Panele giren cihazlar; tanımadığınızı kapatın", "Devices logged in to the panel; close any you do not know"),
+  "İki faktörlü doğrulama (2FA / TOTP)": T("Authenticator uygulamasıyla 6 haneli ek doğrulama", "6-digit authenticator verification on login"),
   "Cihaza sertifika kur (Android / iPhone)": T("Telefondaki 'bağlantı gizli değil' uyarısını kaldırır", "Removes the 'connection is not private' warning on a phone"),
   "Görünüm ve dil": T("Tema, renk, yoğunluk, açılış sayfası, dil", "Theme, colour, density, start page, language"),
   "Güç": T("Sunucuyu kapat / yeniden başlat ya da zamanla", "Shut down / restart the server or schedule it"),
+  "Donanım ve UPS pil koruması": T("Elektrik kesintisi, pil şarj sınırı, işlemci profili ve kapak", "Power outage protection, battery limit, CPU profile and lid"),
   "Boşta otomatik yeniden başlatma": T("Seçtiğiniz gün ve saatte, sunucu boştaysa", "On the days and time you pick, if the server is idle"),
   "Uyarı eşikleri ve bildirimler": T("Ne zaman uyarılsın, telefona bildirim gitsin mi", "When to warn and whether to notify your phone"),
 }).map(([k, v]) => [tr(k), v]));   // basliklar h() ile cevrilmis olabilir
@@ -430,7 +471,7 @@ function sessionRows(list) {
 }
 
 async function certCard() {
-  const ca = await getJson("/api/ca-info");
+  const [ca, qrRes] = await Promise.all([getJson("/api/ca-info"), getJson("/api/ca-qr")]);
   if (!ca || !ca.ok) return null;
   const steps = {
     iphone: [T("Aşağıdaki 'Sertifikayı indir' düğmesine Safari'den basın ve 'İzin ver' deyin.", "Tap the 'Download certificate' button below in Safari and choose 'Allow'."),
@@ -442,10 +483,14 @@ async function certCard() {
   };
   const list = h("ol", { class: "steps" }); const show = (k) => list.replaceChildren(...steps[k].map((x) => h("li", {}, h("span", {}, x))));
   const dev = /Android/i.test(navigator.userAgent) ? "android" : "iphone"; show(dev);
+  const qrBox = qrRes ? h("div", { class: "qr-pair", style: "margin-top:12px" },
+    h("div", { class: "qr-card" }, h("img", { src: qrRes.ca_qr, alt: "CA QR", class: "qr-img" }), h("span", { class: "muted small" }, "Sertifika indirme QR")),
+    h("div", { class: "qr-card" }, h("img", { src: qrRes.panel_qr, alt: "Panel QR", class: "qr-img" }), h("span", { class: "muted small" }, "Panel adresi QR"))) : null;
   return card("Cihaza sertifika kur (Android / iPhone)",
     h("p", { class: "muted small" }, "Tarayıcının 'bağlantı gizli değil' uyarısını kalıcı olarak kaldırır. Bu genel sertifikadır; özel anahtar sunucuda kalır."),
     seg([["iphone", "iPhone / iPad"], ["android", "Android"]], dev, show), list,
     h("div", { class: "acts-row" }, h("a", { class: "btn primary", href: "/ca.crt" }, "Sertifikayı indir")),
+    qrBox,
     h("p", { class: "muted small" }, "Parmak izi (SHA-256), kurarken karşılaştırabilirsiniz:"), h("code", { class: "fp" }, ca.sha256));
 }
 

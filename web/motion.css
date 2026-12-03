@@ -115,6 +115,9 @@ html { scrollbar-gutter: stable; }
 .srv { display: grid; gap: 10px; align-content: start; }
 .srv .res { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); min-height: 18px; }
 .srv .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.srv-tok { display: grid; gap: 6px; padding-top: 10px; margin-top: 2px; border-top: 1px solid var(--line); min-width: 0; }
+.srv-tok-title { font-size: 12.5px; font-weight: 600; color: var(--text); }
+.srv-tok p { margin: 0; }
 
 /* uygulama marketi */
 .market-bar { display: grid; gap: 10px; margin-bottom: 14px; }

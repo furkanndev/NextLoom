@@ -82,7 +82,9 @@ async function loadApps() {
     $("#appBody").replaceChildren(
       h("div", { class: "callout note" }, h("b", {}, "Bilgi"), h("span", {}, "Uygulamalar Docker ile kendi klasörlerinde çalışır ve HTTPS ile erişime açılır. Kurulum sırasında Caddy birkaç saniye yeniden başlar. Sunucunuzun belleği sınırlıdır; her kartta tahmini bellek ihtiyacı yazar.")),
       h("div", { class: "market-bar" }, q, h("div", { class: "chips", id: "marketCats" })),
-      h("div", { class: "cards", id: "marketGrid" }));
+      h("div", { class: "cards", id: "marketGrid" }),
+      h("div", { id: "customAppsBox" }));
+    if (window.renderCustomAppsBlock) window.renderCustomAppsBlock($("#customAppsBox"));
   }
   renderMarket();
 }
@@ -107,7 +109,9 @@ function appCard(a, free, busy, i) {
     h("div", { class: "svc-top" }, tile, h("div", {}, h("b", {}, a.name), h("span", { class: "muted" }, a.category)),
       h("span", { class: "state" }, run ? h("span", { class: "spin" }) : h("span", { class: "dot " + (a.installed ? (a.running ? "on" : "off") : "off") }), run ? "işleniyor" : a.installed ? (a.running ? "çalışıyor" : "durdu") : "kurulu değil")),
     h("p", { class: "app-desc" }, a.desc),
-    h("div", { class: "res" }, h("span", {}, "~" + a.ram + " MB bellek"), heavy ? h("span", { class: "warn-t" }, "boş belleğe göre ağır") : null),
+    h("div", { class: "res" }, h("span", {}, "~" + a.ram + " MB bellek"),
+      a.version ? h("span", { class: "svc-ver" }, (a.installed ? "Sürüm: " : "Etiket: ") + a.version) : null,
+      heavy ? h("span", { class: "warn-t" }, "boş belleğe göre ağır") : null),
     a.step && (run || a.job === "error") ? h("p", { class: "small " + (a.job === "error" ? "err" : "muted") }, a.step) : null,
     a.installed ? h("p", { class: "muted small" }, a.first) : null,
     h("div", { class: "acts" },
@@ -159,14 +163,24 @@ async function sysLoad() {
         h("button", { class: "btn small ghost", onclick: () => unitJournal(u) }, "Günlük")));
   };
   const ports = await getJson("/api/system/ports") || [];
+  const smartDetail = await getJson("/api/system/smart/status");
   const pw_ = s.power || [], bat = pw_.find((x) => x.kind === "battery"), ac = pw_.find((x) => x.kind === "ac");
-  const sm = s.smart;
+  const sm = smartDetail || s.smart;
+  const runSmartTest = async (drive, kind) => {
+    const pw = await askPassword(`/dev/${drive} — SMART ${kind === "short" ? "Kısa" : "Uzun"} Test`, "Disk kendi kendine sağlık taraması başlatır; arka planda çalışır.");
+    if (!pw) return;
+    const r = await postJson("/api/system/smart/test", { drive, kind, password: pw });
+    toast(r.ok ? "SMART testi başlatıldı" : (r.error || "Başlatılamadı"));
+    setTimeout(sysLoad, 1500);
+  };
+  const hwCardNode = window.hwPowerCard ? await window.hwPowerCard(() => sysLoad()) : null;
+  const journalNode = window.journalExplorerCard ? window.journalExplorerCard() : null;
   $("#sysBody").replaceChildren(
     s.failed.length ? h("div", { class: "alert bad" }, h("span", { class: "dot bad" }), h("b", {}, "Başarısız systemd servisleri"), h("span", { class: "muted" }, s.failed.join(", "))) : null,
     s.reboot_required ? h("div", { class: "alert warn" }, h("span", { class: "dot bad" }), h("b", {}, "Yeniden başlatma gerekli"), h("span", { class: "muted" }, "Güncellemeler için sunucunun yeniden başlatılması gerekiyor.")) : null,
     h("div", { class: "grid2" },
       card("Sistem servisleri", ...s.units.map(unitRow)),
-      card("Güç ve batarya",
+      hwCardNode || card("Güç ve batarya",
         ac ? row("Şebeke (AC)", ac.online ? "Bağlı" : "Bağlı değil", ac.online ? "ok" : "warn") : null,
         bat ? row("Pil", `%${bat.pct} · ${({ Charging: "Şarj oluyor", Discharging: "Boşalıyor", Full: "Dolu" })[bat.status] || bat.status}`, bat.status === "Discharging" ? "warn" : "ok") : null,
         !ac && !bat ? h("p", { class: "muted" }, "Güç bilgisi okunamadı.") : null,
@@ -184,9 +198,24 @@ async function sysLoad() {
         h("tbody", {}, ...s.disks.map((d) => h("tr", {}, h("td", {}, d.mount), h("td", {}, d.type), h("td", {}, d.size), h("td", {}, d.used), h("td", {}, d.pct)))))),
         h("p", { class: "muted small" }, "Fiziksel sürücüler: " + (s.drives.map((d) => `${d.name} ${d.size} ${d.rota ? "(mekanik)" : "(SSD)"} ${d.model}`).join("; ") || "-"))),
       card("Disk sağlığı (SMART)", sm.installed
-        ? (sm.drives.length ? sm.drives.map((d) => h("div", { class: "kv" }, h("span", { class: "k" }, "/dev/" + d.name), h("span", { class: "v" }, badge(d.health === "PASSED" ? "ok" : "bad", trw(d.health)), d.hours != null ? ` ${d.hours} saat` : "", d.temp != null ? ` ${d.temp} C` : "", d.realloc ? ` yeniden eşlenen: ${d.realloc}` : ""))) : h("p", { class: "muted" }, "Sürücü bulunamadı."))
+        ? (sm.drives.length ? sm.drives.map((d) => h("div", { class: "check" },
+            h("div", { class: "grow" },
+              h("b", {}, "/dev/" + d.name), " ",
+              badge(d.health === "PASSED" ? "ok" : "bad", trw(d.health)),
+              h("div", { class: "muted small" }, [
+                d.hours != null ? `${d.hours} saat` : null,
+                d.temp != null ? `${d.temp} C` : null,
+                d.realloc ? `yeniden eşlenen: ${d.realloc}` : null,
+                d.nvme_wear_pct != null ? `NVMe yıpranma: %${d.nvme_wear_pct}` : null,
+                d.test_remaining_pct != null ? `Test sürüyor (%${100 - d.test_remaining_pct})` : null,
+              ].filter(Boolean).join(" · ")),
+              d.last_test ? h("div", { class: "muted small" }, d.last_test) : null),
+            h("div", { class: "row-gap" },
+              h("button", { class: "btn small ghost", onclick: () => runSmartTest(d.name, "short") }, "Kısa test"),
+              h("button", { class: "btn small ghost", onclick: () => runSmartTest(d.name, "long") }, "Uzun test")))) : h("p", { class: "muted" }, "Sürücü bulunamadı."))
         : [h("p", { class: "muted" }, "SMART araçları kurulu değil. Mekanik disk ömrünü izlemek için kurmanız önerilir."), h("button", { class: "btn small", onclick: () => { window.__termPrefill = "sudo apt install -y smartmontools"; location.hash = "#terminal"; } }, "Kurulum komutunu terminale yaz")],
         h("p", { class: "muted small" }, "Mekanik disklerde 'yeniden eşlenen sektör' sayısı artıyorsa disk ölüyor demektir; hemen yedek alın."))),
+    journalNode,
     card("Son açılış/kapanışlar", h("pre", { class: "log small" }, s.boots.join("\n") || "-")),
     h("div", { class: "grid2" },
       h("div", { id: "sysDiskBox" }, card("Yer kaplayanlar", h("p", { class: "muted" }, "Yükleniyor..."))),
@@ -275,7 +304,9 @@ async function loadTimers() {
         h("td", {}, document.createTextNode(c.user)),
         h("td", {}, document.createTextNode(c.source)),
         h("td", {}, h("code", { class: "tk-cmd" }, c.cmd)))))))) : h("p", { class: "muted small", style: "margin-top:8px" }, "Kayıtlı cron görevi yok.");
-  box.replaceChildren(card("Zamanlanmış görevler", ...tNodes, cronEl));
+  const c = card("Zamanlanmış görevler", ...tNodes, cronEl);
+  box.replaceChildren(c);
+  if (window.renderCronEditor) await window.renderCronEditor(c);
 }
 $("#sysRefresh").onclick = () => sysLoad();
 

@@ -554,3 +554,32 @@ def safe_compose_file(path_str: str, working_dir: str, home_dir: str) -> Path | 
     if not (p.is_relative_to(wd) and wd.is_relative_to(hm)):
         return None
     return p
+
+
+def image_tag(image: str) -> str | None:
+    """Return the tag portion of a Docker image reference, stripping any @sha256 digest."""
+    img = (image or "").split("@", 1)[0].strip()
+    if not img:
+        return None
+    tail = img.rsplit("/", 1)[-1]
+    if ":" in tail:
+        tag = tail.rsplit(":", 1)[1].strip()
+        return tag or None
+    return None
+
+
+def extract_container_version(c: dict) -> str | None:
+    """Extract a concise version string from Docker ps Labels or fall back to the image tag."""
+    labels = c.get("Labels") or ""
+    for key in ("org.opencontainers.image.version", "org.label-schema.version", "build_version", "version"):
+        m = re.search(rf"(?:^|,){re.escape(key)}=([^,]+)", labels)
+        if not m:
+            continue
+        val = m.group(1).strip()
+        if key == "build_version":
+            bm = re.search(r"version:-\s*(\S+)", val)
+            if bm:
+                val = bm.group(1).strip()
+        if val and val.lower() not in ("unknown", "none", "null"):
+            return val[:48]
+    return image_tag(c.get("Image") or "")

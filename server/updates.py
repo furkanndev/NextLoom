@@ -137,6 +137,8 @@ def register(app, core):
 
     async def svc_update_job(name: str, base: list, s: str, recheck=True) -> bool:
         j = svc_jobs[name] = {"state": "running", "out": ""}
+        if hasattr(core, "record_rollback_snapshot"):
+            await core.record_rollback_snapshot(name)
         rc, out = await F.sh(*base, "pull", s, timeout=1800, mut=True)
         if rc == 0:
             rc, out2 = await F.sh(*base, "up", "-d", "--no-deps", s, timeout=600, mut=True)

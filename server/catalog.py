@@ -315,7 +315,7 @@ async def lan_sources() -> list:
 async def caddy_apply(new_text: str):
     """Caddyfile'i yazar, dogrular, Caddy'yi yeniden baslatir. Gecersizse eski haline doner."""
     old = CADDYFILE.read_text()
-    bak = CADDYFILE.with_name(CADDYFILE.name + ".bak-hlapp")
+    bak = CADDYFILE.with_name(CADDYFILE.name + ".bak-nextloom")
     shutil.copy2(CADDYFILE, bak)
     CADDYFILE.write_text(new_text)
     rc, out = await F.sh("docker", "run", "--rm", "-v", f"{CADDYFILE}:/etc/caddy/Caddyfile:ro", "caddy:2", "caddy", "validate", "--config", "/etc/caddy/Caddyfile", timeout=90)
@@ -415,16 +415,20 @@ def register(app, core):
             job.update(state="error", step=str(e)[:300])
 
     async def api_catalog(request):
+        from advparse import extract_container_version, image_tag
         ps, _ = await core.docker_state()
         st = load_state(core)  # docker_state beklerken degisebilir; durumu en son oku
-        by = {c.get("Names"): c.get("State") for c in ps}
+        by = {c.get("Names"): c for c in ps}
         m = core.METRICS.latest
         free = (m.get("mem_total", 0) - m.get("mem_used", 0)) if m else None
         out = []
         for a in CATALOG:
             i = st.get(a["id"])
+            c = by.get(svc_name(a["id"]))
+            ver = extract_container_version(c) if c else image_tag(a.get("image", ""))
             out.append({k: a[k] for k in ("id", "name", "category", "desc", "ram", "first")} | {
-                "installed": bool(i), "running": by.get(svc_name(a["id"])) == "running", "port": i["pubport"] if i else None,
+                "installed": bool(i), "running": bool(c and c.get("State") == "running"),
+                "port": i["pubport"] if i else None, "version": ver,
                 "job": JOBS.get(a["id"], {}).get("state"), "step": JOBS.get(a["id"], {}).get("step")})
         return web.json_response({"apps": out, "free_ram": free, "disk_free": shutil.disk_usage(F.EV).free if F.EV.exists() else None})
 

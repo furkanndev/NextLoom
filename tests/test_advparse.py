@@ -175,6 +175,35 @@ Default: deny (incoming), allow (outgoing), disabled (routed)
             self.assertEqual(safe_compose_file(str(f), str(wd), str(home)), f.resolve())
             self.assertIsNone(safe_compose_file(str(home / "other"), str(wd), str(home)))
 
+    def test_version_extraction(self):
+        from advparse import extract_container_version, image_tag
+
+        self.assertEqual(image_tag("ghcr.io/immich-app/immich-server:v3@sha256:abc"), "v3")
+        self.assertEqual(image_tag("localhost:5000/myapp"), None)
+        self.assertEqual(image_tag("caddy:2"), "2")
+
+        self.assertEqual(
+            extract_container_version({
+                "Image": "ghcr.io/immich-app/immich-server:v3",
+                "Labels": "org.opencontainers.image.title=immich,org.opencontainers.image.version=v3.4.1",
+            }),
+            "v3.4.1",
+        )
+        self.assertEqual(
+            extract_container_version({
+                "Image": "lscr.io/linuxserver/jellyfin:latest",
+                "Labels": "build_version=Linuxserver.io version:- 10.10.3ubu2404-ls45 Build-date:- 2026-01-01",
+            }),
+            "10.10.3ubu2404-ls45",
+        )
+        self.assertEqual(
+            extract_container_version({
+                "Image": "caddy:2",
+                "Labels": "com.docker.compose.service=caddy,version=",
+            }),
+            "2",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

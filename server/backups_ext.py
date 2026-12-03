@@ -4,13 +4,19 @@ from __future__ import annotations
 
 import asyncio
 import os
+import re
+import secrets
 import shlex
 import shutil
 import tarfile
+import tempfile
 import time
 from pathlib import Path
 
-from aiohttp import web
+try:
+    from aiohttp import web
+except ImportError:
+    web = None  # type: ignore[assignment]
 
 import features as F
 from advparse import (
@@ -239,7 +245,41 @@ def register(app, core) -> None:
 
     core.backup_post_hook = post_backup_hook
 
-    async def _members_for(name: str) -> list[dict]:
+    async def _decrypt_to_temp(enc_path: Path, pass_text: str | None = None) -> Path:
+        key_file = core.DATA / "backup.key"
+        fd, tmp_name = tempfile.mkstemp(prefix="nextloom-dec-", suffix=".tar.gz")
+        os.close(fd)
+        tmp_path = Path(tmp_name)
+        os.chmod(tmp_path, 0o600)
+        tmp_pass: Path | None = None
+        try:
+            if pass_text:
+                fdp, pname = tempfile.mkstemp(prefix="nextloom-pk-")
+                os.close(fdp)
+                tmp_pass = Path(pname)
+                tmp_pass.write_text(pass_text, encoding="utf-8")
+                os.chmod(tmp_pass, 0o600)
+                kpath = tmp_pass
+            elif key_file.is_file():
+                kpath = key_file
+            else:
+                raise RuntimeError("Şifre çözme anahtarı bulunamadı.")
+            rc, out = await F.sh(
+                "openssl", "enc", "-d", "-aes-256-cbc", "-pbkdf2", "-iter", "100000",
+                "-in", str(enc_path), "-out", str(tmp_path), "-pass", f"file:{kpath}",
+                timeout=600,
+            )
+            if rc != 0:
+                raise RuntimeError("Arşiv şifresi çözülemedi (anahtar hatalı olabilir): " + out.strip()[-120:])
+            return tmp_path
+        except Exception:
+            tmp_path.unlink(missing_ok=True)
+            raise
+        finally:
+            if tmp_pass:
+                tmp_pass.unlink(missing_ok=True)
+
+    async def _members_for(name: str, pass_text: str | None = None) -> list[dict]:
         if not F.NAME_RE.match(name):
             raise FileNotFoundError(name)
         p = F.BACKUP_DIR / name
@@ -247,7 +287,14 @@ def register(app, core) -> None:
         key = (name, st.st_mtime_ns, st.st_size)
         if key not in index_cache:
             loop = asyncio.get_running_loop()
-            index_cache[key] = await loop.run_in_executor(None, _scan_archive, p)
+            if name.endswith(".enc"):
+                dec = await _decrypt_to_temp(p, pass_text)
+                try:
+                    index_cache[key] = await loop.run_in_executor(None, _scan_archive, dec)
+                finally:
+                    dec.unlink(missing_ok=True)
+            else:
+                index_cache[key] = await loop.run_in_executor(None, _scan_archive, p)
             if len(index_cache) > 8:
                 index_cache.pop(next(iter(index_cache)))
         return index_cache[key]
@@ -318,8 +365,9 @@ def register(app, core) -> None:
         name = request.match_info["name"]
         if not F.NAME_RE.match(name) or not (F.BACKUP_DIR / name).is_file():
             return F.bad("Yedek bulunamadı.", 404)
+        dk = request.query.get("key") or None
         try:
-            members = await _members_for(name)
+            members = await _members_for(name, dk)
         except Exception as e:  # noqa: BLE001
             return F.bad("Arşiv okunamadı: " + str(e)[:150], 500)
         units = inspect_tar_units(members, _unit_catalog())
@@ -344,7 +392,7 @@ def register(app, core) -> None:
             return F.bad("Başka bir yedekleme/geri yükleme işlemi sürüyor.", 409)
 
         try:
-            members = await _members_for(name)
+            members = await _members_for(name, str(b.get("decrypt_key") or "") or None)
         except Exception as e:  # noqa: BLE001
             return F.bad("Arşiv okunamadı: " + str(e)[:150], 500)
 
@@ -379,12 +427,21 @@ def register(app, core) -> None:
                         raise RuntimeError("Mevcut veri kenara alınamadı: " + out_m.strip()[:150])
                     moved.append((tgt, bak))
 
-            file_list = "\n".join(safe_members) + "\n"
-            rc_t, out_t = await F.sh(
-                "tar", "-xzpf", str(F.BACKUP_DIR / name), "--numeric-owner",
-                "-C", "/", "--verbatim-files-from", "--files-from=-",
-                stdin=file_list, sudo=True, timeout=600, mut=True,
-            )
+            dec_temp: Path | None = None
+            tar_src = F.BACKUP_DIR / name
+            if name.endswith(".enc"):
+                dec_temp = await _decrypt_to_temp(tar_src, str(b.get("decrypt_key") or "") or None)
+                tar_src = dec_temp
+            try:
+                file_list = "\n".join(safe_members) + "\n"
+                rc_t, out_t = await F.sh(
+                    "tar", "-xzpf", str(tar_src), "--numeric-owner",
+                    "-C", "/", "--verbatim-files-from", "--files-from=-",
+                    stdin=file_list, sudo=True, timeout=600, mut=True,
+                )
+            finally:
+                if dec_temp:
+                    dec_temp.unlink(missing_ok=True)
             if rc_t != 0:
                 raise RuntimeError("Arşiv açılamadı: " + out_t.strip()[-200:])
 
@@ -414,10 +471,170 @@ def register(app, core) -> None:
         finally:
             restore_busy = False
 
+    key_tokens: dict[str, float] = {}
+    media_state = {"state": "idle", "at": 0, "error": None, "summary": ""}
+    media_lock = asyncio.Lock()
+
+    async def api_enc_get(request):
+        s = F.settings(core)
+        enc = s.get("backup_encrypt") or {}
+        return web.json_response({
+            "enabled": bool(enc.get("enabled")),
+            "key_set": (core.DATA / "backup.key").is_file(),
+            "openssl_ok": bool(shutil.which("openssl")),
+        })
+
+    async def api_enc_set(request):
+        try:
+            b = await request.json()
+        except Exception:
+            return F.bad("Geçersiz istek.")
+        await F.reauth(core, request, str(b.get("password", "")))
+        enabled = bool(b.get("enabled"))
+        gen = bool(b.get("generate"))
+        passphrase = str(b.get("passphrase") or "").strip()
+        key_file = core.DATA / "backup.key"
+        created_key = None
+        if enabled:
+            if not shutil.which("openssl") and not F.DRYRUN:
+                return F.bad("Sunucuda 'openssl' bulunamadı.")
+            if gen or (not key_file.is_file() and not passphrase):
+                created_key = secrets.token_urlsafe(32)
+                key_val = created_key
+            elif passphrase:
+                if len(passphrase) < 10 or "\n" in passphrase or "\r" in passphrase:
+                    return F.bad("Yedek parolası en az 10 karakter ve tek satır olmalı.")
+                key_val = passphrase
+                created_key = passphrase
+            else:
+                key_val = None
+            if key_val is not None:
+                core.DATA.mkdir(parents=True, exist_ok=True)
+                tmp = key_file.with_suffix(".tmp")
+                tmp.write_text(key_val, encoding="utf-8")
+                os.chmod(tmp, 0o600)
+                tmp.replace(key_file)
+        s = F.settings(core)
+        s["backup_encrypt"] = {"enabled": enabled}
+        F.save_settings(core, s)
+        core.audit(request, "yedek.sifreleme", "açık" if enabled else "kapalı")
+        return web.json_response({"ok": True, "enabled": enabled, "key_set": key_file.is_file(), "created_key": created_key})
+
+    async def api_enc_key_token(request):
+        try:
+            b = await request.json()
+        except Exception:
+            return F.bad("Geçersiz istek.")
+        await F.reauth(core, request, str(b.get("password", "")))
+        if not (core.DATA / "backup.key").is_file():
+            return F.bad("Henüz yedek anahtarı oluşturulmamış.", 404)
+        tok = secrets.token_urlsafe(24)
+        key_tokens[tok] = time.time() + 60
+        core.audit(request, "yedek.anahtar_indir", "indirme izni")
+        return web.json_response({"token": tok})
+
+    async def api_enc_key_download(request):
+        tok = request.query.get("token", "")
+        exp = key_tokens.pop(tok, 0.0)
+        if exp < time.time():
+            raise web.HTTPForbidden()
+        kf = core.DATA / "backup.key"
+        if not kf.is_file():
+            raise web.HTTPNotFound()
+        return web.Response(
+            text=kf.read_text(encoding="utf-8"),
+            content_type="text/plain",
+            headers={"Content-Disposition": 'attachment; filename="nextloom-backup.key"'},
+        )
+
+    async def _run_media_sync() -> None:
+        cfg = F.settings(core).get("media_sync") or {}
+        uuid = cfg.get("uuid", "")
+        subdir = cfg.get("subdir", "nextloom-media")
+        sources = [s for s in (cfg.get("sources") or []) if s in ("photos", "downloads")]
+        if not uuid or not sources:
+            return
+        async with media_lock:
+            media_state.update(state="running", error=None, summary="")
+            try:
+                drives = await _find_drives()
+                drv = next((d for d in drives if d["uuid"] == uuid), None)
+                if not drv or drv["target"] == "/":
+                    raise RuntimeError("Seçili harici disk şu an bağlı değil.")
+                dest_base = Path(drv["target"]) / subdir
+                dest_base.mkdir(parents=True, exist_ok=True)
+                done_parts = []
+                for src_name in sources:
+                    src_dir = F.EV / src_name
+                    if not src_dir.exists():
+                        continue
+                    dst_dir = dest_base / src_name
+                    dst_dir.mkdir(parents=True, exist_ok=True)
+                    args = ["nice", "-n", "19", "ionice", "-c", "3", "rsync", "-a"]
+                    if cfg.get("delete_extra"):
+                        args.append("--delete")
+                    args += [str(src_dir) + "/", str(dst_dir) + "/"]
+                    rc, out = await F.sh(*args, timeout=7200, mut=True)
+                    if rc != 0 and rc != 24:
+                        raise RuntimeError(f"{src_name} rsync hatası: " + out.strip()[-180:])
+                    done_parts.append(src_name)
+                media_state.update(state="done", at=int(time.time()), error=None, summary=", ".join(done_parts) or "değişiklik yok")
+                core.audit_sys("yedek.medya_esitle", media_state["summary"])
+            except Exception as e:  # noqa: BLE001
+                err = str(e)[:240]
+                media_state.update(state="error", at=int(time.time()), error=err)
+                core.audit_sys("yedek.medya_hata", err)
+                if hasattr(core, "notify_send"):
+                    await core.notify_send("Medya eşitleme hatası", err)
+
+    async def api_media_get(request):
+        cfg = F.settings(core).get("media_sync") or {"uuid": "", "subdir": "nextloom-media", "sources": ["photos"], "delete_extra": False}
+        return web.json_response({"cfg": cfg, "state": media_state, "rsync_ok": bool(shutil.which("rsync"))})
+
+    async def api_media_set(request):
+        try:
+            b = await request.json()
+        except Exception:
+            return F.bad("Geçersiz istek.")
+        uuid = str(b.get("uuid") or "").strip()
+        subdir = str(b.get("subdir") or "nextloom-media").strip().strip("/")
+        sources = [s for s in (b.get("sources") or []) if s in ("photos", "downloads")]
+        delete_extra = bool(b.get("delete_extra"))
+        if uuid and not re.match(r"^[A-Za-z0-9._-]{4,64}$", uuid):
+            return F.bad("Geçersiz disk UUID değeri.")
+        if not subdir or ".." in subdir or not re.match(r"^[A-Za-z0-9][A-Za-z0-9._/-]{0,120}$", subdir):
+            return F.bad("Alt klasör adı geçersiz.")
+        await F.reauth(core, request, str(b.get("password", "")))
+        cfg = {"uuid": uuid, "subdir": subdir, "sources": sources, "delete_extra": delete_extra}
+        s = F.settings(core)
+        s["media_sync"] = cfg
+        F.save_settings(core, s)
+        core.audit(request, "yedek.medya_ayar", f"{subdir} ({','.join(sources)})")
+        return web.json_response({"ok": True, "cfg": cfg})
+
+    async def api_media_run(request):
+        if media_lock.locked():
+            return F.bad("Medya eşitleme zaten sürüyor.", 409)
+        cfg = F.settings(core).get("media_sync") or {}
+        if not cfg.get("uuid") or not cfg.get("sources"):
+            return F.bad("Önce medya eşitleme hedefi ve klasörü seçin.")
+        if not shutil.which("rsync") and not F.DRYRUN:
+            return F.bad("Sunucuda 'rsync' kurulu değil (sudo apt install -y rsync).")
+        asyncio.create_task(_run_media_sync())
+        await asyncio.sleep(0.2)
+        return web.json_response({"ok": True})
+
     r.add_get("/api/backups/drives", api_drives)
     r.add_get("/api/backups/sshkey", api_sshkey)
     r.add_post("/api/backups/remote", api_remote_set)
     r.add_post("/api/backups/remote/test", api_remote_test)
     r.add_post("/api/backups/remote/sync", api_remote_sync)
+    r.add_get("/api/backups/encryption", api_enc_get)
+    r.add_post("/api/backups/encryption", api_enc_set)
+    r.add_post("/api/backups/encryption/key-token", api_enc_key_token)
+    r.add_get("/api/backups/encryption/key-download", api_enc_key_download)
+    r.add_get("/api/backups/media-sync", api_media_get)
+    r.add_post("/api/backups/media-sync/config", api_media_set)
+    r.add_post("/api/backups/media-sync/run", api_media_run)
     r.add_get("/api/backups/{name}/contents", api_backup_contents)
     r.add_post("/api/backups/{name}/restore", api_backup_restore)

@@ -168,7 +168,8 @@ def same_origin(request: web.Request) -> bool:
     return urlparse(origin).netloc == request.host
 
 
-PUBLIC = {"/api/ping", "/api/login", "/api/me"}
+PUBLIC = {"/api/ping", "/api/login", "/api/me", "/api/status-summary"}
+TOTP_CHALLENGES: dict[str, tuple[str, float]] = {}
 
 
 @web.middleware
@@ -186,7 +187,7 @@ async def guard(request: web.Request, handler):
     resp.headers.setdefault(
         "Content-Security-Policy",
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
-        "img-src 'self' data: blob:; connect-src 'self' wss: ws:; frame-ancestors 'none'",
+        "img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self'; connect-src 'self' wss: ws:; frame-ancestors 'none'",
     )
     if api:
         resp.headers["Cache-Control"] = "no-store"
@@ -213,25 +214,68 @@ async def api_login(request):
     try:
         body = await request.json()
         pw = str(body.get("password", ""))
+        chal = str(body.get("challenge", ""))
+        totp_code = str(body.get("totp_code", "")).strip()
     except Exception:
         return web.json_response({"error": "geçersiz istek"}, status=400)
-    ok = await asyncio.get_running_loop().run_in_executor(None, check_password, pw)
-    if not ok:
-        cnt += 1
-        FAILS[ip] = (cnt, time.time() + (300 if cnt >= 5 else 0))
-        audit(request, "giris.basarisiz", f"deneme {cnt}")
-        await asyncio.sleep(1)
-        return web.json_response({"error": "Parola hatalı."}, status=401)
+
+    now_t = time.time()
+    for k in [k for k, (_, exp) in TOTP_CHALLENGES.items() if exp < now_t]:
+        TOTP_CHALLENGES.pop(k, None)
+
+    core_mod = sys.modules[__name__]
+    totp_on = hasattr(core_mod, "totp_enabled") and core_mod.totp_enabled()
+
+    if chal:
+        c_rec = TOTP_CHALLENGES.get(chal)
+        if not c_rec or c_rec[0] != ip or c_rec[1] < now_t:
+            return web.json_response({"error": "Doğrulama süresi doldu; parolayı tekrar girin."}, status=401)
+        ok_2fa, kind_2fa = core_mod.totp_verify(totp_code) if totp_on else (True, "")
+        if not ok_2fa:
+            cnt += 1
+            FAILS[ip] = (cnt, time.time() + (300 if cnt >= 5 else 0))
+            audit(request, "giris.2fa_basarisiz", f"deneme {cnt}")
+            await asyncio.sleep(1)
+            return web.json_response({"error": "2FA doğrulama kodu hatalı."}, status=401)
+        TOTP_CHALLENGES.pop(chal, None)
+        if kind_2fa == "recovery":
+            audit(request, "giris.kurtarma_kodu")
+    else:
+        ok = await asyncio.get_running_loop().run_in_executor(None, check_password, pw)
+        if not ok:
+            cnt += 1
+            FAILS[ip] = (cnt, time.time() + (300 if cnt >= 5 else 0))
+            audit(request, "giris.basarisiz", f"deneme {cnt}")
+            await asyncio.sleep(1)
+            return web.json_response({"error": "Parola hatalı."}, status=401)
+        if totp_on:
+            if not totp_code:
+                chal_tok = secrets.token_urlsafe(24)
+                TOTP_CHALLENGES[chal_tok] = (ip, now_t + 180)
+                return web.json_response({"ok": False, "totp_required": True, "challenge": chal_tok})
+            ok_2fa, kind_2fa = core_mod.totp_verify(totp_code)
+            if not ok_2fa:
+                cnt += 1
+                FAILS[ip] = (cnt, time.time() + (300 if cnt >= 5 else 0))
+                audit(request, "giris.2fa_basarisiz", f"deneme {cnt}")
+                await asyncio.sleep(1)
+                return web.json_response({"error": "2FA doğrulama kodu hatalı."}, status=401)
+            if kind_2fa == "recovery":
+                audit(request, "giris.kurtarma_kodu")
+
     FAILS.pop(ip, None)
     audit(request, "giris.basarili")
     tok = secrets.token_urlsafe(32)
     SESSIONS[tok] = time.time() + SESSION_TTL
     now = int(time.time())
-    SESSION_META[tok] = {"ip": ip, "ua": request.headers.get("User-Agent", "")[:300], "t": now, "seen": now}
+    ua = request.headers.get("User-Agent", "")[:300]
+    SESSION_META[tok] = {"ip": ip, "ua": ua, "t": now, "seen": now}
     for old in [k for k, e in SESSIONS.items() if e < time.time()]:   # suresi dolanlari temizle
         SESSIONS.pop(old, None)
     for k in [k for k in SESSION_META if k not in SESSIONS]:
         SESSION_META.pop(k, None)
+    if hasattr(core_mod, "notify_panel_login"):
+        asyncio.create_task(core_mod.notify_panel_login(ip, ua[:80]))
     resp = web.json_response({"ok": True})
     resp.set_cookie("hl_session", tok, max_age=SESSION_TTL, httponly=True, secure=True, samesite="Strict", path="/")
     return resp
@@ -493,11 +537,14 @@ async def api_services(request):
         c = by[name]
         meta = SERVICES.get(name) or discovered_meta(c)
         st = stats.get(name, {})
+        from advparse import extract_container_version
         out.append({
             "name": name, **{k: meta[k] for k in ("label", "desc", "port", "critical")},
             "scheme": meta.get("scheme", "https"), "path": meta.get("path", ""),
             "state": c.get("State", "missing"),
             "status": c.get("Status", ""), "compose": "com.docker.compose.project.working_dir=" in (c.get("Labels") or ""),
+            "version": extract_container_version(c),
+            "image": (c.get("Image") or "").split("@", 1)[0] or None,
             "cpu": st.get("CPUPerc"), "mem": (st.get("MemUsage") or "").split("/")[0].strip() or None,
             "net_io": st.get("NetIO"), "block_io": st.get("BlockIO"), "pids": st.get("PIDs"),
             "update": SVC_UPDATES.get(name, {}).get("state"),
@@ -824,6 +871,12 @@ def make_app():
     import credentials
     import docker_ext
     import procs
+    import totp
+    import power_ext
+    import files_ext
+    import docker_adv
+    import net_ext
+    import telegram_bot
     features.register(app, sys.modules[__name__])
     backups_ext.register(app, sys.modules[__name__])
     catalog.register(app, sys.modules[__name__])
@@ -835,6 +888,12 @@ def make_app():
     credentials.register(app, sys.modules[__name__])
     procs.register(app, sys.modules[__name__])
     docker_ext.register(app, sys.modules[__name__])
+    totp.register(app, sys.modules[__name__])
+    power_ext.register(app, sys.modules[__name__])
+    files_ext.register(app, sys.modules[__name__])
+    docker_adv.register(app, sys.modules[__name__])
+    net_ext.register(app, sys.modules[__name__])
+    telegram_bot.register(app, sys.modules[__name__])
     r.add_get("/", index)
     r.add_static("/", WEB, follow_symlinks=False)
     app.cleanup_ctx.append(sampler)

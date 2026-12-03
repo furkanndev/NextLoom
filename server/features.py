@@ -33,12 +33,12 @@ DRYRUN = bool(os.environ.get("HLP_DRYRUN"))
 SUDO = ["sudo", "-n"]
 BK_SUDO = [] if os.environ.get("HLP_NO_SUDO") else SUDO
 USER = pwd.getpwuid(os.getuid()).pw_name
-NAME_RE = re.compile(r"^(?:nextloom|homelab)-\d{8}-\d{6}\.tar\.gz$")   # homelab-: eski yedekler
+NAME_RE = re.compile(r"^(?:nextloom|homelab)-\d{8}-\d{6}\.tar\.gz(?:\.enc)?$")   # homelab-: eski yedekler, .enc: sifreli yedekler
 DEFAULT_ITEMS = [EV / "vaultwarden-data", EV / "adguard-conf", EV / "caddy", EV / "docker-compose.yml", EV / ".env",
                  EV / "samba", EV / "syncthing-data" / "config", EV / "uptime-kuma-data", EV / "qbittorrent-config",
                  EV / "tailscale-data"]
 SYSTEM_ITEMS = [Path("/etc/ufw/user.rules"), Path("/etc/ufw/user6.rules")]   # panelin ekledigi guvenlik duvari kurallari
-PANEL_FILES = ("auth.json", "monitors.json", "servers.json", "settings.json", "apps.json")   # apps.json: kurulu uygulamalar + portlari
+PANEL_FILES = ("auth.json", "totp.json", "monitors.json", "servers.json", "settings.json", "apps.json", "custom_apps.json", "domains.json", "shares.json")   # apps.json: kurulu uygulamalar + portlari
 CRITICAL = ("caddy", "samba", "adguardhome")
 
 
@@ -96,7 +96,7 @@ async def sh(*cmd, timeout=20, stdin: str | None = None, sudo=False, mut=False):
     """Komut calistirir. DRYRUN'da yalnizca kaydeder (testler icin)."""
     argv = ([*SUDO] if sudo else []) + list(cmd)
     if DRYRUN and mut:
-        with open(os.environ.get("HLP_DRYLOG", "/tmp/hlp-dryrun.log"), "a") as f:
+        with open(os.environ.get("HLP_DRYLOG", "/tmp/nextloom-dryrun.log"), "a") as f:
             f.write(json.dumps({"argv": argv, "stdin": stdin}) + "\n")
         return 0, "(dry-run)"
     try:
@@ -403,15 +403,36 @@ def register(app, core):
             if BK_SUDO and not DRYRUN:
                 await sh("chown", f"{USER}:{USER}", str(gz), sudo=True, mut=True)
             os.chmod(gz, 0o600)
-            gz.replace(BACKUP_DIR / name)
+            enc_cfg = settings(core).get("backup_encrypt") or {}
+            key_file = core.DATA / "backup.key"
+            final_name = name
+            final_src = gz
+            if enc_cfg.get("enabled") and key_file.is_file():
+                job.update(step="Yedek şifreleniyor...")
+                enc_p = BACKUP_DIR / (name + ".part.enc")
+                if DRYRUN:
+                    enc_p.write_bytes(b"dry-run-enc")
+                else:
+                    rc_e, out_e = await sh(
+                        "openssl", "enc", "-aes-256-cbc", "-pbkdf2", "-iter", "100000", "-salt",
+                        "-in", str(gz), "-out", str(enc_p), "-pass", f"file:{key_file}",
+                        timeout=1800, mut=True,
+                    )
+                    if rc_e != 0:
+                        raise RuntimeError("Şifreleme başarısız: " + (out_e.strip()[-200:] or f"kod {rc_e}"))
+                gz.unlink(missing_ok=True)
+                os.chmod(enc_p, 0o600)
+                final_name = name + ".enc"
+                final_src = enc_p
+            final_src.replace(BACKUP_DIR / final_name)
             prune_old()
             job.update(state="done", step=None)
-            core.audit(request, "yedek.olusturuldu", f"{name} ({reason})") if request else core.audit_sys("yedek.olusturuldu", f"{name} ({reason})")
+            core.audit(request, "yedek.olusturuldu", f"{final_name} ({reason})") if request else core.audit_sys("yedek.olusturuldu", f"{final_name} ({reason})")
             if getattr(core, "backup_post_hook", None):
                 await core.backup_post_hook()
         except Exception as e:  # noqa: BLE001
             job.update(state="error", error=str(e)[:300], step=None)
-            for p in (tarp, gz):
+            for p in (tarp, gz, BACKUP_DIR / (name + ".part.enc")):
                 try:
                     p.unlink()
                 except OSError:
@@ -424,6 +445,8 @@ def register(app, core):
         total = sum(b["size"] for b in list_backups())
         return web.json_response({"items": list_backups(), "job": job, "auto_backup": s["auto_backup"], "retention": s["retention"],
                                   "auto_hour": s["auto_hour"], "dir": str(BACKUP_DIR), "total": total,
+                                  "encrypt_enabled": bool((s.get("backup_encrypt") or {}).get("enabled")),
+                                  "encrypt_key_set": (core.DATA / "backup.key").is_file(),
                                   "remote": s.get("backup_remote") or {"mode": "", "retention": 7},
                                   "sync": getattr(core, "backup_sync_state", {"state": "idle"}),
                                   "includes": [str(p) for p in main_items(core)],
@@ -437,6 +460,14 @@ def register(app, core):
         asyncio.create_task(do_backup("elle", request))
         await asyncio.sleep(0.2)
         return web.json_response({"ok": True})
+
+    async def trigger_backup(reason: str = "telegram") -> tuple[bool, str]:
+        if job["state"] == "running":
+            return False, "Yedekleme zaten sürüyor."
+        asyncio.create_task(do_backup(reason, None))
+        return True, "Yedekleme başlatıldı."
+
+    core.trigger_backup = trigger_backup
 
     async def backups_settings(request):
         b = await request.json()

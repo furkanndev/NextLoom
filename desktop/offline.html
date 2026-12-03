@@ -73,6 +73,17 @@
         <div class="cmd"><code id="cRun"></code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div></li>
       <li>Kurulum bitince ekranda yazan <b>https://...:18000</b> adresindeki IP'yi yukarıdaki 'Sunucu ekle' bölümüne girin; panel giriş ekranı açılır.</li>
     </ol>
+    <details style="margin-top:12px">
+      <summary class="small">Başlangıç ayarları ve yardım (güncelleme, güç yönetimi, SSH hatası)</summary>
+      <p class="small" style="margin-top:8px"><b>1. Sunucudaki tüm uygulamaları güncelleme:</b> Sistem paketlerini (apt) ve Docker Compose uygulamalarını tek seferde güncellemek için sunucu terminalinde çalıştırın (kurulumdan sonra paneldeki <i>Güncellemeler</i> ve <i>Servisler</i> sayfalarından da tek tıkla yapabilirsiniz):</p>
+      <div class="cmd"><code>sudo apt update &amp;&amp; sudo apt upgrade -y &amp;&amp; for d in ~/ev-sunucusu/apps/*/; do [ -f "$d/docker-compose.yml" ] &amp;&amp; docker compose -f "$d/docker-compose.yml" pull &amp;&amp; docker compose -f "$d/docker-compose.yml" up -d; done</code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div>
+      <p class="small" style="margin-top:10px"><b>2. Güç yönetimi (Power Management) — 7/24 uykusuz çalışma:</b> Dizüstü kapağı kapatıldığında uykuya geçmeyi ve boşta uyku/askıya alma modlarını kapatır (sunucuda bir kez çalıştırın):</p>
+      <div class="cmd"><code>sudo mkdir -p /etc/systemd/logind.conf.d &amp;&amp; printf '[Login]\nHandleLidSwitch=ignore\nHandleLidSwitchExternalPower=ignore\nHandleLidSwitchDocked=ignore\n' | sudo tee /etc/systemd/logind.conf.d/99-nextloom.conf &gt;/dev/null &amp;&amp; sudo systemctl restart systemd-logind &amp;&amp; sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target</code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div>
+      <p class="small" style="margin-top:10px"><b>3. SSH / ssh-keygen hatası çözümü:</b> Sunucuyu yeniden kurduysanız ve <code>REMOTE HOST IDENTIFICATION HAS CHANGED</code> hatası alıyorsanız Windows'ta eski anahtarı temizleyin:</p>
+      <div class="cmd"><code id="cKeygenFix"></code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div>
+      <p class="small" style="margin-top:6px">Windows'ta <code>ssh-keygen</code> klasör bulunamadı hatası verirse önce <code>.ssh</code> klasörünü oluşturup anahtar üretin:</p>
+      <div class="cmd"><code>if not exist "%USERPROFILE%\.ssh" mkdir "%USERPROFILE%\.ssh" &amp;&amp; ssh-keygen -t ed25519 -N "" -f "%USERPROFILE%\.ssh\id_ed25519"</code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div>
+    </details>
     <p class="small" style="margin-top:10px">Dosyayı yalnızca açmak (kurmadan) için: <code>bash dosya.run --extract</code>. Docker ve Caddy kurulum sırasında sunucunun internetinden indirilir.</p>
   </details>
   <p id="msg"></p>
@@ -91,7 +102,7 @@
   let bundleName = "nextloom.run";
   function cmds() {
     const ip = $("sIp").value.trim() || "SUNUCU_IP", u = $("sUser").value.trim() || "kullanici";
-    $("cScp").textContent = `scp ${bundleName} ${u}@${ip}:~`; $("cSsh").textContent = `ssh ${u}@${ip}`; $("cRun").textContent = `bash ${bundleName}`;
+    $("cScp").textContent = `scp ${bundleName} ${u}@${ip}:~`; $("cSsh").textContent = `ssh ${u}@${ip}`; $("cRun").textContent = `bash ${bundleName}`; $("cKeygenFix").textContent = `ssh-keygen -R ${ip}`;
   }
   document.querySelectorAll("button.cp").forEach((b) => {
     b.innerHTML = COPY_SVG;

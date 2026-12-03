@@ -52,7 +52,17 @@ function modal(title, body, actions) {
 const confirmBox = async (title, text, label = "Onayla", kind = "danger") => (await modal(title, h("p", {}, text), [{ label: "Vazgeç", value: "no" }, { label, value: "yes", kind }])) === "yes";
 
 /* ---------- giris ---------- */
-function showLogin(msg) { $("#app").hidden = true; $("#login").hidden = false; if (msg) $("#loginMsg").textContent = msg; $("#pw").focus(); stopAll(); }
+let loginChallenge = "";
+function showLogin(msg) {
+  loginChallenge = "";
+  const tw = $("#totpWrap"); if (tw) tw.hidden = true;
+  const tc = $("#totpCode"); if (tc) tc.value = "";
+  const pw = $("#pw"); if (pw) { pw.hidden = false; pw.required = true; }
+  $("#app").hidden = true; $("#login").hidden = false;
+  $("#loginMsg").textContent = tr(msg || "Panel parolanızı girin.");
+  if (pw) pw.focus();
+  stopAll();
+}
 async function boot() {
   translateStatic(document.body);
   const r = await fetch("/api/me", { credentials: "same-origin" }).then((x) => x.json()).catch(() => null);
@@ -63,11 +73,29 @@ async function boot() {
 }
 $("#loginForm").addEventListener("submit", async (e) => {
   e.preventDefault(); $("#loginErr").textContent = "";
-  const r = await api("/api/login", { json: { password: $("#pw").value } }).catch(() => null);
+  const payload = loginChallenge
+    ? { challenge: loginChallenge, totp_code: ($("#totpCode") && $("#totpCode").value) || "" }
+    : { password: $("#pw").value };
+  const r = await api("/api/login", { json: payload }).catch(() => null);
   if (!r) return;
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { $("#loginErr").textContent = j.error || "Giriş başarısız."; return; }
-  $("#pw").value = ""; enter();
+  if (!r.ok) {
+    $("#loginErr").textContent = j.error || tr("Giriş başarısız.");
+    if (r.status === 401 && loginChallenge && String(j.error || "").includes("süresi doldu")) showLogin(j.error);
+    return;
+  }
+  if (j.totp_required && j.challenge) {
+    loginChallenge = j.challenge;
+    const tw = $("#totpWrap"); if (tw) tw.hidden = false;
+    $("#pw").hidden = true; $("#pw").required = false;
+    $("#loginMsg").textContent = tr("Doğrulama uygulamanızdaki 6 haneli kodu veya kurtarma kodunu girin.");
+    if ($("#totpCode")) { $("#totpCode").value = ""; $("#totpCode").focus(); }
+    return;
+  }
+  loginChallenge = "";
+  $("#pw").value = "";
+  if ($("#totpCode")) $("#totpCode").value = "";
+  enter();
 });
 $("#logoutBtn").onclick = async () => { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); showLogin(); };
 
@@ -360,6 +388,7 @@ function showServices() { skeleton($("#svcGrid")); every(loadServices, 6000); if
 let svcBusy = new Set();
 async function loadServices() {
   const s = await api("/api/services").then((r) => r.json()).catch(() => null); if (!s) return;
+  window.LAST_SERVICES = s;
   const run = s.filter((x) => x.state === "running").length, upd = s.filter((x) => x.update === "available").length;
   $("#svMeta").textContent = `${run} / ${s.length} çalışıyor` + (upd ? ` · ${upd} güncelleme var` : "");
   if (svcDragging) return;   // surukleme sirasinda liste yenilenmesin
@@ -396,6 +425,7 @@ function svcCard(x, i) {
     x.update === "available" ? h("div", { class: "svc-upd", title: x.compose ? "Aşağıdaki 'İmajı güncelle' düğmesiyle güncelleyebilirsiniz." : "Bu konteyner docker compose ile yönetilmediği için panelden güncellenemez." },
       h("span", { class: "dot warn" }), "Yeni sürüm var") : null,
     h("div", { class: "res" }, on && x.cpu ? [h("span", {}, "CPU " + x.cpu), h("span", {}, "RAM " + (x.mem || "-")), x.net_io ? h("span", {}, "Ağ " + x.net_io) : null] : h("span", {}, x.status),
+      x.version ? h("span", { class: "svc-ver", title: x.image || "Sürüm" }, x.version) : null,
       x.port ? h("span", { class: "svc-port" }, "Port " + x.port) : null),
     h("div", { class: "acts" },
       url && on ? h("a", { class: "btn small primary", href: url, target: "_blank", rel: "noopener" }, "Aç") : null,
@@ -404,6 +434,7 @@ function svcCard(x, i) {
     h("div", { class: "acts sub" },
       x.name === "samba" && typeof helpGo === "function" ? h("button", { class: "btn small ghost", title: `smb://${location.hostname}/NextLoom-Downloads`, onclick: () => helpGo("samba") }, "Nasıl bağlanırım?") : null,
       h("button", { class: "btn small ghost", disabled: missing, onclick: () => showLogs(x) }, "Loglar"),
+      on && window.openContainerShell ? h("button", { class: "btn small ghost", disabled: busy, onclick: () => window.openContainerShell(x.name) }, "Kabuk") : null,
       h("button", { class: "btn small ghost", disabled: missing, onclick: () => openSvcDetails(x) }, "Detay / Ayar"),
       x.compose ? h("button", { class: "btn small " + (x.update === "available" ? "primary" : "ghost"), disabled: busy, onclick: () => svcImageUpdate(x) }, "İmajı güncelle") : null,
       PAGES.svcPassword ? h("button", { class: "btn small ghost", disabled: missing, onclick: () => PAGES.svcPassword(x) }, "Parola") : null));
@@ -479,11 +510,13 @@ async function showLogs(x) {
   await p; stop();
 }
 async function openSvcDetails(x) {
-  const [insp, cfg] = await Promise.all([
+  const [insp, cfg, rbRes] = await Promise.all([
     api(`/api/services/${x.name}/inspect`).then((r) => r.ok ? r.json() : null).catch(() => null),
     x.compose ? api(`/api/services/${x.name}/config`).then((r) => r.ok ? r.json() : null).catch(() => null) : Promise.resolve(null),
+    x.compose ? api("/api/svcrollback").then((r) => r.ok ? r.json() : null).catch(() => null) : Promise.resolve(null),
   ]);
   if (!insp) { toast("Konteyner bilgisi alınamadı."); return; }
+  const rbInfo = rbRes && rbRes.items && rbRes.items[x.name] && rbRes.items[x.name].available ? rbRes.items[x.name] : null;
 
   let curTab = "inspect";
   const bodyBox = h("div", {});
@@ -543,8 +576,21 @@ async function openSvcDetails(x) {
     h("button", { type: "button", class: "btn small ghost", onclick: (ev) => { curTab = "config"; ev.target.className = "btn small primary"; ev.target.previousSibling.className = "btn small ghost"; renderTab(); } }, "Ayar / .env")) : null;
 
   renderTab();
-  const acts = cfg && cfg.compose ? [{ label: "Ayarları kaydet", value: "save", kind: "primary" }, { label: "Kapat", value: "close" }] : [{ label: "Kapat", value: "close" }];
+  const acts = [
+    ...(rbInfo ? [{ label: "Önceki sürüme dön", value: "rollback", kind: "danger" }] : []),
+    ...(cfg && cfg.compose ? [{ label: "Ayarları kaydet", value: "save", kind: "primary" }] : []),
+    { label: "Kapat", value: "close" },
+  ];
   const choice = await modal(`${x.label} — Detay`, [tabBar, bodyBox], acts);
+  if (choice === "rollback") {
+    const pw = await askPassword(`${x.label} önceki sürüme döndürülsün mü?`, `Güncelleme öncesi imaja (${rbInfo.prev_ref}) geri dönülür.`);
+    if (!pw) return;
+    toast("Geri alınıyor...");
+    const r = await postJson(`/api/svcrollback/${x.name}`, { password: pw });
+    toast(r.ok ? `${x.label}: önceki sürüme döndürüldü` : (r.error || "Geri alma başarısız"));
+    loadServices();
+    return;
+  }
   if (choice !== "save") return;
 
   const envPayload = envInputs.map(([k, v]) => ({ key: k.value.trim(), value: v.value })).filter((e) => e.key);

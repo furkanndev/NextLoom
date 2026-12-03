@@ -26,9 +26,15 @@ echo %SERVER_NAME% (%SERVER_USER%@%SERVER_IP%) sunucusuna tek tıkla şifresiz b
 echo.
 echo [1/3] SSH Anahtar Çifti Kontrol Ediliyor...
 
+if not exist "%USERPROFILE%\.ssh" mkdir "%USERPROFILE%\.ssh"
 if not exist "%USERPROFILE%\.ssh\id_ed25519" (
     echo       - Yeni ED25519 anahtarı üretiliyor...
     ssh-keygen -t ed25519 -N "" -f "%USERPROFILE%\.ssh\id_ed25519" -q
+    if %ERRORLEVEL% neq 0 (
+        echo [HATA] ssh-keygen başarısız oldu. OpenSSH Client kurulu olduğundan emin olun.
+        pause
+        exit /b 1
+    )
 ) else (
     echo       - Mevcut SSH anahtarı bulundu.
 )
@@ -39,6 +45,15 @@ echo       (Lütfen sorulduğunda sunucu Linux kullanıcı şifrenizi girin)
 echo.
 
 type "%USERPROFILE%\.ssh\id_ed25519.pub" | ssh -o StrictHostKeyChecking=accept-new %SERVER_USER%@%SERVER_IP% "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+if %ERRORLEVEL% neq 0 (
+    echo.
+    echo [UYARI] Bağlantı başarısız. Sunucu yeniden kurulduysa 'REMOTE HOST IDENTIFICATION HAS CHANGED' hatası olabilir.
+    set /p FIX_KEY=Eski sunucu anahtarı temizlenip (ssh-keygen -R %SERVER_IP%) tekrar denensin mi? (E/H): 
+    if /i "%FIX_KEY%"=="E" (
+        ssh-keygen -R %SERVER_IP%
+        type "%USERPROFILE%\.ssh\id_ed25519.pub" | ssh -o StrictHostKeyChecking=accept-new %SERVER_USER%@%SERVER_IP% "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+    )
+)
 
 echo.
 echo [3/3] Şifresiz Bağlantı Doğrulanıyor...

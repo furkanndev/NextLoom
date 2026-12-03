@@ -40,6 +40,11 @@ if ! command -v python3 >/dev/null || ! python3 -c 'import aiohttp' 2>/dev/null;
   sudo apt-get update -qq || true
   sudo DEBIAN_FRONTEND=noninteractive apt-get install -y python3 python3-aiohttp
 fi
+if command -v apt-get >/dev/null; then
+  for pkg in openssl rsync; do
+    command -v "$pkg" >/dev/null || sudo DEBIAN_FRONTEND=noninteractive apt-get install -y "$pkg" || true
+  done
+fi
 
 if [ "$DO_SUDO" = 1 ]; then
   say "Parolasiz sudo ayari (panelin servis, Docker ve guc islemleri icin gerekir)"
@@ -78,8 +83,8 @@ if [ "$DO_CADDY" = 1 ]; then
 fi
 if [ -n "$CADDYFILE" ]; then
   if grep -q "^$LAN_IP:$PUBPORT" "$CADDYFILE" 2>/dev/null; then echo "Caddyfile'da panel blogu zaten var."; else
-    cp "$CADDYFILE" "$CADDYFILE.bak-hlpanel"; { echo; block; } >> "$CADDYFILE"
-    echo "Blok eklendi (yedek: $CADDYFILE.bak-hlpanel). Uygulamak icin: docker restart caddy"
+    cp "$CADDYFILE" "$CADDYFILE.bak-nextloom"; { echo; block; } >> "$CADDYFILE"
+    echo "Blok eklendi (yedek: $CADDYFILE.bak-nextloom). Uygulamak icin: docker restart caddy"
   fi
 fi
 

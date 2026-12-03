@@ -13,10 +13,14 @@ import ssl
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 from pathlib import Path
 from urllib.parse import urlparse
 
 import webview
+
+from tray_win import WinTray
 
 APP_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 try:
@@ -272,6 +276,19 @@ class Api:
 
 
 window = None
+tray = None
+exiting = False
+tray_notified_once = False
+
+
+def show_window():
+    if not window:
+        return
+    try:
+        window.show()
+        window.restore()
+    except Exception:
+        pass
 
 
 def on_loaded():
@@ -288,15 +305,101 @@ def on_loaded():
 
 
 def main():
-    global window
+    global window, tray, exiting
+    api = Api()
     state = probe()
     start = base_url() if state == "ok" else (APP_DIR / "offline.html").as_uri()
-    window = webview.create_window(f"NextLoom v{VERSION}", start, js_api=Api(), width=1280, height=820,
+    window = webview.create_window(f"NextLoom v{VERSION}", start, js_api=api, width=1280, height=820,
                                    min_size=(900, 600), background_color="#0f141c")
     window.events.loaded += on_loaded
+
+    def quit_app():
+        global exiting
+        exiting = True
+        if tray:
+            tray.stop()
+        try:
+            window.destroy()
+        except Exception:
+            pass
+
+    def build_tray_menu():
+        p = cur()
+        srvs = [
+            {
+                "label": f"{s['name']} ({s['server_ip']})",
+                "checked": idx == CFG["active"],
+                "action": (lambda i=idx: (api.switch(i), show_window())),
+            }
+            for idx, s in enumerate(CFG["servers"])
+        ]
+        items = [{"label": "Paneli Aç", "action": show_window}]
+        if srvs:
+            items.append({"label": "Sunucu Değiştir", "submenu": srvs})
+        items.append("-")
+        if p and p.get("mac"):
+            items.append({"label": "Sunucuyu Uyandır (WoL)", "action": lambda: (api.wake(), tray and tray.notify("Wake-on-LAN", f"{p['name']} için uyandırma paketi gönderildi."))})
+        if p:
+            items.append({"label": "Uzak Masaüstü (RDP)", "action": api.rdp})
+            if p.get("ssh_user"):
+                items.append({"label": "Ağ Sürücüsünü Bağla", "action": api.mount})
+        items.extend(["-", {"label": "Çıkış", "action": quit_app}])
+        return items
+
+    ico = APP_DIR / "icon.ico"
+    if not ico.is_file():
+        ico = Path(__file__).resolve().parent / "icon.ico"
+    tray = WinTray(ico, f"NextLoom v{VERSION}", build_tray_menu, show_window)
+    tray.start()
+
+    def on_closing():
+        global tray_notified_once
+        if exiting or not tray or not tray.hwnd:
+            return True
+        try:
+            window.hide()
+            if not tray_notified_once:
+                tray_notified_once = True
+                tray.notify("NextLoom", "Arka planda sistem tepsisinde çalışmaya devam ediyor.")
+            return False
+        except Exception:
+            return True
+
+    window.events.closing += on_closing
+
+    def health_monitor():
+        last = state
+        while not exiting:
+            time.sleep(20)
+            if exiting:
+                break
+            p = cur()
+            if not p:
+                continue
+            now_st = probe()
+            if now_st != last:
+                if now_st == "ok" and last == "offline":
+                    if tray:
+                        tray.notify("Sunucu Çevrimiçi", f"{p['name']} ({p['server_ip']}) erişilebilir.")
+                    try:
+                        u = window.get_current_url() or ""
+                        if "offline.html" in u and base_url():
+                            window.load_url(base_url())
+                    except Exception:
+                        pass
+                elif now_st == "offline" and last == "ok":
+                    if tray:
+                        tray.notify("Bağlantı Kesildi", f"{p['name']} ({p['server_ip']}) yanıt vermiyor.")
+                last = now_st
+
+    threading.Thread(target=health_monitor, daemon=True).start()
+
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = True
     webview.settings["ALLOW_DOWNLOADS"] = True
     webview.start(gui="edgechromium", storage_path=str(CFG_DIR / "webview"), private_mode=False)
+    exiting = True
+    if tray:
+        tray.stop()
 
 
 if __name__ == "__main__":

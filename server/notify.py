@@ -1,15 +1,18 @@
 """NextLoom - uyari esikleri ve bildirimler (ntfy, Telegram, genel webhook)."""
 import asyncio
+import datetime as dt
 import ipaddress
 import json
+import re
 import socket
 import time
 from pathlib import Path
 from urllib.parse import urlparse
 
-from aiohttp import ClientSession, ClientTimeout, TCPConnector, web
-
-import features as F
+try:
+    from aiohttp import ClientSession, ClientTimeout, TCPConnector, web
+except ImportError:  # Windows test ortaminda aiohttp olmayabilir
+    ClientSession = ClientTimeout = TCPConnector = web = None  # type: ignore[assignment]
 
 DEFAULTS = {
     "disk_warn": 80, "disk_bad": 90, "temp_warn": 75, "temp_bad": 85, "mem_warn": 92,
@@ -21,6 +24,26 @@ RANGES = {
 }
 KINDS = ("", "ntfy", "telegram", "webhook")
 COOLDOWN = 6 * 3600
+_HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
+
+
+def in_quiet_hours(cfg: dict, now: dt.datetime | None = None) -> bool:
+    """Return True if quiet hours are enabled and current local time falls inside [start, end)."""
+    if not cfg.get("quiet_enabled"):
+        return False
+    s = str(cfg.get("quiet_start") or "23:00")
+    e = str(cfg.get("quiet_end") or "08:00")
+    ms, me = _HHMM_RE.match(s), _HHMM_RE.match(e)
+    if not ms or not me:
+        return False
+    cur_m = (now or dt.datetime.now()).hour * 60 + (now or dt.datetime.now()).minute
+    sm = int(ms.group(1)) * 60 + int(ms.group(2))
+    em = int(me.group(1)) * 60 + int(me.group(2))
+    if sm == em:
+        return False
+    if sm < em:
+        return sm <= cur_m < em
+    return cur_m >= sm or cur_m < em
 
 
 def _safe_url(url: str) -> bool:
@@ -47,6 +70,8 @@ def _lan_target(url: str) -> bool:
 
 
 def register(app, core):
+    import features as F
+
     r = app.router
     DATA = core.DATA
     sent: dict[str, float] = {}
@@ -105,11 +130,14 @@ def register(app, core):
                     cfg = load().get("notify") or {}
                     if cfg.get("kind"):
                         alerts = await core.compute_alerts()
+                        quiet = in_quiet_hours(cfg)
                         now = time.time()
                         keys = set()
                         for a in alerts:
                             k = a["title"]
                             keys.add(k)
+                            if quiet and a.get("level") != "bad":
+                                continue
                             if now - sent.get(k, 0) > COOLDOWN:
                                 ok, _ = await send(cfg, f"{core.socket.gethostname()}: {a['title']}", a["detail"] or a["title"])
                                 if ok:
@@ -130,7 +158,21 @@ def register(app, core):
     async def api_get(request):
         d = load()
         n = d.get("notify") or {}
-        return web.json_response({"thresholds": thresholds(), "kind": n.get("kind", ""), "url": n.get("url", ""), "chat": n.get("chat", ""), "token_set": bool(n.get("token"))})
+        return web.json_response({
+            "thresholds": thresholds(),
+            "kind": n.get("kind", ""),
+            "url": n.get("url", ""),
+            "chat": n.get("chat", ""),
+            "token_set": bool(n.get("token")),
+            "bot_enabled": bool(n.get("bot_enabled", False)),
+            "quiet_enabled": bool(n.get("quiet_enabled", False)),
+            "quiet_start": n.get("quiet_start", "23:00"),
+            "quiet_end": n.get("quiet_end", "08:00"),
+            "notify_login": bool(n.get("notify_login", False)),
+            "weekly_enabled": bool(n.get("weekly_enabled", False)),
+            "weekly_day": int(n.get("weekly_day", 6)),
+            "weekly_hour": int(n.get("weekly_hour", 20)),
+        })
 
     async def api_set(request):
         b = await request.json()
@@ -150,8 +192,32 @@ def register(app, core):
         kind = b.get("kind", "")
         if kind not in KINDS:
             return F.bad("Geçersiz kanal.")
+        qs = str(b.get("quiet_start") or "23:00").strip()
+        qe = str(b.get("quiet_end") or "08:00").strip()
+        if not _HHMM_RE.match(qs) or not _HHMM_RE.match(qe):
+            return F.bad("Sessiz saat biçimi SS:DD olmalı (örn. 23:00).")
+        try:
+            wday = int(b.get("weekly_day", 6))
+            whour = int(b.get("weekly_hour", 20))
+        except (TypeError, ValueError):
+            return F.bad("Haftalık özet gün/saati geçersiz.")
+        if not 0 <= wday <= 6 or not 0 <= whour <= 23:
+            return F.bad("Haftalık özet günü 0-6, saati 0-23 arasında olmalı.")
         old = d.get("notify") or {}
-        n = {"kind": kind, "url": str(b.get("url", ""))[:300], "chat": str(b.get("chat", ""))[:60], "token": str(b.get("token", "")).strip()[:200] or old.get("token", "")}
+        n = {
+            "kind": kind,
+            "url": str(b.get("url", ""))[:300],
+            "chat": str(b.get("chat", ""))[:60],
+            "token": str(b.get("token", "")).strip()[:200] or old.get("token", ""),
+            "bot_enabled": bool(b.get("bot_enabled", False)),
+            "quiet_enabled": bool(b.get("quiet_enabled", False)),
+            "quiet_start": qs,
+            "quiet_end": qe,
+            "notify_login": bool(b.get("notify_login", False)),
+            "weekly_enabled": bool(b.get("weekly_enabled", False)),
+            "weekly_day": wday,
+            "weekly_hour": whour,
+        }
         if kind in ("ntfy", "webhook") and not _safe_url(n["url"]):
             return F.bad("Adres http(s):// ile başlamalı ve geçerli olmalı.")
         d["thresholds"], d["notify"] = th, n
@@ -159,10 +225,12 @@ def register(app, core):
         core.audit(request, "ayar.bildirim", kind or "kapalı")
         return web.json_response({"ok": True})
 
-    async def notify_send(title: str, text: str) -> bool:
+    async def notify_send(title: str, text: str, urgent: bool = False) -> bool:
         """Diger modullerin (otomatik guncelleme ...) bildirim gondermesi; kanal secili degilse sessizce gecer."""
         cfg = load().get("notify") or {}
         if not cfg.get("kind"):
+            return False
+        if not urgent and in_quiet_hours(cfg):
             return False
         ok, info = await send(cfg, f"{core.socket.gethostname()}: {title}", text)
         if not ok:

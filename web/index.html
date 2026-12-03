@@ -25,6 +25,9 @@
     <p id="loginMsg" class="muted">Panel parolanızı girin.</p>
     <input type="text" name="username" value="panel" autocomplete="username" hidden>
     <input id="pw" type="password" name="password" autocomplete="current-password" placeholder="Parola" required autofocus>
+    <div id="totpWrap" hidden>
+      <input id="totpCode" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="6 haneli doğrulama veya kurtarma kodu">
+    </div>
     <button class="btn primary" type="submit">Giriş yap</button>
     <p id="loginErr" class="err" role="alert"></p>
     <p class="muted small center"><a href="/ca.crt">Güvenlik uyarısı mı alıyorsunuz? Sertifikayı indirin</a></p>
@@ -91,6 +94,7 @@
         <label class="inline">Yazı tipi <select id="termFont"></select></label>
         <button class="btn ghost small" id="termFull" title="Terminali tam ekran yapar (Esc ile çıkılır)">Tam ekran</button>
       </div>
+      <div id="termTabs" class="term-tabs" role="tablist" aria-label="Terminal sekmeleri"></div>
       <div id="term" class="term"></div>
       <div id="termKeys" class="term-keys" role="toolbar" aria-label="Özel tuşlar"></div>
     </section>
@@ -187,12 +191,16 @@
 <script src="/i18n2.js"></script>
 <script src="/i18n3.js"></script>
 <script src="/i18n4.js"></script>
+<script src="/i18n5.js"></script>
 <script src="/icons.js"></script>
 <script src="/app.js"></script>
+<script src="/term_tabs.js"></script>
+<script src="/files_ui.js"></script>
 <script src="/pages.js"></script>
 <script src="/pages2.js"></script>
 <script src="/pages3.js"></script>
 <script src="/pages4.js"></script>
+<script src="/pages5.js"></script>
 <script src="/help.js"></script>
 <script src="/help2.js"></script>
 <script src="/help3.js"></script>
@@ -201,6 +209,8 @@
 <script src="/help7.js"></script>
 <script src="/help5.js"></script>
 <script src="/help_en.js"></script>
+<script src="/help8.js"></script>
+<script src="/card_info.js"></script>
 <script src="/boot.js"></script>
 </body>
 </html>
