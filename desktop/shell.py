@@ -21,6 +21,7 @@ from urllib.parse import urlparse
 import webview
 
 from tray_win import WinTray
+from wizard import Wizard
 
 APP_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 try:
@@ -149,6 +150,98 @@ def bundle_file():
 
 class Api:
     """Arayuze acilan yerel islemler. Sunucu bilgisi yalnizca dogrulanmis profillerden gelir."""
+
+    # ---------- kurulum sihirbazi (wizard.html) ----------
+    _wiz = None
+
+    def _w(self) -> Wizard:
+        if self._wiz is None:
+            self._wiz = Wizard(CFG_DIR, bundle_file())
+        return self._wiz
+
+    def open_wizard(self):
+        window.load_url((APP_DIR / "wizard.html").as_uri())
+        return True
+
+    def close_wizard(self):
+        window.load_url(base_url() if probe() == "ok" else (APP_DIR / "offline.html").as_uri())
+        return True
+
+    def wiz_state(self):
+        return self._w().state()
+
+    def wiz_reset(self):
+        return self._w().reset()
+
+    def wiz_connect_start(self, host, user):
+        return self._w().connect_start(host, user)
+
+    def wiz_connect_check(self):
+        return self._w().connect_check()
+
+    def wiz_forget_host_key(self):
+        return self._w().forget_host_key()
+
+    def wiz_start(self, step, params=None):
+        return self._w().start(step, params)
+
+    def wiz_status(self, step):
+        return self._w().status(step)
+
+    def wiz_skip(self, step):
+        self._w().mark(step)
+        return self._w().state()
+
+    def wiz_ip_info(self):
+        return self._w().ip_info()
+
+    def wiz_ip_apply(self, ip, prefix, gateway, dns):
+        return self._w().ip_apply(ip, prefix, gateway, dns)
+
+    def wiz_set_password(self, password):
+        return self._w().set_panel_password(password)
+
+    def wiz_pick_backup(self):
+        try:
+            kind = getattr(webview, "FileDialog", None)
+            kind = kind.OPEN if kind else webview.OPEN_DIALOG
+            found = window.create_file_dialog(kind)
+        except Exception as e:   # noqa: BLE001
+            return {"ok": False, "error": "Dosya penceresi açılamadı: " + str(e)[:120]}
+        if not found:
+            return {"ok": False, "error": ""}
+        return self._w().upload_backup(found if isinstance(found, str) else found[0])
+
+    def wiz_plan(self):
+        return self._w().restore_plan()
+
+    def wiz_firewall_rules(self):
+        return self._w().firewall_rules()
+
+    def wiz_verify(self):
+        return self._w().verify()
+
+    def wiz_finish(self):
+        """Sertifikayi bu bilgisayara ekler, sunucuyu listeye kaydeder ve paneli acar."""
+        w = self._w()
+        if not w.target:
+            return {"ok": False, "error": "Önce Bağlan adımını tamamlayın."}
+        cert = w.root_cert()
+        warning = ""
+        if cert["ok"]:
+            tmp = Path(tempfile.mkdtemp(prefix="nlcert_")) / "root.crt"
+            tmp.write_text(cert["pem"], encoding="ascii")
+            add = subprocess.run(["certutil", "-user", "-addstore", "-f", "Root", str(tmp)], capture_output=True, text=True, creationflags=NO_WINDOW)
+            warning = "" if add.returncode == 0 else "Windows sertifikayı eklemedi."
+        else:
+            warning = cert["error"]
+        r = self.add_server({"name": w.target.host, "server_ip": w.target.host, "ssh_user": w.target.user})
+        if not r["ok"]:
+            return r
+        if probe() == "ok":
+            window.load_url(base_url())
+            return {"ok": True}
+        return {"ok": False, "error": warning or "Panele henüz ulaşılamıyor; birkaç saniye sonra tekrar deneyin."}
 
     def app_version(self):
         return VERSION

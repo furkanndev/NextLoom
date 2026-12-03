@@ -289,6 +289,18 @@ class Wizard:
         res = self._json(r)
         return {"ok": True, "name": name, **res} if res else self._fail(r, "Yedek incelenemedi.")
 
+    def firewall_rules(self) -> dict:
+        r = self._ssh(["bash", f"{REMOTE}/firewall.sh", "show"], timeout=30)
+        return {"ok": True, "rules": r.stdout.strip()} if r.returncode == 0 else self._fail(r)
+
+    def root_cert(self) -> dict:
+        """Calisan caddy konteynerinin dahili CA sertifikasi (herkese acik kisim)."""
+        r = self._ssh(["sh", "-c", "d=$(docker inspect caddy --format '{{range .Mounts}}{{if eq .Destination \"/data\"}}{{.Source}}{{end}}{{end}}') "
+                                   "&& sudo -n cat \"$d/caddy/pki/authorities/local/root.crt\""], timeout=30)
+        if r.returncode != 0 or "BEGIN CERTIFICATE" not in r.stdout:
+            return self._fail(r, "Sertifika alınamadı.")
+        return {"ok": True, "pem": r.stdout}
+
     def verify(self) -> dict:
         r = self._ssh(["sh", "-c", "docker ps -a --format '{{.Names}}|{{.Status}}' 2>/dev/null; echo ---; "
                                    "systemctl is-active nextloom; curl -s -m 8 -o /dev/null -w '%{http_code}' http://127.0.0.1:8765/api/ping"])

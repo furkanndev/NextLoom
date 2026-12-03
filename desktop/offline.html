@@ -54,37 +54,14 @@
     </form>
   </details>
   <details id="setupBox">
-    <summary>Yeni sunucu kur (Ubuntu / Debian)</summary>
-    <p style="margin-top:8px">Bu uygulamanın içinde sunucu paneli kurulum dosyası gömülüdür; proje klasörü olmasa da yeni bir sunucuya kurabilirsiniz.</p>
-    <form class="grid" style="margin-top:10px" onsubmit="return false">
-      <label>Sunucu adresi (IP)<input id="sIp" placeholder="192.168.1.20" autocomplete="off"></label>
-      <label>Sunucudaki kullanıcı adı<input id="sUser" placeholder="kullanici" autocomplete="off"></label>
-    </form>
+    <summary>Yeni sunucu kur ya da yedekten geri yükle</summary>
+    <p style="margin-top:8px">Sihirbaz; güncelleme, Docker, sabit IP, panel kurulumu, yedekten geri yükleme ve güvenlik duvarını komut yazmadan yapar.</p>
+    <div class="row" style="margin-top:10px"><button class="p" id="wizard">Kurulum sihirbazını aç</button></div>
     <ol class="steps">
-      <li>Sunucuda Ubuntu 22.04+ ya da Debian 12 kurulu ve ağda olsun. SSH'nin açık olduğundan emin olun:
-        <div class="cmd"><code>sudo apt install -y openssh-server</code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div></li>
-      <li>Kurulum dosyasını bu bilgisayara kaydedin:
-        <div class="row" style="margin-top:6px"><button class="p" id="saveBundle">Kurulum dosyasını kaydet</button></div>
-        <p class="small" id="bundleInfo"></p></li>
-      <li>Dosyayı sunucuya gönderin (PowerShell ya da Komut İstemi'nde, dosyayı kaydettiğiniz klasörde):
-        <div class="cmd"><code id="cScp"></code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div></li>
-      <li>Sunucuya bağlanıp kurulumu çalıştırın. Sunucu kullanıcı parolanızı (sudo için) ve panel için yeni bir parola (en az 10 karakter) sorar:
-        <div class="cmd"><code id="cSsh"></code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div>
-        <div class="cmd"><code id="cRun"></code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div></li>
-      <li>Kurulum bitince ekranda yazan <b>https://...:18000</b> adresindeki IP'yi yukarıdaki 'Sunucu ekle' bölümüne girin; panel giriş ekranı açılır.</li>
+      <li>Sunucuya Linux Mint, Ubuntu 22.04+ ya da Debian 12 kurun ve ağa bağlayın.</li>
+      <li>Sunucunun kendi ekranında bir kez Terminal açıp SSH'yi kurun:<br><code>sudo apt install -y openssh-server</code></li>
+      <li>Sunucunun IP adresini öğrenin (<code>hostname -I</code>) ve sihirbazı açın.</li>
     </ol>
-    <details style="margin-top:12px">
-      <summary class="small">Başlangıç ayarları ve yardım (güncelleme, güç yönetimi, SSH hatası)</summary>
-      <p class="small" style="margin-top:8px"><b>1. Sunucudaki tüm uygulamaları güncelleme:</b> Sistem paketlerini (apt) ve Docker Compose uygulamalarını tek seferde güncellemek için sunucu terminalinde çalıştırın (kurulumdan sonra paneldeki <i>Güncellemeler</i> ve <i>Servisler</i> sayfalarından da tek tıkla yapabilirsiniz):</p>
-      <div class="cmd"><code>sudo apt update &amp;&amp; sudo apt upgrade -y &amp;&amp; for d in ~/ev-sunucusu/apps/*/; do [ -f "$d/docker-compose.yml" ] &amp;&amp; docker compose -f "$d/docker-compose.yml" pull &amp;&amp; docker compose -f "$d/docker-compose.yml" up -d; done</code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div>
-      <p class="small" style="margin-top:10px"><b>2. Güç yönetimi (Power Management) — 7/24 uykusuz çalışma:</b> Dizüstü kapağı kapatıldığında uykuya geçmeyi ve boşta uyku/askıya alma modlarını kapatır (sunucuda bir kez çalıştırın):</p>
-      <div class="cmd"><code>sudo mkdir -p /etc/systemd/logind.conf.d &amp;&amp; printf '[Login]\nHandleLidSwitch=ignore\nHandleLidSwitchExternalPower=ignore\nHandleLidSwitchDocked=ignore\n' | sudo tee /etc/systemd/logind.conf.d/99-nextloom.conf &gt;/dev/null &amp;&amp; sudo systemctl restart systemd-logind &amp;&amp; sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target</code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div>
-      <p class="small" style="margin-top:10px"><b>3. SSH / ssh-keygen hatası çözümü:</b> Sunucuyu yeniden kurduysanız ve <code>REMOTE HOST IDENTIFICATION HAS CHANGED</code> hatası alıyorsanız Windows'ta eski anahtarı temizleyin:</p>
-      <div class="cmd"><code id="cKeygenFix"></code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div>
-      <p class="small" style="margin-top:6px">Windows'ta <code>ssh-keygen</code> klasör bulunamadı hatası verirse önce <code>.ssh</code> klasörünü oluşturup anahtar üretin:</p>
-      <div class="cmd"><code>if not exist "%USERPROFILE%\.ssh" mkdir "%USERPROFILE%\.ssh" &amp;&amp; ssh-keygen -t ed25519 -N "" -f "%USERPROFILE%\.ssh\id_ed25519"</code><button type="button" class="cp" title="Kopyala" aria-label="Kopyala"></button></div>
-    </details>
-    <p class="small" style="margin-top:10px">Dosyayı yalnızca açmak (kurmadan) için: <code>bash dosya.run --extract</code>. Docker ve Caddy kurulum sırasında sunucunun internetinden indirilir.</p>
   </details>
   <p id="msg"></p>
 </main>
@@ -98,26 +75,6 @@
     ok: ["Sunucu hazır", "Panel açılıyor...", "ok"],
   };
 
-  const COPY_SVG = '<svg viewBox="0 0 24 24"><path d="M9 9h11v11H9z M5 15V4h11"/></svg>', OK_SVG = '<svg viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>';
-  let bundleName = "nextloom.run";
-  function cmds() {
-    const ip = $("sIp").value.trim() || "SUNUCU_IP", u = $("sUser").value.trim() || "kullanici";
-    $("cScp").textContent = `scp ${bundleName} ${u}@${ip}:~`; $("cSsh").textContent = `ssh ${u}@${ip}`; $("cRun").textContent = `bash ${bundleName}`; $("cKeygenFix").textContent = `ssh-keygen -R ${ip}`;
-  }
-  document.querySelectorAll("button.cp").forEach((b) => {
-    b.innerHTML = COPY_SVG;
-    b.onclick = async () => { try { await navigator.clipboard.writeText(b.parentElement.querySelector("code").textContent); b.innerHTML = OK_SVG; setTimeout(() => (b.innerHTML = COPY_SVG), 1400); } catch { $("msg").textContent = "Kopyalanamadı; komutu elle seçin."; } };
-  });
-  $("sIp").oninput = $("sUser").oninput = cmds; cmds();
-  $("saveBundle").onclick = async () => {
-    const r = await api.save_bundle();
-    if (r.ok) { bundleName = r.name; cmds(); $("bundleInfo").textContent = "Kaydedildi: " + r.path; } else if (r.error) $("bundleInfo").textContent = r.error;
-  };
-  async function loadBundle() {
-    const b = await api.bundle_info();
-    if (b) { bundleName = b.name; cmds(); $("bundleInfo").textContent = `${b.name} (${Math.round(b.size / 1024)} KB)`; }
-    else { $("saveBundle").disabled = true; $("bundleInfo").textContent = "Bu uygulama sürümünde gömülü kurulum dosyası yok; dosyayı proje klasöründen (dist/linux) alın."; }
-  }
   async function load() {
     const s = await api.servers();
     $("pick").hidden = !s.servers.length;
@@ -133,7 +90,8 @@
       if (s === "ok") { clearInterval(timer); await api.go(); }
     } finally { busy = false; }
   }
-  addEventListener("pywebviewready", async () => { api = window.pywebview.api; await loadBundle(); await load(); check(); timer = setInterval(check, 5000); });
+  addEventListener("pywebviewready", async () => { api = window.pywebview.api; await load(); check(); timer = setInterval(check, 5000); });
+  $("wizard").onclick = () => api.open_wizard();
   $("retry").onclick = check;
   $("srv").onchange = async () => { await api.switch($("srv").value); await load(); check(); };
   $("rm").onclick = async () => { await api.remove_server($("srv").value); await load(); check(); };
