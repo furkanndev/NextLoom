@@ -219,6 +219,7 @@ PAGES.backups = () => {
 async function bkLoad() {
   const b = await getJson("/api/backups"); if (!b) return;
   const target = $("#bkMain") || $("#bkBody");
+  const mig = await getJson("/api/backups/migrate/status") || { state: "none" };
   const running = b.job.state === "running";
   $("#bkRun").disabled = running; $("#bkRun").textContent = running ? "Yedekleniyor..." : "Şimdi yedekle";
   $("#bkMeta").textContent = b.items.length ? `${b.items.length} yedek, ${fmtSize(b.total)}` : "Henüz yedek yok";
@@ -234,8 +235,10 @@ async function bkLoad() {
       h("tbody", {}, ...(b.items.length ? b.items.map((it) => h("tr", {}, h("td", {}, it.name, it.name.endsWith(".enc") ? [" ", badge("ok", "şifreli")] : null), h("td", {}, fmtSize(it.size)), h("td", {}, fmtTime(it.mtime)),
         h("td", { class: "acts" },
           h("button", { class: "btn small ghost", onclick: () => bkInspect(it.name) }, "İçerik / Geri yükle"), " ",
+          it.name.endsWith(".enc") ? null : [h("button", { class: "btn small ghost", onclick: () => bkMigrate(it.name) }, "Tamamını geri yükle"), " "],
           h("button", { class: "btn small", onclick: () => bkDownload(it.name) }, "İndir"), " ",
           h("button", { class: "btn small danger", onclick: () => bkDelete(it.name) }, "Sil")))) : [h("tr", {}, h("td", { colspan: 4, class: "muted" }, "Henüz yedek yok."))]))))),
+    bkMoveCard(mig),
     bkRemoteCard(b),
     (b.job.warnings || []).length ? h("div", { class: "alert warn" }, h("span", { class: "dot warn" }), h("b", {}, "Son yedek uyarıları"), ...b.job.warnings.map((w) => h("span", { class: "muted" }, w))) : null,
     card("Bu yedekte neler var?",
@@ -248,6 +251,44 @@ async function bkLoad() {
       h("p", { class: "muted small" }, "Yedek; parola kasası veritabanını, Caddy sertifika anahtarlarını ve Samba parolasını (.env) içerir. İndirmek için panel parolası gerekir; dosyayı güvenli bir yerde saklayın. Geri yükleme adımları Yardım > Yedekleme bölümündedir.")),
     card("Bu yedekte neler YOK?", h("ul", { class: "list" }, ...(b.excludes || []).map((x) => h("li", {}, h("b", {}, x.path), h("div", { class: "muted small" }, x.why)))),
       h("p", { class: "muted small" }, "Bunlar büyük olduğu için yedeğe bilerek alınmaz. Fotoğraflarınızı ve önemli dosyalarınızı ayrıca harici bir diske ya da başka bir bilgisayara kopyalayın (ör. Samba ağ sürücüsünden sürükleyip bırakarak).")));
+}
+let bkUploadText = "";
+function bkUpload(file) {
+  const x = new XMLHttpRequest(), fd = new FormData(); fd.append("file", file, file.name);
+  x.open("POST", "/api/backups/upload");
+  x.upload.onprogress = (e) => { bkUploadText = `${file.name}: %${Math.round(100 * e.loaded / e.total)}`; const el = $("#bkUpText"); if (el) el.textContent = bkUploadText; };
+  x.onloadend = () => {
+    let r = {}; try { r = JSON.parse(x.responseText); } catch {}
+    bkUploadText = ""; toast(x.status === 200 ? "Yedek yüklendi: " + r.name : r.error || "Yedek yüklenemedi"); bkLoad();
+  };
+  x.send(fd);
+}
+function bkMoveCard(mig) {
+  const inp = h("input", { type: "file", accept: ".gz,.tar,.enc", style: "display:none", onchange: (e) => { if (e.target.files[0]) bkUpload(e.target.files[0]); } });
+  const label = { running: "Geri yükleme sürüyor. Panel bir süre kapanıp açılabilir.", done: "Son geri yükleme tamamlandı.", error: "Son geri yükleme başarısız ya da eksik." }[mig.state];
+  return card("Başka sunucudan geri yükleme",
+    h("p", { class: "muted small" }, "Bilgisayarınıza indirdiğiniz yedeği yükleyin, ardından listede 'Tamamını geri yükle'ye basın. Kullanıcı adı farklıysa yollar otomatik çevrilir. Mevcut dosyalar silinmez, kenara taşınır."),
+    inp, h("button", { class: "btn small", onclick: () => inp.click() }, "Yedek yükle"), " ", h("span", { class: "muted small", id: "bkUpText" }, bkUploadText),
+    label ? h("p", {}, h("b", {}, label)) : null,
+    label ? h("pre", { class: "mono small", style: "max-height:220px;overflow:auto;white-space:pre-wrap" }, mig.log || "") : null);
+}
+async function bkMigrate(name) {
+  toast("Yedek inceleniyor...");
+  const plan = await getJson(`/api/backups/${encodeURIComponent(name)}/plan`);
+  if (!plan || !plan.services) { toast("Yedek incelenemedi."); return; }
+  const boxes = plan.services.map((s) => h("input", { type: "checkbox", value: s, checked: plan.default_services.includes(s) }));
+  const ans = await modal("Tamamını geri yükle", [
+    h("p", { class: "muted small" }, `Yedekteki kullanıcı: ${plan.old_user}. Başlatılacak servisleri seçin. Panel parolası yedekteki eski parolaya döner.`),
+    plan.photos_missing ? h("p", { class: "muted small" }, "Immich fotoğrafları yedekte yok; ~/ev-sunucusu/photos boşken Immich açılmayabilir.") : null,
+    ...plan.services.map((s, i) => h("label", { class: "inline" }, boxes[i], " " + s)),
+  ], [{ label: "Vazgeç", value: "no" }, { label: "Devam", value: "ok", kind: "danger" }]);
+  const services = boxes.filter((c) => c.checked).map((c) => c.value);
+  if (ans !== "ok" || !services.length) return;
+  const pw = await askPassword("Geri yüklemeyi başlat", "Servisler durdurulacak ve yedekteki veriler yerine konacak.");
+  if (!pw) return;
+  const r = await postJson(`/api/backups/${encodeURIComponent(name)}/migrate`, { services, password: pw });
+  toast(r.ok ? "Geri yükleme başladı" : r.error || "Başlatılamadı");
+  bkLoad();
 }
 async function bkDownload(name) {
   const pw = await askPassword("Yedeği indir", "Yedek hassas veriler içerir. Devam etmek için panel parolanızı girin."); if (!pw) return;
@@ -379,7 +420,7 @@ const AUDIT_LABELS = { "giris.basarili": "Giriş yapıldı", "giris.basarisiz": 
   "docker.volume_sil": "Docker volume silindi", "katalog.ozel_kur": "Özel uygulama kuruldu", "katalog.ozel_kaldir": "Özel uygulama kaldırıldı",
   "ag.alan_adi_ekle": "Yerel alan adı eklendi", "ag.alan_adi_sil": "Yerel alan adı silindi", "ag.cihaz_etiket": "Ağ cihazı etiketlendi", "ag.cihaz_sil": "Ağ cihazı silindi", "ag.cihaz_temizle": "Çevrimdışı ağ cihazları temizlendi", "ag.cihaz_geri_yukle": "Gizli ağ cihazları geri yüklendi", "ag.wol": "Wake-on-LAN paketi",
   "guvenlik.ssh_anahtar_ekle": "SSH anahtarı eklendi", "guvenlik.ssh_anahtar_sil": "SSH anahtarı silindi", "yedek.sifreleme": "Yedek şifreleme ayarı",
-  "yedek.anahtar_indir": "Yedek şifreleme anahtarı indirildi", "yedek.medya_ayar": "Medya eşitleme ayarı", "yedek.medya_esitle": "Medya eşitleme tamamlandı", "sunucu.anahtar": "Sunucu durum anahtarı güncellendi" };
+  "yedek.anahtar_indir": "Yedek şifreleme anahtarı indirildi", "yedek.medya_ayar": "Medya eşitleme ayarı", "yedek.medya_esitle": "Medya eşitleme tamamlandı", "yedek.yukle": "Yedek yüklendi", "yedek.tasima": "Yedekten tam geri yükleme", "sunucu.anahtar": "Sunucu durum anahtarı güncellendi" };
 PAGES.audit = async () => {
   const rows = await getJson("/api/audit?limit=300"); if (!rows) return;
   $("#auBody").replaceChildren(...(rows.length ? rows.map((r) => h("tr", {}, h("td", {}, fmtTime(r.t)), h("td", {}, AUDIT_LABELS[r.action] || r.action), h("td", { class: "wrap" }, r.detail || ""), h("td", {}, r.device || "-"), h("td", {}, r.ip)))

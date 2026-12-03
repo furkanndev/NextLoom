@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import re
 import secrets
@@ -24,6 +25,7 @@ from advparse import (
     inspect_tar_units,
     parse_findmnt_drives,
     remap_members,
+    upload_backup_name,
     validate_remote_backup,
     validate_tar_restore_paths,
 )
@@ -44,6 +46,9 @@ def _tar_member_info(m: tarfile.TarInfo) -> dict:
 def _scan_archive(path: Path) -> list[dict]:
     with tarfile.open(path, "r:*") as tf:
         return [_tar_member_info(m) for m in tf.getmembers()]
+
+
+REMOTE = Path(__file__).resolve().parent.parent / "deploy" / "remote"
 
 
 def register(app, core) -> None:
@@ -642,6 +647,81 @@ def register(app, core) -> None:
         await asyncio.sleep(0.2)
         return web.json_response({"ok": True})
 
+    async def api_upload(request):
+        """Baska sunucudan indirilmis yedegi ~/backups icine alir."""
+        F.BACKUP_DIR.mkdir(parents=True, exist_ok=True)
+        os.chmod(F.BACKUP_DIR, 0o700)
+        reader = await request.multipart()
+        part = await reader.next()
+        if part is None or not part.filename:
+            return F.bad("Dosya seçilmedi.")
+        name = upload_backup_name(part.filename, time.time())
+        if (F.BACKUP_DIR / name).exists():
+            name = upload_backup_name("", time.time() + 1) + (".enc" if name.endswith(".enc") else "")
+        tmp = F.BACKUP_DIR / (name + ".upload")
+        try:
+            with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
+                while chunk := await part.read_chunk(1 << 20):
+                    f.write(chunk)
+            if not name.endswith(".enc"):
+                try:
+                    members = await asyncio.get_running_loop().run_in_executor(None, _scan_archive, tmp)
+                except (tarfile.TarError, OSError, EOFError):
+                    return F.bad("Dosya bir yedek arşivi değil ya da yarım yüklendi.")
+                if not detect_home_user([m["name"] for m in members]):
+                    return F.bad("Bu arşiv bir NextLoom yedeği değil.")
+            tmp.replace(F.BACKUP_DIR / name)
+        finally:
+            tmp.unlink(missing_ok=True)
+        core.audit(request, "yedek.yukle", name)
+        return web.json_response({"ok": True, "name": name})
+
+    def _backup_path(request) -> Path | None:
+        name = request.match_info["name"]
+        return F.BACKUP_DIR / name if F.NAME_RE.match(name) and (F.BACKUP_DIR / name).is_file() else None
+
+    async def api_plan(request):
+        p = _backup_path(request)
+        if not p:
+            return F.bad("Yedek bulunamadı.", 404)
+        rc, out = await F.sh("bash", str(REMOTE / "restore.sh"), str(p), "--plan", timeout=600)
+        try:
+            return web.json_response(json.loads(out.strip().splitlines()[-1])) if rc == 0 else F.bad(out.strip()[-300:], 500)
+        except (ValueError, IndexError):
+            return F.bad("Plan okunamadı: " + out.strip()[-300:], 500)
+
+    async def api_migrate(request):
+        p = _backup_path(request)
+        if not p:
+            return F.bad("Yedek bulunamadı.", 404)
+        try:
+            b = await request.json()
+        except Exception:
+            return F.bad("Geçersiz istek.")
+        services = b.get("services") or []
+        if not isinstance(services, list) or not services or not all(isinstance(s, str) and re.fullmatch(r"[a-z0-9_-]+", s) for s in services):
+            return F.bad("En az bir servis seçin.")
+        await F.reauth(core, request, str(b.get("password", "")))
+        if restore_busy or sync_lock.locked():
+            return F.bad("Başka bir yedekleme/geri yükleme işlemi sürüyor.", 409)
+        rc, out = await F.sh("bash", str(REMOTE / "run.sh"), "start", "restore", str(REMOTE / "restore.sh"),
+                             str(p), "--apply", "--services", ",".join(services), timeout=60, mut=True)
+        if rc != 0:
+            return F.bad("Başlatılamadı: " + out.strip()[-200:], 409 if rc == 3 else 500)
+        core.audit(request, "yedek.tasima", p.name)
+        return web.json_response({"ok": True})
+
+    async def api_migrate_status(request):
+        rc, out = await F.sh("bash", str(REMOTE / "run.sh"), "status", "restore", timeout=15)
+        try:
+            return web.json_response(json.loads(out.strip().splitlines()[-1]))
+        except (ValueError, IndexError):
+            return web.json_response({"state": "none", "rc": None, "log": ""})
+
+    r.add_post("/api/backups/upload", api_upload)
+    r.add_get("/api/backups/migrate/status", api_migrate_status)
+    r.add_get("/api/backups/{name}/plan", api_plan)
+    r.add_post("/api/backups/{name}/migrate", api_migrate)
     r.add_get("/api/backups/drives", api_drives)
     r.add_get("/api/backups/sshkey", api_sshkey)
     r.add_post("/api/backups/remote", api_remote_set)

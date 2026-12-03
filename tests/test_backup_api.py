@@ -1,0 +1,97 @@
+"""Yedek yukleme/indirme uclari (gercek aiohttp uygulamasi). Linux + aiohttp ister."""
+import asyncio
+import io
+import os
+import shutil
+import sys
+import tarfile
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+SERVER = Path(__file__).resolve().parents[1] / "server"
+
+try:
+    import aiohttp
+    from aiohttp.test_utils import TestClient, TestServer
+except ImportError:
+    aiohttp = None
+
+
+@unittest.skipIf(os.name == "nt" or aiohttp is None, "Linux + aiohttp")
+class BackupApi(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.t = Path(tempfile.mkdtemp())
+        os.environ.update(HLP_DATA=str(cls.t / "data"), HLP_BACKUP_DIR=str(cls.t / "backups"), HLP_DRYRUN="1",
+                          HLP_DRYLOG=str(cls.t / "dry.log"), HLP_NO_SUDO="1", HLP_FILES=str(cls.t / "files"))
+        sys.path.insert(0, str(SERVER))
+        import app
+        cls.app = app
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.t, True)
+
+    def archive(self, gz=False):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz" if gz else "w") as tf:
+            info = tarfile.TarInfo("home/eski/ev-sunucusu/vaultwarden-data/db")
+            info.size = 3
+            tf.addfile(info, io.BytesIO(b"abc"))
+        return buf.getvalue()
+
+    def call(self, fn):
+        async def go():
+            self.app.SESSIONS["t"] = time.time() + 600
+            async with TestClient(TestServer(self.app.make_app()), cookies={"hl_session": "t"}, auto_decompress=False) as c:
+                origin = f"http://{c.host}:{c.port}"
+                c.session.headers.update({"Origin": origin})
+                return await fn(c)
+        return asyncio.run(go())
+
+    def upload(self, c, name, data):
+        fd = aiohttp.FormData()
+        fd.add_field("file", data, filename=name)
+        return c.post("/api/backups/upload", data=fd)
+
+    def test_upload_list_download_and_contents(self):
+        data = self.archive()   # tarayicinin acip kaydettigi duz tar
+
+        async def go(c):
+            r = await self.upload(c, "nextloom-20261203-040026.tar.gz", data)
+            self.assertEqual(r.status, 200, await r.text())
+            name = (await r.json())["name"]
+            tok = self.t / "backups" / name
+            self.assertEqual(tok.read_bytes(), data)
+            units = await (await c.get(f"/api/backups/{name}/contents")).json()
+            self.assertEqual(units["old_user"], "eski")
+            self.assertEqual([u["id"] for u in units["units"]], ["vaultwarden-data"])
+        self.call(go)
+
+    def test_download_is_not_content_encoded(self):
+        gz = self.archive(gz=True)
+
+        async def go(c):
+            (self.t / "backups").mkdir(exist_ok=True)
+            (self.t / "backups" / "nextloom-20260101-000000.tar.gz").write_bytes(gz)
+            self.app.check_password = lambda pw: True
+            tok = await (await c.post("/api/backups/token", json={"name": "nextloom-20260101-000000.tar.gz", "password": "x"})).json()
+            r = await c.get("/api/backups/download?token=" + tok["token"])
+            self.assertEqual(r.status, 200)
+            self.assertNotIn("Content-Encoding", r.headers)
+            self.assertEqual(await r.read(), gz)
+        self.call(go)
+
+    def test_upload_rejects_non_backup_and_leaves_nothing(self):
+        async def go(c):
+            before = set((self.t / "backups").glob("*")) if (self.t / "backups").exists() else set()
+            r = await self.upload(c, "x.tar.gz", b"bu bir arsiv degil")
+            self.assertEqual(r.status, 400)
+            self.assertEqual(set((self.t / "backups").glob("*")), before)
+        self.call(go)
+
+
+if __name__ == "__main__":
+    unittest.main()
