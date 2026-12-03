@@ -124,6 +124,78 @@ class Remote(unittest.TestCase):
         r = self.run_sh("run.sh", "status", "../x", NL_JOBS=str(jobs))
         self.assertEqual(r.returncode, 2)
 
+    # ------------------------------------------------ sabit IP
+    def net_stubs(self, ping_rc=1):
+        self.stub("ip", 'case "$*" in *"route show default"*) echo "default via 192.168.1.1 dev e0";; *"addr show"*) echo "2: e0    inet 192.168.1.10/24 brd x scope global e0";; esac')
+        self.stub("nmcli", 'echo "nmcli $*" >> "$LOG"; case "$*" in *GENERAL.CONNECTION*) echo "Kablo 1";; *IP4.DNS*) echo 1.1.1.1;; *"-g ipv4"*) echo auto;; esac')
+        self.stub("ping", f"exit {ping_rc}")
+        self.stub("systemd-run", 'echo "systemd-run $*" >> "$LOG"')
+
+    def ipenv(self):
+        return {"NL_JOBS": str(self.t / "jobs")}
+
+    def test_ip_info(self):
+        self.net_stubs()
+        info = json.loads(self.run_sh("staticip.sh", "info", **self.ipenv()).stdout)
+        self.assertEqual((info["supported"], info["ip"], info["prefix"], info["gateway"]), (True, "192.168.1.10", 24, "192.168.1.1"))
+
+    def test_ip_rejects_foreign_or_busy_address_without_changing(self):
+        self.net_stubs(ping_rc=0)
+        for args in (("10.0.0.5/24", "192.168.1.1", "1.1.1.1"), ("192.168.1.20/24", "192.168.1.1", "1.1.1.1"),
+                     ("192.168.1.255/24", "192.168.1.1", "1.1.1.1"), ("192.168.1.10/24", "192.168.1.1", "$(id)")):
+            r = self.run_sh("staticip.sh", "apply", *args, **self.ipenv())
+            self.assertNotEqual(r.returncode, 0, args)
+        self.assertNotIn("con mod", self.calls())
+
+    def test_ip_apply_arms_rollback_first_and_confirm_stops_it(self):
+        self.net_stubs()
+        r = self.run_sh("staticip.sh", "apply", "192.168.1.200/24", "192.168.1.1", "1.1.1.1", **self.ipenv())
+        self.assertEqual(r.returncode, 0, r.stderr)
+        c = self.calls()
+        self.assertLess(c.index("--on-active=90"), c.index("con mod"))
+        self.run_sh("staticip.sh", "confirm", **self.ipenv())
+        self.assertIn("systemctl stop nl-ipgeri.timer", self.calls())
+
+    def test_ip_unsupported_without_nmcli_connection(self):
+        self.net_stubs()
+        self.stub("nmcli", "exit 1")
+        self.assertFalse(json.loads(self.run_sh("staticip.sh", "info", **self.ipenv()).stdout)["supported"])
+
+    # ------------------------------------------------ guvenlik duvari
+    def ufw_stub(self, rules):
+        self.stub("ufw", 'echo "ufw $*" >> "$LOG"; if [ "$*" = "show added" ]; then printf "%s\\n" "Added user rules:" ' + " ".join(f'"{r}"' for r in rules) + "; fi")
+        self.stub("sshd", 'echo "port 22"')
+
+    def test_firewall_adds_ssh_and_panel_rules_before_enable(self):
+        self.ufw_stub(["ufw allow from 10.9.0.0/24 to any port 22 proto tcp"])
+        r = self.run_sh("firewall.sh", "enable", "192.168.1.20")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        c = self.calls()
+        for port in ("22", "18000"):
+            self.assertLess(c.index(f"ufw allow from 192.168.1.20 to any port {port} proto tcp"), c.index("ufw --force enable"))
+
+    def test_firewall_keeps_existing_coverage_and_rejects_bad_ip(self):
+        self.ufw_stub(["ufw allow from 192.168.1.0/24 to any port 22 proto tcp",
+                       "ufw allow from 192.168.1.0/24 to any port 18000 proto tcp comment 'NextLoom'"])
+        self.run_sh("firewall.sh", "enable", "192.168.1.20")
+        self.assertNotIn("ufw allow", self.calls())
+        self.assertNotEqual(self.run_sh("firewall.sh", "enable", "1.1.1.1;id").returncode, 0)
+
+    # ------------------------------------------------ panel parolasi
+    def test_set_password_stdin(self):
+        data = self.t / "data"
+        app = REMOTE.parents[1] / "server" / "app.py"
+        env = {**os.environ, "HLP_DATA": str(data)}
+        try:
+            import aiohttp  # noqa: F401
+        except ImportError:
+            self.skipTest("aiohttp yok")
+        short = subprocess.run(["python3", str(app), "set-password", "--stdin"], input="kisa\n", capture_output=True, text=True, env=env)
+        self.assertNotEqual(short.returncode, 0)
+        ok = subprocess.run(["python3", str(app), "set-password", "--stdin"], input="uzun-parola-123\n", capture_output=True, text=True, env=env)
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertNotIn("uzun-parola-123", (data / "auth.json").read_text())
+
 
 if __name__ == "__main__":
     unittest.main()

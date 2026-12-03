@@ -98,13 +98,13 @@ def check_password(password: str) -> bool:
     return hmac.compare_digest(_hash(password, salt), want)
 
 
-def set_password_cli() -> None:
+def set_password_cli(from_stdin: bool = False) -> None:
     DATA.mkdir(parents=True, exist_ok=True)
     os.chmod(DATA, 0o700)
-    p1 = getpass.getpass("Yeni panel parolası (en az 10 karakter): ")
+    p1 = sys.stdin.readline().rstrip("\r\n") if from_stdin else getpass.getpass("Yeni panel parolası (en az 10 karakter): ")
     if len(p1) < 10:
         sys.exit("Parola en az 10 karakter olmali.")
-    if p1 != getpass.getpass("Tekrar: "):
+    if not from_stdin and p1 != getpass.getpass("Tekrar: "):
         sys.exit("Parolalar eslesmiyor.")
     salt = secrets.token_bytes(16)
     tmp = _auth_file().with_suffix(".tmp")
@@ -903,7 +903,7 @@ def make_app():
 
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "set-password":
-        set_password_cli()
+        set_password_cli(from_stdin="--stdin" in sys.argv[2:])
     else:
         FILES_ROOT.mkdir(parents=True, exist_ok=True)
         web.run_app(make_app(), host=HOST, port=PORT, print=lambda *_: None)

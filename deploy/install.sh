@@ -14,11 +14,12 @@ RUN_USER="${SUDO_USER:-${USER:-$(id -un)}}"
 RUN_HOME="$(getent passwd "$RUN_USER" | cut -d: -f6)"
 PORT="${HLP_PORT:-8765}"
 PUBPORT="${HLP_PUBPORT:-18000}"
-DO_SUDO=0; DO_CADDY=0; CADDYFILE=""
+DO_SUDO=0; DO_CADDY=0; CADDYFILE=""; SKIP_PW=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --sudo) DO_SUDO=1 ;;
     --caddy) DO_CADDY=1 ;;
+    --skip-password) SKIP_PW=1 ;;
     --caddyfile) CADDYFILE="${2:?--caddyfile bir yol ister}"; shift ;;
     *) echo "Bilinmeyen secenek: $1"; exit 2 ;;
   esac
@@ -95,7 +96,7 @@ if command -v ufw >/dev/null && sudo ufw status | grep -q "Status: active"; then
   sudo ufw allow from "$NET" to any port "$PUBPORT" proto tcp comment "NextLoom" >/dev/null
 fi
 
-if [ ! -f "$RUN_HOME/.nextloom/auth.json" ]; then
+if [ "$SKIP_PW" = 0 ] && [ ! -f "$RUN_HOME/.nextloom/auth.json" ]; then
   say "Panel parolasi belirleyin (en az 10 karakter)"
   if [ -t 0 ]; then python3 "$APP/server/app.py" set-password; else echo "Etkilesimli degil: sonra 'python3 $APP/server/app.py set-password' calistirin."; fi
 fi
