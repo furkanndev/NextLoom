@@ -20,8 +20,10 @@ except ImportError:
 
 import features as F
 from advparse import (
+    detect_home_user,
     inspect_tar_units,
     parse_findmnt_drives,
+    remap_members,
     validate_remote_backup,
     validate_tar_restore_paths,
 )
@@ -40,7 +42,7 @@ def _tar_member_info(m: tarfile.TarInfo) -> dict:
 
 
 def _scan_archive(path: Path) -> list[dict]:
-    with tarfile.open(path, "r:gz") as tf:
+    with tarfile.open(path, "r:*") as tf:
         return [_tar_member_info(m) for m in tf.getmembers()]
 
 
@@ -370,8 +372,11 @@ def register(app, core) -> None:
             members = await _members_for(name, dk)
         except Exception as e:  # noqa: BLE001
             return F.bad("Arşiv okunamadı: " + str(e)[:150], 500)
+        old = detect_home_user([m["name"] for m in members])
+        if old:
+            members = remap_members(members, old, str(F.HOME))
         units = inspect_tar_units(members, _unit_catalog())
-        return web.json_response({"name": name, "units": units})
+        return web.json_response({"name": name, "units": units, "old_user": old})
 
     async def api_backup_restore(request):
         nonlocal restore_busy
@@ -396,6 +401,10 @@ def register(app, core) -> None:
         except Exception as e:  # noqa: BLE001
             return F.bad("Arşiv okunamadı: " + str(e)[:150], 500)
 
+        old = detect_home_user([m["name"] for m in members])
+        if old:
+            members = remap_members(members, old, str(F.HOME))
+        sources = {m["name"]: m.get("source") or m["name"] for m in members}
         safe_members, errs = validate_tar_restore_paths(members, unit["prefixes"])
         if errs:
             return F.bad("Arşiv güvenlik denetiminden geçemedi: " + errs[0], 400)
@@ -433,9 +442,12 @@ def register(app, core) -> None:
                 dec_temp = await _decrypt_to_temp(tar_src, str(b.get("decrypt_key") or "") or None)
                 tar_src = dec_temp
             try:
-                file_list = "\n".join(safe_members) + "\n"
+                file_list = "\n".join(sources[n] for n in safe_members) + "\n"
+                new_home = str(F.HOME).strip("/")
+                moved_home = bool(old) and f"home/{old}" != new_home
                 rc_t, out_t = await F.sh(
-                    "tar", "-xzpf", str(tar_src), "--numeric-owner",
+                    "tar", "-xpf", str(tar_src), "--numeric-owner",
+                    *([f"--transform=s|^home/{old}/|{new_home}/|"] if moved_home else []),
                     "-C", "/", "--verbatim-files-from", "--files-from=-",
                     stdin=file_list, sudo=True, timeout=600, mut=True,
                 )
@@ -444,6 +456,12 @@ def register(app, core) -> None:
                     dec_temp.unlink(missing_ok=True)
             if rc_t != 0:
                 raise RuntimeError("Arşiv açılamadı: " + out_t.strip()[-200:])
+
+            if moved_home:   # ayar dosyalarindaki /home/<eski>/ yollari
+                for n in safe_members:
+                    base = n.rsplit("/", 1)[-1]
+                    if base in ("docker-compose.yml", ".env") or (base.endswith(".json") and "/.nextloom/" in n):
+                        await F.sh("sed", "-i", f"s|/home/{old}/|/{new_home}/|g", "/" + n, sudo=True, timeout=30, mut=True)
 
             for _, bak in moved:
                 await F.sh("rm", "-rf", str(bak), sudo=True, timeout=60, mut=True)

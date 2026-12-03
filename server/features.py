@@ -38,7 +38,7 @@ DEFAULT_ITEMS = [EV / "vaultwarden-data", EV / "adguard-conf", EV / "caddy", EV 
                  EV / "samba", EV / "syncthing-data" / "config", EV / "uptime-kuma-data", EV / "qbittorrent-config",
                  EV / "tailscale-data"]
 SYSTEM_ITEMS = [Path("/etc/ufw/user.rules"), Path("/etc/ufw/user6.rules")]   # panelin ekledigi guvenlik duvari kurallari
-PANEL_FILES = ("auth.json", "totp.json", "monitors.json", "servers.json", "settings.json", "apps.json", "custom_apps.json", "domains.json", "shares.json")   # apps.json: kurulu uygulamalar + portlari
+PANEL_FILES = ("auth.json", "totp.json", "monitors.json", "servers.json", "settings.json", "apps.json", "custom_apps.json", "domains.json", "shares.json", "nextloom-manifest.json")   # apps.json: kurulu uygulamalar + portlari
 CRITICAL = ("caddy", "samba", "adguardhome")
 
 
@@ -336,6 +336,17 @@ def register(app, core):
             except OSError:
                 pass
 
+    async def write_manifest():
+        """Baska sunucuya tasirken gereken bilgiler: kullanici, ana dizin, IP, o an calisan konteynerler."""
+        rc, out = await sh("docker", "ps", "--format", "{{.Names}}", timeout=15)
+        running = [x.strip() for x in out.splitlines() if re.match(r"^[A-Za-z0-9_.-]+$", x.strip())] if rc == 0 else []
+        rc, out = await sh("ip", "route", "get", "1.1.1.1", timeout=8)
+        m = re.search(r"\bsrc (\d+\.\d+\.\d+\.\d+)", out) if rc == 0 else None
+        core.DATA.mkdir(parents=True, exist_ok=True)
+        f = core.DATA / "nextloom-manifest.json"
+        f.write_text(json.dumps({"version": 1, "user": USER, "home": str(HOME), "ip": m.group(1) if m else "", "running": running}))
+        os.chmod(f, 0o600)
+
     async def do_backup(reason: str, request=None):
         """Arsiv uc adimda olusur: (1) servis/panel ayarlari, uygulamalar calisirken; (2) her kurulu uygulamanin verisi,
         uygulama birkac saniye durdurulmus halde (tar -r ile ekleme); (3) gzip.
@@ -367,6 +378,7 @@ def register(app, core):
                 raise RuntimeError(out.strip()[-300:] or f"tar kodu {rc}")
 
         try:
+            await write_manifest()
             plan = app_plan(core)
             extra = [p for a in plan for p in a["extra"]]   # derleme kaynaklari: bagimlilik/derleme ciktilari yeniden uretilir
             await tar("-cf", main_items(core) + extra, [f"{x}/{d}" for x in rel(extra) for d in ("node_modules", ".next")])
@@ -503,7 +515,16 @@ def register(app, core):
         name, exp = tokens.pop(tok, (None, 0))
         if not name or exp < time.time():
             raise web.HTTPForbidden()
-        return web.FileResponse(BACKUP_DIR / name, headers={"Content-Disposition": f'attachment; filename="{name}"'})
+        # FileResponse .gz dosyasina "Content-Encoding: gzip" ekler; tarayici da acip duz tar'i .tar.gz adiyla kaydeder.
+        path = BACKUP_DIR / name
+        resp = web.StreamResponse(headers={"Content-Type": "application/octet-stream", "Content-Disposition": f'attachment; filename="{name}"'})
+        resp.content_length = path.stat().st_size
+        await resp.prepare(request)
+        with open(path, "rb") as f:
+            while chunk := await asyncio.get_running_loop().run_in_executor(None, f.read, 1 << 20):
+                await resp.write(chunk)
+        await resp.write_eof()
+        return resp
 
     async def backups_delete(request):
         b = await request.json()

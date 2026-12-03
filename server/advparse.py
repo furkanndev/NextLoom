@@ -7,6 +7,7 @@ import json
 import os
 import posixpath
 import re
+import time
 from pathlib import Path
 
 _HOST_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,252}$")
@@ -98,6 +99,41 @@ def validate_remote_backup(cfg: dict) -> tuple[str | None, dict]:
     if not remote_dir or remote_dir.startswith("-") or ".." in remote_dir or any(c in remote_dir for c in ("\n", "\r", "\x00", ";", "&", "|", "`", "$", "'", '"')):
         return "Uzak klasör yolu geçersiz.", {}
     return None, {"mode": "sftp", "host": host, "port": port, "user": user, "remote_dir": remote_dir, "retention": retention}
+
+
+def detect_home_user(names: list[str]) -> str | None:
+    """Arsivdeki ilk home/<kullanici>/... girdisinin kullanicisi."""
+    for n in names:
+        parts = str(n).split("/")
+        if len(parts) > 2 and parts[0] == "home" and _USER_RE.match(parts[1]):
+            return parts[1]
+    return None
+
+
+def remap_members(members: list[dict], old: str, new_home: str) -> list[dict]:
+    """home/<old>/ yollarini yeni ana dizine cevirir; 'source' arsivdeki asil adi tutar."""
+    src, dst = f"home/{old}/", new_home.strip("/") + "/"
+
+    def fix(path: str) -> str:
+        return dst + path[len(src):] if path.startswith(src) else path
+
+    out = []
+    for m in members:
+        name = str(m.get("name") or "")
+        n = {**m, "source": m.get("source") or name, "name": fix(name)}
+        if m.get("type") == "hardlink":
+            n["linkname"] = fix(str(m.get("linkname") or ""))
+        out.append(n)
+    return out
+
+
+def upload_backup_name(original: str, mtime: float) -> str:
+    """Yuklenen dosyaya yedek listesinin kabul ettigi bir ad verir."""
+    base = str(original or "").replace("\\", "/").rsplit("/", 1)[-1]
+    if re.match(r"^(?:nextloom|homelab)-\d{8}-\d{6}\.tar\.gz(?:\.enc)?$", base):
+        return base
+    suffix = ".enc" if base.endswith(".enc") else ""
+    return time.strftime("nextloom-%Y%m%d-%H%M%S.tar.gz", time.localtime(mtime)) + suffix
 
 
 def inspect_tar_units(members: list[dict], unit_defs: list[dict]) -> list[dict]:
