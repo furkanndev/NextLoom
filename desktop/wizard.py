@@ -1,0 +1,304 @@
+"""Kurulum sihirbazinin SSH katmani: Windows'un OpenSSH araclariyla sunucudaki deploy/remote betiklerini yonetir.
+
+Parola hicbir dosyaya ya da komut satirina yazilmaz: sunucu parolasi yalnizca gorunen konsol penceresinde ssh/sudo tarafindan sorulur,
+panel parolasi stdin ile gonderilir.
+"""
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+NEW_CONSOLE = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+HOST_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.\-]{0,100}[A-Za-z0-9])?$")
+USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
+BACKUP_RE = re.compile(r"^(?:nextloom|homelab)-\d{8}-\d{6}\.tar\.gz$")
+SERVICE_RE = re.compile(r"^[a-z0-9_-]{1,64}$")
+REMOTE = "nextloom/deploy/remote"
+STEPS = ("connect", "update", "docker", "ip", "panel", "restore", "firewall", "verify")
+JOBS = ("update", "docker", "panel", "restore", "firewall")
+
+
+def _tool(name: str) -> str:
+    exe = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "OpenSSH" / f"{name}.exe"
+    return str(exe) if exe.is_file() else (shutil.which(name) or name)
+
+
+class Target:
+    def __init__(self, host: str, user: str, port: int = 22):
+        host, user = str(host).strip(), str(user).strip()
+        if not HOST_RE.match(host):
+            raise ValueError("Sunucu adresi geçersiz.")
+        if not USER_RE.match(user) or user == "root":
+            raise ValueError("Kullanıcı adı geçersiz (küçük harf, rakam, - ve _; root olamaz).")
+        self.host, self.user, self.port = host, user, int(port)
+
+    @property
+    def login(self) -> str:
+        return f"{self.user}@{self.host}"
+
+
+def _opts(t: Target) -> list[str]:
+    return ["-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "StrictHostKeyChecking=accept-new", "-o", "ServerAliveInterval=15"]
+
+
+def ssh_argv(t: Target, remote_args: list[str]) -> list[str]:
+    return [_tool("ssh"), *_opts(t), "-p", str(t.port), t.login, " ".join(shlex.quote(a) for a in remote_args)]
+
+
+def connect_script(t: Target, pubkey: Path) -> str:
+    """Gorunen konsolda calisir: anahtari ekler, parolasiz sudo kurar. Sunucu parolasi burada sorulur."""
+    ssh = f'"{_tool("ssh")}" -o StrictHostKeyChecking=accept-new -p {t.port}'
+    sudoers = f"/etc/sudoers.d/99-nextloom-{t.user}"
+    add_key = "umask 077; mkdir -p ~/.ssh && tr -d '\\r' >> ~/.ssh/authorized_keys"
+    add_sudo = (f"f=$(mktemp) && echo '{t.user} ALL=(ALL) NOPASSWD:ALL' > $f && sudo visudo -cf $f && "
+                f"sudo install -m 0440 -o root -g root $f {sudoers}; rm -f $f")
+    return "\r\n".join([
+        "@echo off", "chcp 65001 >nul",
+        f"echo NextLoom: {t.login} sunucusuna baglaniliyor.",
+        "echo Parola sorulunca SUNUCU parolanizi yazin (yazarken gorunmez). Parola kaydedilmez.",
+        "echo.", "echo [1/2] Bu bilgisayarin anahtari ekleniyor",
+        f'type "{pubkey}" | {ssh} {t.login} "{add_key}"',
+        "if errorlevel 1 goto hata", "echo.", "echo [2/2] Panelin ihtiyac duydugu parolasiz sudo ayari",
+        f'{ssh} -t {t.login} "{add_sudo}"',
+        "if errorlevel 1 goto hata", "echo.", "echo TAMAM. Bu pencereyi kapatip sihirbazda Denetle'ye basin.", "pause", "exit /b 0",
+        ":hata", "echo.", "echo Basarisiz oldu. Yukaridaki hatayi okuyun.", "pause", "exit /b 1", ""])
+
+
+class Wizard:
+    def __init__(self, cfg_dir: Path, bundle: Path | None):
+        self.dir = Path(cfg_dir)
+        self.bundle = bundle
+        self.file = self.dir / "wizard.json"
+        self.data = {"host": "", "user": "", "done": [], "backup": ""}
+        self.target: Target | None = None
+        try:
+            self.data.update(json.loads(self.file.read_text(encoding="utf-8")))
+            self.target = Target(self.data["host"], self.data["user"])
+        except (OSError, ValueError, TypeError):
+            pass
+
+    # ---------------------------------------------------------------- durum
+    def save(self) -> None:
+        if self.target:
+            self.data.update(host=self.target.host, user=self.target.user)
+        self.dir.mkdir(parents=True, exist_ok=True)
+        self.file.write_text(json.dumps(self.data, indent=2), encoding="utf-8")
+
+    def mark(self, step: str) -> None:
+        if step in STEPS and step not in self.data["done"]:
+            self.data["done"].append(step)
+        self.save()
+
+    def state(self) -> dict:
+        return {**self.data, "done": list(self.data["done"])}
+
+    def reset(self) -> dict:
+        self.data = {"host": "", "user": "", "done": [], "backup": ""}
+        self.target = None
+        self.file.unlink(missing_ok=True)
+        return self.state()
+
+    # ---------------------------------------------------------------- yardimcilar
+    def _ssh(self, args: list[str], stdin: str | None = None, timeout: int = 60):
+        if not self.target:
+            return subprocess.CompletedProcess([], 255, "", "Önce Bağlan adımını tamamlayın.")
+        try:
+            r = subprocess.run(ssh_argv(self.target, args), input=None if stdin is None else stdin.encode(),
+                               stdin=subprocess.DEVNULL if stdin is None else None,
+                               capture_output=True, timeout=timeout, creationflags=NO_WINDOW)
+        except (subprocess.TimeoutExpired, OSError) as e:
+            return subprocess.CompletedProcess([], 255, "", str(e))
+        text = lambda v: v.decode("utf-8", "replace") if isinstance(v, bytes) else (v or "")   # noqa: E731
+        return subprocess.CompletedProcess(r.args, r.returncode, text(r.stdout), text(r.stderr))
+
+    def _scp(self, src: Path, dest: str, timeout: int = 3600):
+        argv = [_tool("scp"), *_opts(self.target), "-P", str(self.target.port), str(src), f"{self.target.login}:{dest}"]
+        try:
+            return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+        except (subprocess.TimeoutExpired, OSError) as e:
+            return subprocess.CompletedProcess(argv, 255, "", str(e))
+
+    @staticmethod
+    def _fail(r, default="İşlem başarısız.") -> dict:
+        return {"ok": False, "error": ((r.stderr or "") + (r.stdout or "")).strip()[-400:] or default}
+
+    def _json(self, r) -> dict | None:
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else None
+        except (ValueError, IndexError):
+            return None
+
+    # ---------------------------------------------------------------- 1) baglan
+    def connect_start(self, host: str, user: str) -> dict:
+        try:
+            t = Target(host, user)
+        except ValueError as e:
+            return {"ok": False, "error": str(e)}
+        if self.data["host"] and (self.data["host"], self.data["user"]) != (t.host, t.user):
+            self.data.update(done=[], backup="")
+        self.target = t
+        self.save()
+        key = Path.home() / ".ssh" / "id_ed25519"
+        try:
+            if not key.with_suffix(".pub").is_file():
+                key.parent.mkdir(parents=True, exist_ok=True)
+                subprocess.run([_tool("ssh-keygen"), "-t", "ed25519", "-N", "", "-f", str(key)], check=True,
+                               capture_output=True, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+            script = self.dir / "baglan.cmd"
+            script.write_text(connect_script(t, key.with_suffix(".pub")), encoding="utf-8", newline="")
+            subprocess.Popen(["cmd.exe", "/c", str(script)], creationflags=NEW_CONSOLE)
+        except (OSError, subprocess.CalledProcessError) as e:
+            return {"ok": False, "error": "Bağlantı penceresi açılamadı: " + str(e)[:200]}
+        return {"ok": True}
+
+    def connect_check(self) -> dict:
+        r = self._ssh(["sh", "-c", "sudo -n true 2>/dev/null && echo SUDO || echo NOSUDO"], timeout=30)
+        err = r.stderr or ""
+        if r.returncode != 0:
+            reason = "hostkey" if "REMOTE HOST IDENTIFICATION" in err else "auth" if "Permission denied" in err else "offline"
+            return {"ok": False, "reason": reason, "error": err.strip()[-300:]}
+        if "NOSUDO" in r.stdout:
+            return {"ok": False, "reason": "sudo", "error": "Parolasız sudo henüz kurulmadı."}
+        copied = self._send_bundle()
+        if not copied["ok"]:
+            return {**copied, "reason": "bundle"}
+        self.mark("connect")
+        return {"ok": True}
+
+    def forget_host_key(self) -> dict:
+        """Sunucu yeniden kuruldugunda eski kimlik kaydini siler (arayuz once onay ister)."""
+        if not self.target:
+            return {"ok": False, "error": "Sunucu seçilmedi."}
+        r = subprocess.run([_tool("ssh-keygen"), "-R", self.target.host], capture_output=True, text=True,
+                           stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+        return {"ok": r.returncode == 0}
+
+    def _send_bundle(self) -> dict:
+        if not self.bundle or not Path(self.bundle).is_file():
+            return {"ok": False, "error": "Bu uygulamada gömülü kurulum dosyası yok."}
+        name = Path(self.bundle).name
+        r = self._scp(Path(self.bundle), name, timeout=600)
+        if r.returncode != 0:
+            return self._fail(r, "Kurulum dosyası gönderilemedi.")
+        r = self._ssh(["bash", name, "--extract"], timeout=120)
+        return {"ok": True} if r.returncode == 0 else self._fail(r, "Kurulum dosyası açılamadı.")
+
+    # ---------------------------------------------------------------- arka plan adimlari
+    def _job_args(self, step: str, params: dict) -> list[str] | None:
+        if step in ("update", "docker"):
+            return [f"{REMOTE}/{step}.sh"]
+        if step == "panel":
+            return ["nextloom/deploy/install.sh", "--sudo", "--caddy", "--skip-password"]
+        if step == "restore":
+            name, services = str(params.get("name", "")), params.get("services") or []
+            if not BACKUP_RE.match(name) or not services or not all(isinstance(s, str) and SERVICE_RE.match(s) for s in services):
+                return None
+            return [f"{REMOTE}/restore.sh", f"backups/{name}", "--apply", "--services", ",".join(services)]
+        if step == "firewall":
+            client = str(params.get("client", ""))
+            return [f"{REMOTE}/firewall.sh", "enable", client] if re.fullmatch(r"[0-9a-fA-F.:]{3,45}", client) else None
+        return None
+
+    def start(self, step: str, params: dict | None = None) -> dict:
+        params = dict(params or {})
+        if step == "firewall":
+            params["client"] = self.client_ip()
+        args = self._job_args(step, params)
+        if args is None:
+            return {"ok": False, "running": False, "error": "Geçersiz adım ya da seçim."}
+        r = self._ssh(["bash", f"{REMOTE}/run.sh", "start", step, *args])
+        if r.returncode == 0:
+            return {"ok": True, "running": True}
+        return {**self._fail(r), "running": r.returncode == 3}
+
+    def status(self, step: str) -> dict:
+        if step not in JOBS:
+            return {"state": "none", "log": ""}
+        r = self._ssh(["bash", f"{REMOTE}/run.sh", "status", step], timeout=30)
+        res = self._json(r)
+        if res is None:
+            return {"state": "unreachable", "log": (r.stderr or "").strip()[-300:]}
+        if res.get("state") == "done":
+            self.mark(step)
+        return res
+
+    def client_ip(self) -> str:
+        r = self._ssh(["sh", "-c", "echo $SSH_CONNECTION"], timeout=20)
+        return r.stdout.split()[0] if r.returncode == 0 and r.stdout.split() else ""
+
+    # ---------------------------------------------------------------- sabit IP
+    def ip_info(self) -> dict:
+        res = self._json(self._ssh(["bash", f"{REMOTE}/staticip.sh", "info"], timeout=30))
+        return res or {"supported": False}
+
+    def ip_apply(self, ip: str, prefix, gateway: str, dns: str) -> dict:
+        """Yeni adresi uygular, o adresten baglanip onaylar; olmazsa sunucu 90 sn sonra eskiye doner."""
+        values = [str(ip).strip(), str(prefix).strip(), str(gateway).strip(), str(dns).replace(" ", "")]
+        if not all(re.fullmatch(r"[0-9.,]{1,100}", v) for v in values):
+            return {"ok": False, "error": "Adres alanlarına yalnızca rakam, nokta ve virgül yazın."}
+        new, pre, gw, ns = values
+        old = self.target
+        r = self._ssh(["bash", f"{REMOTE}/staticip.sh", "apply", f"{new}/{pre}", gw, ns])
+        if r.returncode != 0:
+            return self._fail(r)
+        self.target = Target(new, old.user)
+        deadline = time.monotonic() + 75
+        while time.monotonic() < deadline:
+            time.sleep(4)
+            if self._ssh(["bash", f"{REMOTE}/staticip.sh", "confirm"], timeout=15).returncode == 0:
+                self.mark("ip")
+                return {"ok": True, "host": new}
+        self.target = old
+        return {"ok": False, "error": f"{new} adresinden bağlanılamadı. Sunucu en geç 90 saniye içinde eski ayara döner."}
+
+    # ---------------------------------------------------------------- panel, yedek, kontrol
+    def set_panel_password(self, password: str) -> dict:
+        password = str(password or "")
+        if len(password) < 10 or "\n" in password or "\r" in password:
+            return {"ok": False, "error": "Panel parolası en az 10 karakter olmalı."}
+        r = self._ssh(["python3", "nextloom/server/app.py", "set-password", "--stdin"], stdin=password + "\n")
+        if r.returncode != 0:
+            return self._fail(r)
+        r = self._ssh(["sudo", "-n", "systemctl", "restart", "nextloom"])
+        return {"ok": True} if r.returncode == 0 else self._fail(r)
+
+    def upload_backup(self, path: str) -> dict:
+        src = Path(path)
+        if not src.is_file() or src.name.endswith(".enc"):
+            return {"ok": False, "error": "Şifresiz bir yedek dosyası (.tar.gz) seçin."}
+        name = src.name if BACKUP_RE.match(src.name) else time.strftime("nextloom-%Y%m%d-%H%M%S.tar.gz", time.localtime(src.stat().st_mtime))
+        r = self._ssh(["mkdir", "-p", "-m", "700", "backups"])
+        if r.returncode == 0:
+            r = self._scp(src, f"backups/{name}")
+        if r.returncode != 0:
+            return self._fail(r, "Yedek gönderilemedi.")
+        self.data["backup"] = name
+        self.save()
+        return {"ok": True, "name": name}
+
+    def restore_plan(self) -> dict:
+        name = self.data.get("backup", "")
+        if not BACKUP_RE.match(name):
+            return {"ok": False, "error": "Önce yedek dosyasını seçin."}
+        r = self._ssh(["bash", f"{REMOTE}/restore.sh", f"backups/{name}", "--plan"], timeout=900)
+        res = self._json(r)
+        return {"ok": True, "name": name, **res} if res else self._fail(r, "Yedek incelenemedi.")
+
+    def verify(self) -> dict:
+        r = self._ssh(["sh", "-c", "docker ps -a --format '{{.Names}}|{{.Status}}' 2>/dev/null; echo ---; "
+                                   "systemctl is-active nextloom; curl -s -m 8 -o /dev/null -w '%{http_code}' http://127.0.0.1:8765/api/ping"])
+        if "---" not in r.stdout:
+            return self._fail(r)
+        top, bottom = r.stdout.split("---", 1)
+        rows = [dict(zip(("name", "status"), ln.split("|", 1))) for ln in top.splitlines() if "|" in ln]
+        tail = bottom.split()
+        res = {"ok": True, "containers": rows, "panel": len(tail) >= 2 and tail[0] == "active" and tail[1] == "200",
+               "url": f"https://{self.target.host}:18000"}
+        if res["panel"]:
+            self.mark("verify")
+        return res

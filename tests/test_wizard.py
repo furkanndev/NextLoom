@@ -1,0 +1,78 @@
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
+
+import wizard  # noqa: E402
+
+
+def done(rc=0, out="", err=""):
+    return subprocess.CompletedProcess([], rc, out, err)
+
+
+class TestWizard(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.w = wizard.Wizard(self.dir, bundle=None)
+
+    def test_target_rejects_shell_text(self):
+        for host, user in (("192.168.1.10; rm -rf /", "a"), ("h", "a b"), ("h", "$(x)"), ("-oProxyCommand=x", "a"), ("h", "root")):
+            with self.assertRaises(ValueError, msg=(host, user)):
+                wizard.Target(host, user)
+        wizard.Target("192.168.1.10", "homeuser-server")
+
+    def test_remote_args_are_quoted(self):
+        argv = wizard.ssh_argv(wizard.Target("h", "u"), ["echo", "a'b;c"])
+        self.assertIn("BatchMode=yes", argv)
+        self.assertEqual(argv[-1], "echo 'a'\"'\"'b;c'")
+
+    def test_password_only_travels_on_stdin_and_is_not_saved(self):
+        self.w.target = wizard.Target("h", "u")
+        with mock.patch.object(wizard.subprocess, "run", return_value=done()) as run:
+            self.assertTrue(self.w.set_panel_password("cok-gizli-parola")["ok"])
+        for call in run.call_args_list:
+            self.assertNotIn("cok-gizli-parola", " ".join(call.args[0]))
+        self.assertEqual(run.call_args_list[0].kwargs["input"], b"cok-gizli-parola\n")
+        self.w.save()
+        self.assertNotIn("cok-gizli-parola", (self.dir / "wizard.json").read_text())
+
+    def test_connect_check_reports_reason(self):
+        self.w.target = wizard.Target("h", "u")
+        for err, reason in (("WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!", "hostkey"),
+                            ("Permission denied (publickey,password).", "auth"),
+                            ("ssh: connect to host h port 22: Connection timed out", "offline")):
+            with mock.patch.object(wizard.subprocess, "run", return_value=done(255, "", err)):
+                self.assertEqual(self.w.connect_check()["reason"], reason)
+        with mock.patch.object(wizard.subprocess, "run", return_value=done(0, "NOSUDO\n")):
+            self.assertEqual(self.w.connect_check()["reason"], "sudo")
+
+    def test_start_rejects_unknown_step_and_bad_params(self):
+        self.w.target = wizard.Target("h", "u")
+        with mock.patch.object(wizard.subprocess, "run", return_value=done()) as run:
+            self.assertFalse(self.w.start("rm", {})["ok"])
+            self.assertFalse(self.w.start("restore", {"name": "../x", "services": ["a"]})["ok"])
+            self.assertFalse(self.w.start("restore", {"name": "nextloom-20260101-000000.tar.gz", "services": ["a;b"]})["ok"])
+        run.assert_not_called()
+
+    def test_second_start_while_running_is_reported(self):
+        self.w.target = wizard.Target("h", "u")
+        with mock.patch.object(wizard.subprocess, "run", return_value=done(3, "", "is zaten suruyor")):
+            r = self.w.start("update", {})
+        self.assertEqual((r["ok"], r["running"]), (False, True))
+
+    def test_state_survives_restart(self):
+        self.w.target = wizard.Target("h", "u")
+        self.w.mark("docker")
+        again = wizard.Wizard(self.dir, bundle=None)
+        st = again.state()
+        self.assertEqual((st["host"], st["user"], st["done"]), ("h", "u", ["docker"]))
+        json.dumps(st)
+
+
+if __name__ == "__main__":
+    unittest.main()

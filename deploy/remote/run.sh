@@ -13,7 +13,7 @@ case "$CMD" in
     SCRIPT="${3:?betik yolu gerekli}"; shift 3
     running && { echo "is zaten suruyor" >&2; exit 3; }
     mkdir -p "$DIR"; chmod 700 "$DIR"; rm -f "$RC"; : > "$LOG"
-    sudo -n systemd-run --quiet --collect --unit="nl-$JOB" -p User="$(id -un)" --setenv=HOME="$HOME" \
+    sudo -n systemd-run --quiet --collect --unit="nl-$JOB" -p User="$(id -un)" -p WorkingDirectory="$HOME" --setenv=HOME="$HOME" --setenv=USER="$(id -un)" \
       bash -c 'l="$1"; r="$2"; shift 2; bash "$@" >"$l" 2>&1; echo $? >"$r"' _ "$LOG" "$RC" "$SCRIPT" "$@" ;;
   status)
     state=none; rc=null
