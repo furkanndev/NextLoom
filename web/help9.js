@@ -8,8 +8,8 @@
     title: T("Sıfırlanan sunucuyu sihirbazla kurma", "Setting up a reset server with the wizard"),
     tags: "sihirbaz kurulum sifirdan statik sabit ip guncelleme docker geri yukleme kullanici adi ufw guvenlik duvari wizard setup static ip update restore username firewall",
     blocks: [
-      P(T("Windows'taki NextLoom uygulamasında 'Yeni sunucu kur ya da yedekten geri yükle' bölümündeki sihirbaz, sunucuyu komut yazmadan hazırlar. Her adım tekrar çalıştırılabilir; uygulama kapansa bile sunucudaki iş sürer.",
-        "The wizard under 'set up a new server or restore from a backup' in the NextLoom Windows app prepares the server without typing commands. Every step can be run again; work on the server continues even if the app is closed.")),
+      P(T("Windows'taki NextLoom uygulamasında 'Yeni sunucu kur ya da yedekten geri yükle' bölümündeki sihirbaz, sunucuyu komut yazmadan hazırlar. Sunucu açıkken uygulama doğrudan paneli gösterir; sihirbazı saat yanındaki NextLoom simgesine sağ tıklayıp 'Kurulum Sihirbazı' ile açın. Her adım tekrar çalıştırılabilir; uygulama kapansa bile sunucudaki iş sürer.",
+        "The wizard under 'set up a new server or restore from a backup' in the NextLoom Windows app prepares the server without typing commands. While the server is online the app shows the panel directly; open the wizard by right-clicking the NextLoom tray icon and choosing 'Kurulum Sihirbazı'. Every step can be run again; work on the server continues even if the app is closed.")),
       HH(T("Başlamadan önce", "Before you start")),
       S([
         T("Sunucuya Linux Mint, Ubuntu 22.04+ ya da Debian 12 kurun ve ağa bağlayın.", "Install Linux Mint, Ubuntu 22.04+ or Debian 12 on the server and connect it to the network."),
@@ -25,7 +25,7 @@
       N(T("'Unable to locate package' hatası paket listesinin yenilenmediğini, 'Could not get lock' hatası Güncelleme Yöneticisi'nin hâlâ çalıştığını gösterir. Bitmesini bekleyip komutu yeniden çalıştırın.",
         "'Unable to locate package' means the package list was not refreshed; 'Could not get lock' means the Update Manager is still working. Wait for it to finish and run the command again.")),
       HH(T("Uykuyu kapatmak (dizüstü sunucu)", "Disable sleep (laptop server)")),
-      P(T("Sihirbaz uyku ayarını değiştirmez. Kapak kapanınca ya da boşta kalınca sunucunun uyumaması için bir kez çalıştırın:", "The wizard does not change sleep settings. Run this once so the server never sleeps on lid close or idle:")),
+      P(T("Sihirbazın 5. adımındaki ya da paneldeki uyku kutusu bunu yapar. Elle yapmak isterseniz bir kez çalıştırın:", "The sleep checkbox in wizard step 5 or in the panel does this. To do it by hand, run once:")),
       C("sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target"),
       C("sudo mkdir -p /etc/systemd/logind.conf.d && printf '[Login]\\nHandleLidSwitch=ignore\\nHandleLidSwitchExternalPower=ignore\\n' | sudo tee /etc/systemd/logind.conf.d/99-nextloom.conf"),
       HH(T("Cockpit web konsolu", "Cockpit web console")),

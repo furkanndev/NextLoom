@@ -445,6 +445,7 @@ def main():
             items.append({"label": "Uzak Masaüstü (RDP)", "action": api.rdp})
             if p.get("ssh_user"):
                 items.append({"label": "Ağ Sürücüsünü Bağla", "action": api.mount})
+        items.append({"label": "Kurulum Sihirbazı", "action": lambda: (show_window(), api.open_wizard())})   # sunucu acikken de ulasilir
         items.extend(["-", {"label": "Çıkış", "action": quit_app}])
         return items
 
