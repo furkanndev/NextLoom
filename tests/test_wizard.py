@@ -37,7 +37,7 @@ class TestWizard(unittest.TestCase):
             self.assertTrue(self.w.set_panel_password("cok-gizli-parola")["ok"])
         for call in run.call_args_list:
             self.assertNotIn("cok-gizli-parola", " ".join(call.args[0]))
-        self.assertEqual(run.call_args_list[0].kwargs["input"], b"cok-gizli-parola\n")
+        self.assertEqual([c.kwargs["input"] for c in run.call_args_list if c.kwargs.get("input")], [b"cok-gizli-parola\n"])
         self.w.save()
         self.assertNotIn("cok-gizli-parola", (self.dir / "wizard.json").read_text())
 
@@ -84,14 +84,27 @@ class TestWizard(unittest.TestCase):
         self.assertNotIn("ESKIANAHTAR", text)
         self.assertIn("BASKA", text)
 
+    def test_password_before_panel_install_gives_plain_message(self):
+        self.w.target = wizard.Target("h", "u")
+        with mock.patch.object(wizard.subprocess, "run", return_value=done(0, "YOK\n")) as run:
+            r = self.w.set_panel_password("cok-gizli-parola")
+        self.assertFalse(r["ok"])
+        self.assertIn("Paneli kur", r["error"])
+        self.assertEqual(run.call_count, 1)
+
     def test_upload_is_written_aside_then_renamed(self):
         self.w.target = wizard.Target("h", "u")
         src = self.dir / "nextloom-20260101-000000.tar.gz"
         src.write_bytes(b"x")
-        with mock.patch.object(wizard.subprocess, "run", return_value=done()) as run:
+        proc = mock.MagicMock(returncode=0)
+        proc.communicate.return_value = (b"", b"")
+        with mock.patch.object(wizard.subprocess, "run", return_value=done(0, "1\n")) as run, \
+                mock.patch.object(wizard.subprocess, "Popen", return_value=proc) as popen:
             self.assertTrue(self.w.upload_backup(str(src))["ok"])
+        self.assertIn("backups/.nextloom-20260101-000000.tar.gz.part", popen.call_args.args[0][-1])
+        proc.stdin.write.assert_called_once_with(b"x")
+        self.assertEqual(self.w.upload_progress(), {"sent": 1, "total": 1})
         cmds = [" ".join(c.args[0]) for c in run.call_args_list]
-        self.assertTrue(any(c.endswith("backups/.nextloom-20260101-000000.tar.gz.part") for c in cmds), cmds)
         self.assertTrue(cmds[-1].endswith("mv -f backups/.nextloom-20260101-000000.tar.gz.part backups/nextloom-20260101-000000.tar.gz"), cmds)
 
     def test_connect_script_has_root_fallback_and_valid_shell(self):
@@ -99,6 +112,21 @@ class TestWizard(unittest.TestCase):
         remote = [ln for ln in script.split("\r\n") if " -t u@h " in ln][0].split(' -t u@h "', 1)[1][:-1]
         self.assertIn("su -c", remote)
         self.assertNotIn('"', remote)
+
+    def test_incomplete_upload_is_not_moved_into_place(self):
+        self.w.target = wizard.Target("h", "u")
+        src = self.dir / "nextloom-20260101-000000.tar.gz"
+        src.write_bytes(b"xyz")
+        proc = mock.MagicMock(returncode=0)
+        proc.communicate.return_value = (b"", b"")
+        with mock.patch.object(wizard.subprocess, "run", return_value=done(0, "1\n")) as run, mock.patch.object(wizard.subprocess, "Popen", return_value=proc):
+            self.assertFalse(self.w.upload_backup(str(src))["ok"])
+        self.assertFalse(any(" mv " in " ".join(c.args[0]) for c in run.call_args_list))
+
+    def test_restore_passes_stopped_services(self):
+        args = self.w._job_args("restore", {"name": "nextloom-20260101-000000.tar.gz", "services": ["a"], "stopped": ["b", "c"]})
+        self.assertEqual(args[-4:], ["--services", "a", "--stopped", "b,c"])
+        self.assertIsNone(self.w._job_args("restore", {"name": "nextloom-20260101-000000.tar.gz", "services": ["a"], "stopped": ["b;id"]}))
 
     def test_state_survives_restart(self):
         self.w.target = wizard.Target("h", "u")

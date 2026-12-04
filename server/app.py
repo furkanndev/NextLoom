@@ -27,6 +27,8 @@ from urllib.parse import quote, urlparse
 
 from aiohttp import WSMsgType, web
 
+from advparse import parse_real_mounts
+
 BASE = Path(__file__).resolve().parent
 WEB = BASE.parent / "web"
 def _data_dir() -> Path:
@@ -307,6 +309,24 @@ class Metrics:
         iowait = parts[4] if len(parts) > 4 else 0
         return sum(parts), idle, iowait
 
+    def _disks(self) -> list:
+        """Bagli her disk bolumunun doluluk bilgisi (GB)."""
+        out = []
+        try:
+            with open("/proc/mounts") as f:
+                mounts = parse_real_mounts(f.read())
+        except OSError:
+            return out
+        for m in mounts:
+            try:
+                v = os.statvfs(m)
+            except OSError:
+                continue
+            total = v.f_blocks * v.f_frsize / 1e9
+            if total:
+                out.append({"mount": m, "used": round((v.f_blocks - v.f_bfree) * v.f_frsize / 1e9, 1), "total": round(total, 1)})
+        return out
+
     @staticmethod
     def _default_iface():
         try:
@@ -383,7 +403,7 @@ class Metrics:
                         self._net = (iface, crx, ctx, now)
                         break
 
-        st = os.statvfs("/")
+        st = os.statvfs("/")   # sistem diski; diger bolumler "disks" icinde
         disk_total = st.f_blocks * st.f_frsize / 1e9
         disk_used = (st.f_blocks - st.f_bfree) * st.f_frsize / 1e9
         with open("/proc/uptime") as f:
@@ -397,7 +417,7 @@ class Metrics:
             "swap_used": round(swap_used), "swap_total": round(swap_total),
             "rx": round(max(rx, 0)), "tx": round(max(tx, 0)), "iface": iface,
             "temp": self._temp(), "wifi_dbm": self._wifi(iface) if iface else None,
-            "disk_used": round(disk_used, 1), "disk_total": round(disk_total, 1),
+            "disk_used": round(disk_used, 1), "disk_total": round(disk_total, 1), "disks": self._disks(),
             "uptime": int(up), "load": [round(x, 2) for x in load], "ncpu": self.ncpu,
         }
         self.latest = s

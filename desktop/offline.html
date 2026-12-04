@@ -59,8 +59,9 @@
     <div class="row" style="margin-top:10px"><button class="p" id="wizard">Kurulum sihirbazını aç</button></div>
     <ol class="steps">
       <li>Sunucuya Linux Mint, Ubuntu 22.04+ ya da Debian 12 kurun ve ağa bağlayın.</li>
-      <li>Sunucunun kendi ekranında bir kez Terminal açıp SSH'yi kurun:<br><code>sudo apt install -y openssh-server</code></li>
-      <li>Sunucunun IP adresini öğrenin (<code>hostname -I</code>) ve sihirbazı açın.</li>
+      <li>Sunucuda Terminal açın (Güncelleme Yöneticisi açıksa kapatın) ve sırayla çalıştırın:<div class="cmd"><code>sudo apt update</code><button type="button" class="cp">Kopyala</button></div><div class="cmd"><code>sudo apt install -y openssh-server</code><button type="button" class="cp">Kopyala</button></div></li>
+      <li>IP adresini öğrenin, sonra sihirbazı açın:<div class="cmd"><code>hostname -I</code><button type="button" class="cp">Kopyala</button></div></li>
+      <li>Dizüstü sunucu uyumasın diye bir kez:<div class="cmd"><code>sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target</code><button type="button" class="cp">Kopyala</button></div></li>
     </ol>
   </details>
   <p id="msg"></p>
@@ -92,6 +93,14 @@
   }
   addEventListener("pywebviewready", async () => { api = window.pywebview.api; await load(); check(); timer = setInterval(check, 5000); });
   $("wizard").onclick = () => api.open_wizard();
+  document.querySelectorAll("button.cp").forEach((b) => {
+    b.onclick = async () => {
+      const code = b.parentElement.querySelector("code");
+      try { await navigator.clipboard.writeText(code.textContent); }
+      catch { const r = document.createRange(); r.selectNodeContents(code); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand("copy"); }
+      b.textContent = "Kopyalandı"; setTimeout(() => (b.textContent = "Kopyala"), 1500);
+    };
+  });
   $("retry").onclick = check;
   $("srv").onchange = async () => { await api.switch($("srv").value); await load(); check(); };
   $("rm").onclick = async () => { await api.remove_server($("srv").value); await load(); check(); };

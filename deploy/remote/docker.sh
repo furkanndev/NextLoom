@@ -2,6 +2,14 @@
 # Resmi Docker Engine + Compose kurulumu (Ubuntu, Debian, Linux Mint).
 set -euo pipefail
 ME="$(id -un)"
+# Cockpit web konsolu (https://SUNUCU:9090). Kurulamazsa Docker adimi yine surer.
+if ! systemctl list-unit-files cockpit.socket 2>/dev/null | grep -q '^cockpit\.socket'; then
+  echo "==> Cockpit web konsolu kuruluyor"
+  { sudo -n env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 update &&
+    sudo -n env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 install -y cockpit; } ||
+    echo "UYARI: Cockpit kurulamadi; Docker kurulumuna devam ediliyor."
+fi
+sudo -n systemctl enable --now cockpit.socket 2>/dev/null || true
 if command -v docker >/dev/null && sudo -n docker compose version >/dev/null 2>&1; then
   sudo -n usermod -aG docker "$ME"
   echo "Docker zaten kurulu: $(docker --version)"; exit 0

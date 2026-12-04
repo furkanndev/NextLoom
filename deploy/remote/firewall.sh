@@ -23,7 +23,9 @@ for line in sys.stdin:
         print(net); break
 ' "$CLIENT" || true)"
     [ -n "$FROM" ] || FROM="$CLIENT"
-    for port in "${SSH_PORT:-22}" "$PANEL_PORT"; do
+    PORTS=("${SSH_PORT:-22}" "$PANEL_PORT")
+    if systemctl is-enabled --quiet cockpit.socket 2>/dev/null; then PORTS+=(9090); fi
+    for port in "${PORTS[@]}"; do
       if ! RULES="$RULES" python3 - "$CLIENT" "$port" <<'PY'
 import ipaddress, os, re, sys
 client, port = ipaddress.ip_address(sys.argv[1]), sys.argv[2]

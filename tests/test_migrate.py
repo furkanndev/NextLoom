@@ -41,3 +41,11 @@ class TestMigrate(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestMounts(unittest.TestCase):
+    def test_real_mounts_only(self):
+        from advparse import parse_real_mounts
+        text = ("/dev/sda2 / ext4 rw 0 0\n/dev/sda1 /boot/efi vfat rw 0 0\n/dev/sda3 /depo ext4 rw 0 0\n"
+                "tmpfs /run tmpfs rw 0 0\n/dev/loop0 /snap/x squashfs ro 0 0\n/dev/sdb1 /media/u/Yedek\\040Disk ntfs3 rw 0 0\n/dev/sda2 /var/lib/docker/x ext4 rw 0 0\n")
+        self.assertEqual(parse_real_mounts(text), ["/", "/depo", "/media/u/Yedek Disk"])

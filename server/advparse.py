@@ -136,6 +136,21 @@ def upload_backup_name(original: str, mtime: float) -> str:
     return time.strftime("nextloom-%Y%m%d-%H%M%S.tar.gz", time.localtime(mtime)) + suffix
 
 
+def parse_real_mounts(text: str) -> list[str]:
+    """/proc/mounts icinden gercek disk bolumlerinin baglama noktalari (boot, snap, docker ve dongu aygitlari haric)."""
+    out, seen = [], set()
+    for ln in text.splitlines():
+        c = ln.split()
+        if len(c) < 3 or not c[0].startswith("/dev/") or c[0].startswith("/dev/loop") or c[2] == "squashfs":
+            continue
+        mount = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), c[1])
+        if c[0] in seen or mount.startswith(("/boot", "/snap", "/var/lib/docker")):
+            continue
+        seen.add(c[0])
+        out.append(mount)
+    return out
+
+
 def inspect_tar_units(members: list[dict], unit_defs: list[dict]) -> list[dict]:
     """Summarize tar members grouped into logical restore units."""
     # unit_defs: [{"id": str, "label": str, "prefixes": [rel_prefix...], "service": str|None, "compose_dir": str|None}]

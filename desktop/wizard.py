@@ -82,6 +82,7 @@ class Wizard:
         self.known_hosts = Path.home() / ".ssh" / "known_hosts"
         self.data = {"host": "", "user": "", "done": [], "backup": ""}
         self.target: Target | None = None
+        self.progress = {"sent": 0, "total": 0}
         try:
             self.data.update(json.loads(self.file.read_text(encoding="utf-8")))
             self.target = Target(self.data["host"], self.data["user"])
@@ -204,7 +205,11 @@ class Wizard:
             name, services = str(params.get("name", "")), params.get("services")
             if not BACKUP_RE.match(name) or not isinstance(services, list) or not all(isinstance(s, str) and SERVICE_RE.match(s) for s in services):
                 return None
-            return [f"{REMOTE}/restore.sh", f"backups/{name}", "--apply", "--services", ",".join(services) or "-"]
+            stopped = params.get("stopped") or []
+            if not isinstance(stopped, list) or not all(isinstance(s, str) and SERVICE_RE.match(s) for s in stopped):
+                return None
+            args = [f"{REMOTE}/restore.sh", f"backups/{name}", "--apply", "--services", ",".join(services) or "-"]
+            return args + ["--stopped", ",".join(stopped)] if stopped else args
         if step == "firewall":
             client = str(params.get("client", ""))
             return [f"{REMOTE}/firewall.sh", "enable", client] if re.fullmatch(r"[0-9a-fA-F.:]{3,45}", client) else None
@@ -286,6 +291,11 @@ class Wizard:
         password = str(password or "")
         if len(password) < 10 or "\n" in password or "\r" in password:
             return {"ok": False, "error": "Panel parolası en az 10 karakter olmalı."}
+        r = self._ssh(["sh", "-c", "systemctl cat nextloom >/dev/null 2>&1 && python3 -c 'import aiohttp' 2>/dev/null || echo YOK"], timeout=30)
+        if r.returncode != 0:
+            return self._fail(r, "Sunucuya ulaşılamadı.")
+        if "YOK" in r.stdout:
+            return {"ok": False, "error": "Panel henüz kurulu değil. Önce bu adımdaki 'Paneli kur' düğmesine basın ve 'Tamamlandı' yazmasını bekleyin."}
         r = self._ssh(["python3", "nextloom/server/app.py", "set-password", "--stdin"], stdin=password + "\n")
         if r.returncode != 0:
             return self._fail(r)
@@ -300,14 +310,38 @@ class Wizard:
         part = f"backups/.{name}.part"   # suren bir geri yukleme ayni dosyayi okuyor olabilir: yana yaz, sonra tasi
         r = self._ssh(["mkdir", "-p", "-m", "700", "backups"])
         if r.returncode == 0:
-            r = self._scp(src, part, timeout=6 * 3600)
+            r = self._send_file(src, part)
         if r.returncode == 0:
+            size = self._ssh(["stat", "-c", "%s", part])
+            if size.returncode != 0 or size.stdout.strip() != str(src.stat().st_size):
+                return {"ok": False, "error": "Yedek eksik gönderildi; bağlantıyı kontrol edip yeniden seçin."}
             r = self._ssh(["mv", "-f", part, f"backups/{name}"])
         if r.returncode != 0:
             return self._fail(r, "Yedek gönderilemedi.")
         self.data["backup"] = name
         self.save()
         return {"ok": True, "name": name}
+
+    def upload_progress(self) -> dict:
+        return dict(self.progress)
+
+    def _send_file(self, src: Path, dest: str):
+        """Dosyayi parca parca SSH'ye yazar; arayuz upload_progress() ile ilerlemeyi okur."""
+        self.progress = {"sent": 0, "total": src.stat().st_size}
+        argv = ssh_argv(self.target, ["sh", "-c", 'cat > "$1"', "_", dest])
+        try:
+            proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, creationflags=NO_WINDOW)
+            try:
+                with open(src, "rb") as f:
+                    while chunk := f.read(1 << 20):
+                        proc.stdin.write(chunk)
+                        self.progress["sent"] += len(chunk)
+            except OSError:
+                pass   # baglanti koptu: asil hata ssh'nin ciktisinda
+            _, err = proc.communicate(timeout=600)
+        except (subprocess.TimeoutExpired, OSError) as e:
+            return subprocess.CompletedProcess(argv, 255, "", str(e))
+        return subprocess.CompletedProcess(argv, proc.returncode, "", (err or b"").decode("utf-8", "replace"))
 
     def restore_plan(self) -> dict:
         name = self.data.get("backup", "")

@@ -15,7 +15,7 @@ BASE_STUBS = {
     "getent": 'echo "yeni:x:1000:1000::/home/yeni:/bin/bash"',
     "sudo": '[ "$1" = -n ] && shift; echo "sudo $*" >> "$LOG"; [ "$1" = chown ] && exit 0; exec "$@"',
     "docker": 'echo "docker $*" >> "$LOG"; case "$*" in "ps -a --format {{.Names}}") echo caddy;; esac; exit 0',
-    "systemctl": 'echo "systemctl $*" >> "$LOG"; case "$1" in is-active) exit 3;; esac',
+    "systemctl": 'echo "systemctl $*" >> "$LOG"; case "$1" in is-active) exit 3;; is-enabled) exit 1;; esac',
     "ss": "true",
     "ip": 'echo "1.1.1.1 via 10.0.0.1 dev e0 src 192.168.1.10"',
     "sleep": "true",
@@ -125,6 +125,18 @@ class Remote(unittest.TestCase):
         r = self.run_sh("run.sh", "start", "docker", "x.sh", NL_JOBS=str(self.t / "jobs"))
         self.assertEqual(r.returncode, 5)
 
+    def test_stopped_services_are_created_but_not_started(self):
+        r = self.run_sh("restore.sh", self.archive(), "--apply", "--services", "samba", "--stopped", "jellyfin,hlapp-gitea")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        ups = {ln.split()[-1] if "--build" not in ln else "gitea": ln for ln in self.calls().splitlines() if ln.startswith("docker compose") and " up " in ln}
+        self.assertIn("--no-start", ups["jellyfin"])
+        self.assertIn("--no-start", ups["gitea"])
+        self.assertIn(" up -d samba", ups["samba"])
+
+    def test_plan_marks_services_stopped_at_backup_time(self):
+        plan = json.loads(self.run_sh("restore.sh", self.archive(), "--plan").stdout)
+        self.assertEqual(plan["default_stopped"], ["jellyfin"])
+
     def test_truncated_or_encrypted_archive_stops_nothing(self):
         p = Path(self.archive())
         p.write_bytes(p.read_bytes()[:700])
@@ -232,6 +244,12 @@ class Remote(unittest.TestCase):
         self.run_sh("firewall.sh", "enable", "192.168.1.20")
         self.assertNotIn("ufw allow", self.calls())
         self.assertNotEqual(self.run_sh("firewall.sh", "enable", "1.1.1.1;id").returncode, 0)
+
+    def test_firewall_opens_cockpit_port_when_cockpit_enabled(self):
+        self.ufw_stub([])
+        self.stub("systemctl", 'exit 0')
+        self.run_sh("firewall.sh", "enable", "192.168.1.20")
+        self.assertIn("to any port 9090 proto tcp", self.calls())
 
     # ------------------------------------------------ panel parolasi
     def test_set_password_stdin(self):

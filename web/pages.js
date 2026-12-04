@@ -276,17 +276,19 @@ async function bkMigrate(name) {
   toast("Yedek inceleniyor...");
   const plan = await getJson(`/api/backups/${encodeURIComponent(name)}/plan`);
   if (!plan || !plan.services) { toast("Yedek incelenemedi."); return; }
-  const boxes = plan.services.map((s) => h("input", { type: "checkbox", value: s, checked: plan.default_services.includes(s) }));
+  const picks = plan.services.map((s) => h("select", { "aria-label": s }, ...[["run", "Çalışsın"], ["stop", "Kapalı kalsın"], ["skip", "Kurma"]].map(([v, l]) =>
+    h("option", { value: v, selected: v === (plan.default_services.includes(s) ? "run" : "stop") }, l))));
   const ans = await modal("Tamamını geri yükle", [
     h("p", { class: "muted small" }, `Yedekteki kullanıcı: ${plan.old_user}. Başlatılacak servisleri seçin. Panel parolası yedekteki eski parolaya döner.`),
     plan.photos_missing ? h("p", { class: "muted small" }, "Immich fotoğrafları yedekte yok; ~/ev-sunucusu/photos boşken Immich açılmayabilir.") : null,
-    ...plan.services.map((s, i) => h("label", { class: "inline" }, boxes[i], " " + s)),
+    ...plan.services.map((s, i) => h("label", { class: "inline" }, picks[i], " " + s)),
   ], [{ label: "Vazgeç", value: "no" }, { label: "Devam", value: "ok", kind: "danger" }]);
-  const services = boxes.filter((c) => c.checked).map((c) => c.value);
-  if (ans !== "ok" || !services.length) return;
+  const pick = (v) => plan.services.filter((s, i) => picks[i].value === v);
+  const services = pick("run"), stopped = pick("stop");
+  if (ans !== "ok" || !(services.length || stopped.length)) return;
   const pw = await askPassword("Geri yüklemeyi başlat", "Servisler durdurulacak ve yedekteki veriler yerine konacak.");
   if (!pw) return;
-  const r = await postJson(`/api/backups/${encodeURIComponent(name)}/migrate`, { services, password: pw });
+  const r = await postJson(`/api/backups/${encodeURIComponent(name)}/migrate`, { services, stopped, password: pw });
   toast(r.ok ? "Geri yükleme başladı" : r.error || "Başlatılamadı");
   bkLoad();
 }

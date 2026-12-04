@@ -212,6 +212,9 @@ class Api:
             return {"ok": False, "error": ""}
         return self._w().upload_backup(found if isinstance(found, str) else found[0])
 
+    def wiz_upload_progress(self):
+        return self._w().upload_progress()
+
     def wiz_plan(self):
         return self._w().restore_plan()
 

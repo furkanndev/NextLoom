@@ -234,6 +234,7 @@ async function loadOverview() {
     ["Bellek", fmtBytes(m.mem_used * 1048576), "/ " + fmtBytes(m.mem_total * 1048576), memPct],
     ["Swap", fmtBytes(m.swap_used * 1048576), "/ " + fmtBytes(m.swap_total * 1048576), m.swap_total ? 100 * m.swap_used / m.swap_total : 0],
     ["Disk", m.disk_used + " GB", "/ " + m.disk_total + " GB", diskPct],
+    ...(m.disks || []).filter((d) => d.mount !== "/").map((d) => ["Disk " + d.mount, d.used + " GB", "/ " + d.total + " GB", 100 * d.used / d.total]),
     ["Sıcaklık", m.temp != null ? m.temp.toFixed(0) + " C" : "-", null, m.temp != null ? m.temp : null],
     ["Disk bekleme", m.iowait + "%", "iowait", m.iowait * 2],
     ["Ağ", "↓ " + fmtRate(m.rx), "↑ " + fmtRate(m.tx)],

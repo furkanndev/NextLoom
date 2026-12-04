@@ -699,13 +699,16 @@ def register(app, core) -> None:
         except Exception:
             return F.bad("Geçersiz istek.")
         services = b.get("services") or []
-        if not isinstance(services, list) or not services or not all(isinstance(s, str) and re.fullmatch(r"[a-z0-9_-]+", s) for s in services):
+        stopped = b.get("stopped") or []
+        valid = lambda xs: isinstance(xs, list) and all(isinstance(s, str) and re.fullmatch(r"[a-z0-9_-]+", s) for s in xs)   # noqa: E731
+        if not valid(services) or not valid(stopped) or not (services or stopped):
             return F.bad("En az bir servis seçin.")
         await F.reauth(core, request, str(b.get("password", "")))
         if restore_busy or sync_lock.locked():
             return F.bad("Başka bir yedekleme/geri yükleme işlemi sürüyor.", 409)
         rc, out = await F.sh("bash", str(REMOTE / "run.sh"), "start", "restore", str(REMOTE / "restore.sh"),
-                             str(p), "--apply", "--services", ",".join(services), timeout=60, mut=True)
+                             str(p), "--apply", "--services", ",".join(services) or "-",
+                             *(["--stopped", ",".join(stopped)] if stopped else []), timeout=60, mut=True)
         if rc != 0:
             return F.bad("Başlatılamadı: " + out.strip()[-200:], 409 if rc == 3 else 500)
         core.audit(request, "yedek.tasima", p.name)

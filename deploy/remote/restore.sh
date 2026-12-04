@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # NextLoom yedegini bu sunucuya geri yukler; kullanici adi degismis olabilir.
 #   restore.sh <arsiv> --plan                        ne yapilacagini JSON yazar, hicbir sey degistirmez
-#   restore.sh <arsiv> --apply --services a,b,hlapp-x
+#   restore.sh <arsiv> --apply --services a,b,hlapp-x [--stopped c,d]   (--stopped: kurulur ama baslatilmaz)
 # Mevcut dosyalar silinmez: ~/tasima-oncesi-<zaman>/ altina tasinir.
 set -euo pipefail
 
@@ -12,11 +12,15 @@ say() { printf '\n==> %s\n' "$*"; }
 
 [ -f "$ARCHIVE" ] || die "Yedek dosyasi bulunamadi."
 case "$ARCHIVE" in *.enc) die "Sifreli yedek: once panelden ya da anahtarinizla sifresini cozun." ;; esac
-WANT=""
+WANT=""; STOP_WANT=""
 case "$MODE" in
   --plan) ;;
   --apply) [ "${3:-}" = "--services" ] || die "--services gerekli."; WANT="${4:-}"
-           [[ "$WANT" =~ ^[a-z0-9_-]+(,[a-z0-9_-]+)*$ ]] || die "Servis listesi gecersiz." ;;
+           [[ "$WANT" =~ ^[a-z0-9_-]+(,[a-z0-9_-]+)*$ ]] || die "Servis listesi gecersiz."
+           if [ "${5:-}" = "--stopped" ]; then
+             STOP_WANT="${6:-}"
+             [[ "$STOP_WANT" =~ ^[a-z0-9_-]+(,[a-z0-9_-]+)*$ ]] || die "Kapali servis listesi gecersiz."
+           fi ;;
   *) die "kullanim: restore.sh <arsiv> --plan | --apply --services a,b" ;;
 esac
 ME="$(id -un)"; [ "$ME" != "root" ] || die "sudo ile degil, normal kullanicinizla calistirin."
@@ -57,7 +61,8 @@ default = [s for s in services if s in running] if running else list(services)
 missing = "immich" in apps and not photos
 if missing:
     default = [s for s in default if s != "hlapp-immich"]
-print(json.dumps({"old_user": old, "apps": apps, "services": services, "default_services": default,
+stopped = [s for s in services if s not in default]   # yedek alinirken kapali olanlar kapali kurulur
+print(json.dumps({"old_user": old, "apps": apps, "services": services, "default_services": default, "default_stopped": stopped,
                   "from_manifest": bool(running), "photos_missing": missing}))
 PY
   exit 0
@@ -73,6 +78,10 @@ grep -q 'nextloom\.service' /proc/self/cgroup 2>/dev/null && die "Panel terminal
 IFS=, read -r -a SEL <<< "$WANT"
 selected() { local x; for x in "${SEL[@]}"; do [ "$x" = "$1" ] && return 0; done; return 1; }
 [ "$WANT" = "-" ] && SEL=()   # yedekte servis yoksa
+STOPPED=()
+[ -n "$STOP_WANT" ] && IFS=, read -r -a STOPPED <<< "$STOP_WANT"
+off() { local x; for x in "${STOPPED[@]}"; do [ "$x" = "$1" ] && return 0; done; return 1; }
+SEL+=("${STOPPED[@]}")   # kapali olanlar da geri yuklenir, yalnizca baslatilmaz
 for s in "${SEL[@]}"; do
   printf '%s\n' "${MAIN[@]}" "${APPS[@]/#/hlapp-}" | grep -qxF "$s" || die "Yedekte olmayan servis: $s"
 done
@@ -171,10 +180,16 @@ up() { local i; for i in 1 2 3; do "${D[@]}" compose "$@" && return 0; echo "  y
 say "Secilen servisler baslatiliyor (imajlar indirilecek, uzun surebilir)"
 CF="$H/ev-sunucusu/docker-compose.yml"
 for s in "${MAIN[@]}"; do
-  if selected "$s"; then up -f "$CF" up -d "$s" || FAILED+=("$s"); fi
+  if selected "$s"; then
+    if off "$s" && [ "$s" != caddy ]; then up -f "$CF" up --no-start "$s" || FAILED+=("$s")
+    else up -f "$CF" up -d "$s" || FAILED+=("$s"); fi
+  fi
 done
 for a in "${APPS[@]}"; do
-  if selected "hlapp-$a"; then up -p "hlapp-$a" -f "$H/ev-sunucusu/apps/$a/docker-compose.yml" up -d --build || FAILED+=("hlapp-$a"); fi
+  if selected "hlapp-$a"; then
+    mode=(-d); if off "hlapp-$a"; then mode=(--no-start); fi
+    up -p "hlapp-$a" -f "$H/ev-sunucusu/apps/$a/docker-compose.yml" up "${mode[@]}" --build || FAILED+=("hlapp-$a")
+  fi
 done
 
 say "Panel baslatiliyor"
