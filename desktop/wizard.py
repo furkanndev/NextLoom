@@ -353,6 +353,14 @@ class Wizard:
         res = self._json(r)
         return {"ok": True, "name": name, **res} if res else self._fail(r, "Yedek incelenemedi.")
 
+    def lid_status(self) -> dict:
+        res = self._json(self._ssh(["bash", f"{REMOTE}/lid.sh", "status"], timeout=30))
+        return {"ok": True, **res} if res else {"ok": False, "on": False}
+
+    def lid_set(self, on) -> dict:
+        r = self._ssh(["bash", f"{REMOTE}/lid.sh", "on" if on else "off"], timeout=45)
+        return {"ok": True} if r.returncode == 0 else self._fail(r)
+
     def firewall_rules(self) -> dict:
         r = self._ssh(["bash", f"{REMOTE}/firewall.sh", "show"], timeout=30)
         return {"ok": True, "rules": r.stdout.strip()} if r.returncode == 0 else self._fail(r)

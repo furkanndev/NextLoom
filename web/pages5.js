@@ -151,9 +151,9 @@
 
     const lidChk = h("input", { type: "checkbox", checked: !!hw.lid_ignore });
     const lidRow = h("div", { class: "row-gap wrap", style: "margin-top:8px;align-items:center" },
-      h("label", { class: "inline" }, lidChk, " Dizüstü kapağı kapatılınca uykuya geçme (HandleLidSwitch=ignore)"),
+      h("label", { class: "inline" }, lidChk, " Kapak kapanınca ve boştayken sunucu uyumasın"),
       h("button", { class: "btn small", onclick: async () => {
-        const pw = await askPassword("Kapak davranışı güncellensin mi?", "systemd-logind yapılandırması yenilenir.");
+        const pw = await askPassword("Uyku davranışı güncellensin mi?", "Açıkken kapak kapanınca uyku, askıya alma ve hazırda bekletme tamamen engellenir.");
         if (!pw) return;
         const r = await postJson("/api/power/lid", { ignore_lid: lidChk.checked, password: pw });
         toast(r.ok ? "Kapak ayarı kaydedildi" : (r.error || "Başarısız"));

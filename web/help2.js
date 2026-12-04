@@ -105,8 +105,8 @@ GUIDES.push(
       C("docker ps                      # çalışan konteynerler\ndocker ps -a                   # durmuş olanlar dahil\ndocker stats --no-stream       # CPU ve bellek kullanımı\ndocker logs --tail 50 jellyfin # bir servisin son 50 log satırı"),
       HH("Yönetmek"),
       C("docker restart caddy\ndocker stop qbittorrent\ndocker start qbittorrent"),
-      HH("Compose ile (ev-sunucusu klasöründe)"),
-      C("cd ~/ev-sunucusu\ndocker compose up -d vaultwarden     # tek servisi başlat\ndocker compose pull jellyfin          # yeni sürümü indir\ndocker compose up -d jellyfin         # yeni sürümle yeniden oluştur"),
+      HH("Compose ile (services klasöründe)"),
+      C("cd ~/nextloom/services\ndocker compose up -d vaultwarden     # tek servisi başlat\ndocker compose pull jellyfin          # yeni sürümü indir\ndocker compose up -d jellyfin         # yeni sürümle yeniden oluştur"),
       HH("Temizlik"),
       C("docker system df              # neler disk yiyor\ndocker builder prune -f        # derleme önbelleği\ndocker image prune -f          # etiketsiz imajlar"),
       W("'docker system prune -a --volumes' gibi her şeyi silen komutlardan kaçının; verileriniz gidebilir. Panelin Servisler sayfasındaki temizlik düğmeleri güvenli seçeneklerdir."),
@@ -117,7 +117,7 @@ GUIDES.push(
     blocks: [
       P("Terminal korkutucu görünür ama günlük işlerin çoğu birkaç komuttur. Panelin Terminal sayfası sunucuda doğrudan açılır."),
       HH("Dolaşmak ve dosyalar"),
-      C("pwd                 # bulunduğum klasör\nls -la              # dosyaları listele\ncd ~/ev-sunucusu    # klasöre geç\ncat dosya.txt       # içeriği göster\nnano dosya.txt      # düzenle (kaydet: Ctrl+O, çık: Ctrl+X)"),
+      C("pwd                 # bulunduğum klasör\nls -la              # dosyaları listele\ncd ~/nextloom/services    # klasöre geç\ncat dosya.txt       # içeriği göster\nnano dosya.txt      # düzenle (kaydet: Ctrl+O, çık: Ctrl+X)"),
       HH("Sistem durumu"),
       C("df -h                       # disk doluluğu\nfree -h                     # bellek ve swap\nuptime                      # ne kadardır açık, yük\nsensors                     # sıcaklıklar\nip -br addr                 # ağ arayüzleri ve IP'ler"),
       HH("Servisler (systemd)"),
@@ -129,7 +129,7 @@ GUIDES.push(
     ] },
   { id: "katalog", title: "Uygulama Kataloğu ve yeni uygulama fikirleri", tags: "katalog uygulama kur kaldır memos navidrome freshrss home assistant nextcloud immich",
     blocks: [
-      P("Uygulamalar sayfası seçilmiş, güvenli ve hafif uygulamaları tek tıkla kurar. Her uygulama kendi klasöründe çalışır (~/ev-sunucusu/apps/<ad>), yalnızca sunucunun içinden erişilir ve Caddy üzerinden HTTPS ile açılır."),
+      P("Uygulamalar sayfası seçilmiş, güvenli ve hafif uygulamaları tek tıkla kurar. Her uygulama kendi klasöründe çalışır (~/nextloom/services/apps/<ad>), yalnızca sunucunun içinden erişilir ve Caddy üzerinden HTTPS ile açılır."),
       S(["Uygulamalar sayfasında kartı inceleyin: açıklama ve tahmini bellek ihtiyacı yazar.", "'Kur'a basın ve panel parolanızı girin. İmaj indirilirken kart 'işleniyor' gösterir.", "Kurulum bitince 'Aç' düğmesi çıkar. İlk açan kişi çoğu uygulamada yönetici olur; hemen hesabınızı oluşturun.", "Kaldırmak için 'Kaldır'ı kullanın; verileri silmek isteyip istemediğinizi sorar."]),
       N("Kurulumda Caddy birkaç saniye yeniden başlar; panele bağlantınız bir an kesilip geri gelir."),
       HH("Bellek konusu"),
@@ -188,7 +188,7 @@ GUIDES.push(
   const g = GUIDES.find((x) => x.id === "uzak-ekran");
   if (g) g.blocks.splice(1, 0, N("Kolay yol: Uzak Ekran sayfasındaki 'Kurulum / onarım' düğmesi x11vnc'yi kurar, parolayı belirler (ya da parolasız modu seçtirir), servisi başlatır ve istenirse otomatik girişi açar. Aşağıdaki elle kurulum yalnızca bilgi içindir."));
   const sorun = GUIDES.find((x) => x.id === "sorun");
-  if (sorun) sorun.blocks.push(HH("Uzak ekran bağlanmıyor"), L(["Uzak Ekran sayfasındaki durum kartına bakın: servis çalışıyor mu, port hazır mı, monitörde oturum açık mı?", "'Monitörde oturum yok' ise 'Otomatik girişi aç' deyin ve sunucuyu yeniden başlatın.", "'VNC parolası kabul edilmedi' ise sihirbazdan 1-8 karakterlik yeni parola belirleyin (Türkçe harf ve boşluk kullanmayın) ya da parolasız modu seçin."]), HH("Panel parolamı unuttum"), L(["SSH ile sunucuya bağlanıp şunu çalıştırın: python3 ~/nextloom/server/app.py set-password."]));
+  if (sorun) sorun.blocks.push(HH("Uzak ekran bağlanmıyor"), L(["Uzak Ekran sayfasındaki durum kartına bakın: servis çalışıyor mu, port hazır mı, monitörde oturum açık mı?", "'Monitörde oturum yok' ise 'Otomatik girişi aç' deyin ve sunucuyu yeniden başlatın.", "'VNC parolası kabul edilmedi' ise sihirbazdan 1-8 karakterlik yeni parola belirleyin (Türkçe harf ve boşluk kullanmayın) ya da parolasız modu seçin."]), HH("Panel parolamı unuttum"), L(["SSH ile sunucuya bağlanıp şunu çalıştırın: python3 ~/nextloom/app/server/app.py set-password."]));
   // yeni baslayanlari one al
   const order = ["giris", "sozluk", "yol-haritasi", "baslarken", "kurulum", "sertifika", "masaustu", "ag-temelleri", "uzak-ekran", "rdp", "samba", "adguard", "tailscale", "docker", "linux", "katalog", "izleme", "yedekleme", "guvenlik", "hesap", "bakim", "donanim", "kurtarma", "sorun", "servisler"];
   const byId = Object.fromEntries(GUIDES.map((x) => [x.id, x]));

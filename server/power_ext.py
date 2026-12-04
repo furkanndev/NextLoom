@@ -26,7 +26,7 @@ _GOV_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
 _DRIVE_RE = re.compile(r"^[a-z0-9]{1,16}$")
 _KEEP_ON_UPS = {"caddy", "adguardhome", "tailscale"}
 _LOGIND_DROPIN = Path("/etc/systemd/logind.conf.d/99-nextloom.conf")
-_LOGIND_TEXT = "[Login]\nHandleLidSwitch=ignore\nHandleLidSwitchExternalPower=ignore\nHandleLidSwitchDocked=ignore\n"
+_LID_SH = Path(__file__).resolve().parent.parent / "deploy" / "remote" / "lid.sh"
 
 
 def validate_ups_cfg(raw: dict) -> tuple[str | None, dict]:
@@ -379,14 +379,10 @@ def register(app, core) -> None:
             return F.bad("Geçersiz istek.")
         ignore_lid = bool(b.get("ignore_lid"))
         await F.reauth(core, request, str(b.get("password", "")))
-        if ignore_lid:
-            await F.sh("mkdir", "-p", str(_LOGIND_DROPIN.parent), sudo=True, timeout=8, mut=True)
-            rc, out = await F.sh("tee", str(_LOGIND_DROPIN), stdin=_LOGIND_TEXT, sudo=True, timeout=8, mut=True)
-        else:
-            rc, out = await F.sh("rm", "-f", str(_LOGIND_DROPIN), sudo=True, timeout=8, mut=True)
+        # lid.sh: logind ayari + uyku hedeflerini maskele (sihirbazla ayni betik)
+        rc, out = await F.sh("bash", str(_LID_SH), "on" if ignore_lid else "off", timeout=30, mut=True)
         if rc != 0:
-            return F.bad(out.strip()[:200] or "logind ayarı yazılamadı.", 403)
-        await F.sh("systemctl", "reload", "systemd-logind", sudo=True, timeout=10, mut=True)
+            return F.bad(out.strip()[-200:] or "Uyku ayarı yazılamadı.", 403)
         core.audit(request, "guc.kapak_ayari", "uyuma_kapali" if ignore_lid else "varsayilan")
         return web.json_response({"ok": True})
 

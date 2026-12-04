@@ -130,7 +130,7 @@ const GUIDE_EN = {
     "Moving around and files", "System state", "Services (systemd)", "Packages", "Golden rules",
     ["sudo runs with administrator rights; do not run a command with sudo that you do not understand.", "rm -rf is the delete command and there is no way back; check the path twice.", "If you think you might break something, take a backup first.", "The Tab key completes and the up arrow brings back the previous command."]] },
   katalog: { title: "App Catalog and ideas for new apps", tags: "catalog app install remove memos navidrome freshrss home assistant nextcloud immich", tx: [
-    "The Apps page installs carefully chosen, safe and light apps with one click. Each app runs in its own folder (~/ev-sunucusu/apps/<name> or the panel's configured apps folder), is reachable only from inside the server and is opened over HTTPS through Caddy.",
+    "The Apps page installs carefully chosen, safe and light apps with one click. Each app runs in its own folder (~/nextloom/services/apps/<name> or the panel's configured apps folder), is reachable only from inside the server and is opened over HTTPS through Caddy.",
     ["Look at the card on the Apps page: it shows a description and the estimated memory need.", "Press 'Install' and enter your panel password. While the image downloads the card shows 'working'.", "When the install ends an 'Open' button appears. In most apps the first person to open it becomes the admin; create your account right away.", "To remove it use 'Remove'; it asks whether you also want to delete the data."],
     "During installation Caddy restarts for a few seconds; your connection to the panel drops for a moment and comes back.",
     "About memory",
@@ -150,9 +150,9 @@ const GUIDE_EN = {
   yedekleme: { title: "Backup and restore", tags: "backup restore tar vaultwarden migrate move new server disaster chartfools immich", tx: [
     "The Backups page gathers into a single compressed archive everything you need to bring the server back even if you have to rebuild it from scratch: service settings (the Vaultwarden password vault, AdGuard, Caddy certificates, Samba, .env, the compose file), the panel's settings, the firewall rules and the data of the apps you installed from the Apps page (e.g. the ChartFools portfolio database, the Immich database and settings, Memos notes). If you like it is taken automatically every night; the last N backups are kept.",
     "The backup is kept on the server; download important backups to another place regularly.",
-    "The backup sits on the server's OWN disk (~/backups). If the disk fails, or the server is stolen or burns, the backups go with it. A backup is only really a backup once it has been downloaded somewhere else (your computer, an external disk, an encrypted cloud).",
+    "The backup sits on the server's OWN disk (~/nextloom/backups). If the disk fails, or the server is stolen or burns, the backups go with it. A backup is only really a backup once it has been downloaded somewhere else (your computer, an external disk, an encrypted cloud).",
     "What is not in the backup?",
-    ["Immich photos and videos (~/ev-sunucusu/photos): left out because they are very large.", "Downloads and media (~/ev-sunucusu/downloads): movies, music, books, files you put on Samba.", "Docker images and Linux itself: downloaded and installed again on the new server."],
+    ["Immich photos and videos (/depo/photos): left out because they are very large.", "Downloads and media (~/nextloom/files/downloads): movies, music, books, files you put on Samba.", "Docker images and Linux itself: downloaded and installed again on the new server."],
     "Copy the photos and downloads separately: on Windows, dragging them from the Samba network drive to an external disk is enough. The 'What is NOT in this backup?' card on the Backups page shows the exact list.",
     "Making a backup",
     ["Press 'Back up now' on the Backups page (it runs in the background at low priority). Apps that hold data are stopped for a few seconds so their databases are copied consistently, then started again right away.", "When it finishes it shows in the list. You are asked for the panel password to download it.", "Copy the downloaded file to an external disk or an encrypted cloud; keep at least one copy away from home."],
@@ -168,7 +168,7 @@ const GUIDE_EN = {
       "In the Restore step pick the backup file, tick the services you want to run and start.",
       "In the Security step review your old firewall rules and turn the firewall on.",
       "In the Check step verify the services, install the certificate and open the panel with your OLD panel password.",
-      "Photos and downloads are not in the backup; copy them back into ~/ev-sunucusu/photos and ~/ev-sunucusu/downloads."],
+      "Photos and downloads are not in the backup; copy them back into /depo/photos and ~/nextloom/files/downloads."],
     "If you give a different IP address, the restore replaces the old address in the Caddy configuration. If your home network's address range changed, the firewall rules are for the old network; review them on the Security page.",
     "The archive contains your password vault, Caddy's certificate keys and the Samba and Immich database passwords (.env). Never put the downloaded file anywhere public; keep it on an encrypted disk or in an encrypted cloud."] },
   guvenlik: { title: "Security recommendations", tags: "security ssh key fail2ban updates ufw sudo", tx: [
@@ -205,7 +205,7 @@ const GUIDE_EN = {
     "Remote screen will not connect",
     ["Look at the colored status card on the Remote Screen page: is the service running, is the port ready, is a session open on the monitor?", "If it says 'No session on the monitor' press 'Turn on auto-login' and restart the server.", "If it says 'VNC password not accepted' set a new 1-8 character password with the wizard (do not use Turkish letters or spaces) or choose the no-password mode."],
     "Forgot the panel password",
-    ["Connect to the server over SSH and run: python3 ~/nextloom/server/app.py set-password."] ] },
+    ["Connect to the server over SSH and run: python3 ~/nextloom/app/server/app.py set-password."] ] },
   servisler: { title: "Service guide: what each app does", tags: "service adguard jellyfin qbittorrent syncthing vaultwarden portainer uptime stremio", tx: [
     "On the Services page, the 'Open' button on each card takes you to the app's own interface. Keeping unused services off saves RAM. Containers that are not in this list are shown too, with their image name.",
     "Network-wide ad and tracker blocking (DNS).",

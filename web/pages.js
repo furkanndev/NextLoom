@@ -280,7 +280,7 @@ async function bkMigrate(name) {
     h("option", { value: v, selected: v === (plan.default_services.includes(s) ? "run" : "stop") }, l))));
   const ans = await modal("Tamamını geri yükle", [
     h("p", { class: "muted small" }, `Yedekteki kullanıcı: ${plan.old_user}. Başlatılacak servisleri seçin. Panel parolası yedekteki eski parolaya döner.`),
-    plan.photos_missing ? h("p", { class: "muted small" }, "Immich fotoğrafları yedekte yok; ~/ev-sunucusu/photos boşken Immich açılmayabilir.") : null,
+    plan.photos_missing ? h("p", { class: "muted small" }, "Immich fotoğrafları yedekte yok; /depo/photos boşken Immich açılmayabilir.") : null,
     ...plan.services.map((s, i) => h("label", { class: "inline" }, picks[i], " " + s)),
   ], [{ label: "Vazgeç", value: "no" }, { label: "Devam", value: "ok", kind: "danger" }]);
   const pick = (v) => plan.services.filter((s, i) => picks[i].value === v);

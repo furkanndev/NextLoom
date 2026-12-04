@@ -128,6 +128,13 @@ class TestWizard(unittest.TestCase):
         self.assertEqual(args[-4:], ["--services", "a", "--stopped", "b,c"])
         self.assertIsNone(self.w._job_args("restore", {"name": "nextloom-20260101-000000.tar.gz", "services": ["a"], "stopped": ["b;id"]}))
 
+    def test_lid_setting_uses_script(self):
+        self.w.target = wizard.Target("h", "u")
+        with mock.patch.object(wizard.subprocess, "run", return_value=done(0, '{"on": true}\n')) as run:
+            self.assertEqual(self.w.lid_status(), {"ok": True, "on": True})
+            self.assertTrue(self.w.lid_set(False)["ok"])
+        self.assertTrue(run.call_args.args[0][-1].endswith("lid.sh off"))
+
     def test_state_survives_restart(self):
         self.w.target = wizard.Target("h", "u")
         self.w.mark("docker")

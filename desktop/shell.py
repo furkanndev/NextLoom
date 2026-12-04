@@ -215,6 +215,12 @@ class Api:
     def wiz_upload_progress(self):
         return self._w().upload_progress()
 
+    def wiz_lid_status(self):
+        return self._w().lid_status()
+
+    def wiz_lid_set(self, on):
+        return self._w().lid_set(on)
+
     def wiz_plan(self):
         return self._w().restore_plan()
 

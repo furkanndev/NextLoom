@@ -4,7 +4,7 @@
 #   lid.sh on | off
 set -euo pipefail
 ROOT="${YT_ROOT:-}"
-CONF="$ROOT/etc/systemd/logind.conf.d/99-nextloom-lid.conf"
+CONF="$ROOT/etc/systemd/logind.conf.d/99-nextloom.conf"
 TARGETS=(sleep.target suspend.target hibernate.target hybrid-sleep.target)
 case "${1:-}" in
   status)

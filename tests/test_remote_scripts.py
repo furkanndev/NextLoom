@@ -321,7 +321,7 @@ class Remote(unittest.TestCase):
 
     def test_lid_on_and_off(self):
         self.stub("systemctl", 'echo "systemctl $*" >> "$LOG"; case "$*" in "is-enabled sleep.target") echo masked;; esac')
-        conf = self.root / "etc/systemd/logind.conf.d/99-nextloom-lid.conf"
+        conf = self.root / "etc/systemd/logind.conf.d/99-nextloom.conf"
         self.assertFalse(json.loads(self.run_sh("lid.sh", "status").stdout)["on"])
         self.assertEqual(self.run_sh("lid.sh", "on").returncode, 0)
         self.assertIn("HandleLidSwitch=ignore", conf.read_text())
