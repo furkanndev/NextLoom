@@ -5,7 +5,8 @@ set -euo pipefail
 die() { echo "HATA: $*" >&2; exit 1; }
 PANEL_PORT="${HLP_PUBPORT:-18000}"
 case "${1:-}" in
-  show) sudo -n ufw show added ;;
+  show) command -v ufw >/dev/null || { echo "ufw kurulu degil; acarken kurulacak."; exit 0; }
+        sudo -n ufw show added ;;
   enable)
     CLIENT="${2:-}"
     python3 -c 'import ipaddress,sys; ipaddress.ip_address(sys.argv[1])' "$CLIENT" 2>/dev/null || die "Istemci adresi gecersiz."
