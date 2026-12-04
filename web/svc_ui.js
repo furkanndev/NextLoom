@@ -17,16 +17,21 @@ async function formDialog(title, body, label, kind, run) {
 
 /* ---------- Samba ---------- */
 async function sambaDialog() {
-  const s = await getJson("/api/settings/samba"); if (!s) { toast("Samba ayarları alınamadı."); return; }
+  const [s, direct, info] = await Promise.all([getJson("/api/settings/samba"), getJson("/api/network/direct"), getJson("/api/info")]);
+  if (!s) { toast("Samba ayarları alınamadı."); return; }
+  const cable = direct && direct.on ? direct.ip : "";
+  const lan = cable && location.hostname === cable ? (info && info.ip) || "" : location.hostname;   // panel kablodan acildiysa ev agi adresi ayrica alinir
   const user = h("input", { type: "text", value: s.user, autocomplete: "off", spellcheck: "false" });
   const depo = h("input", { type: "checkbox", checked: s.depo });
   const nw = h("input", { type: "password", autocomplete: "new-password", placeholder: "Boş bırakırsanız değişmez" });
-  const addr = h("div", { class: "addr-list" });
-  const showAddr = () => addr.replaceChildren(...["NextLoom-Downloads", ...(depo.checked ? ["Depo"] : [])].map((share) => h("code", {}, `smb://${location.hostname}/${share}`)));
+  const addr = h("div", { class: "addr-groups" });
+  const shares = () => ["NextLoom-Downloads", ...(depo.checked ? ["Depo"] : [])];
+  const group = (title, ip) => h("div", { class: "addr-list" }, h("span", { class: "small" }, title), ...shares().map((share) => h("code", {}, `smb://${ip}/${share}`)), h("span", { class: "muted small" }, `Windows: \\\\${ip}`));
+  const showAddr = () => addr.replaceChildren(...[lan && group("Ev ağından (Wi-Fi, telefon)", lan), cable && group("Kabloyla (yalnız kabloya bağlı bilgisayardan)", cable)].filter(Boolean));
   depo.onchange = showAddr; showAddr();
   const help = typeof helpGo === "function" ? h("button", { class: "btn small ghost", type: "button", onclick: () => { $("#dlg").close("no"); helpGo("samba"); } }, "Nasıl bağlanırım?") : null;
   const body = [
-    h("div", { class: "dlg-sect" }, h("b", {}, "Bağlanma adresi"), addr, h("span", { class: "muted small" }, `Windows: \\\\${location.hostname}`), help),
+    h("div", { class: "dlg-sect" }, h("b", {}, "Bağlanma adresi"), addr, help),
     s.available ? h("label", { class: "fld" }, h("span", {}, "Kullanıcı adı"), user) : h("p", { class: "muted small" }, "Samba ayar dosyaları tanınan biçimde değil; yalnızca parola değiştirilebilir."),
     s.available && s.depo_available ? h("label", { class: "inline" }, depo, " Depo diskini paylaş") : null,
     h("label", { class: "fld" }, h("span", {}, "Yeni Samba parolası (en az 8 karakter)"), nw),
@@ -49,6 +54,22 @@ async function sambaDialog() {
     return "";
   });
   if (done) { toast("Samba ayarları kaydedildi"); loadServices(); }
+}
+
+/* Windows'ta baglama rehberi: adimlar yardim sayfasindaki Samba rehberinden gelir (ceviri dahil), adresler bu sunucuya gore. */
+async function sambaGuide() {
+  const [s, direct] = await Promise.all([getJson("/api/settings/samba"), getJson("/api/network/direct")]);
+  const guide = GUIDES.find((g) => g.id === "samba");
+  const ip = fillTok("{ip}"), shares = ["NextLoom-Downloads", ...(s && s.depo ? ["Depo"] : [])];
+  const addresses = (title, host) => h("div", { class: "addr-list" }, h("span", { class: "small" }, title), ...shares.map((share) => h("code", {}, `\\\\${host}\\${share}`)));
+  const v = await modal("Windows'ta Samba'ya bağlanma", [
+    h("div", { class: "dlg-sect" },
+      addresses("Ev ağından (Wi-Fi)", ip),
+      direct && direct.on ? addresses("Kabloyla (yalnız kabloya bağlı bilgisayardan; adımlardaki adres yerine bunu yazın)", direct.ip) : null,
+      s && s.user ? h("div", { class: "addr-list" }, h("span", { class: "small" }, "Kullanıcı adı"), h("code", {}, s.user)) : null),
+    h("div", { class: "dlg-doc" }, ...guide.blocks.filter((b) => b.win).map((b) => renderBlock(b.t === "code" && s && s.user ? { ...b, text: b.text.replace("KULLANICI", s.user) } : b))),
+  ], [{ label: "Tüm rehber", value: "help" }, { label: "Kapat", value: "x", kind: "primary" }]);
+  if (v === "help") helpGo("samba");
 }
 
 /* ---------- Kaldir / geri kur / sifirla ---------- */

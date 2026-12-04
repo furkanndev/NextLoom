@@ -81,6 +81,7 @@ const DIAGRAMS = {
 
 /* ---------- icerik ---------- */
 const P = (text) => ({ t: "p", text }), HH = (text) => ({ t: "h", text }), L = (items) => ({ t: "ul", items }), S = (items) => ({ t: "steps", items });
+const WIN = (block) => ({ ...block, win: true });   // Samba kartindaki "Windows'a bagla" penceresinde de gosterilir
 const C = (text) => ({ t: "code", text }), N = (text) => ({ t: "note", text }), W = (text) => ({ t: "warn", text }), IMG = (fn, cap) => ({ t: "img", fn, cap });
 
 const GUIDES = [
@@ -167,17 +168,22 @@ const GUIDES = [
     ] },
   { id: "samba", title: "Ağ sürücüsü (Samba) bağlama", tags: "samba nas sürücü net use t: ağ sürücüsü smb",
     blocks: [
-      P("Samba, sunucudaki indirme klasörünü Windows'ta bir sürücü harfi (örn. T:) olarak gösterir. Paylaşım adı NextLoom-Downloads, yol \\\\{ip}\\NextLoom-Downloads biçimindedir."),
-      IMG("surucu", "Bağlanınca sürücü 'Bu bilgisayar' içinde görünür."),
-      S(["Uygulamanın yan menüsündeki 'Ağ sürücüsünü bağla' düğmesine basın .", "Açılan komut penceresinde Samba parolasını yazın.", "Dosya Gezgini'nde T: sürücüsünü açın."]),
-      C("net use T: \\\\{ip}\\NextLoom-Downloads * /user:KULLANICI /persistent:yes"),
+      P("Samba, sunucudaki indirme klasörünü Windows'ta açmanızı sağlar. İki yol vardır: sürücü harfi alan disk sürücüsü (örn. T:) ya da harf almayan ağ konumu. Paylaşım adı NextLoom-Downloads, adres \\\\{ip}\\NextLoom-Downloads biçimindedir."),
+      IMG("surucu", "Disk sürücüsü olarak bağlanınca 'Bu bilgisayar' içinde görünür."),
+      WIN(HH("Windows: disk sürücüsü olarak bağlama")),
+      WIN(S(["Dosya Gezgini'ni açın (Windows tuşu + E) ve soldan 'Bu bilgisayar'a tıklayın.", "Üstteki ⋯ menüsünden 'Ağ sürücüsüne bağlan'ı seçin (Windows 10'da: 'Bilgisayar' sekmesi > 'Ağ sürücüsüne bağlan').", "Bir sürücü harfi seçin (örn. T:) ve Klasör kutusuna \\\\{ip}\\NextLoom-Downloads yazın.", "'Oturum açıldığında yeniden bağlan' ve 'Farklı kimlik bilgileri kullanarak bağlan' kutularını işaretleyip 'Son'a basın.", "Samba kullanıcı adını ve parolasını yazın; 'Kimlik bilgilerimi anımsa'yı işaretleyin."])),
+      WIN(C("net use T: \\\\{ip}\\NextLoom-Downloads * /user:KULLANICI /persistent:yes")),
+      WIN(HH("Windows: ağ konumu olarak ekleme")),
+      WIN(S(["Dosya Gezgini'nde 'Bu bilgisayar'ı açın.", "Boş bir yere sağ tıklayıp 'Ağ konumu ekle'yi seçin (görünmezse önce 'Daha fazla seçenek göster').", "'İleri'ye basın, 'Özel bir ağ konumu seç'i işaretleyip yine 'İleri' deyin.", "Adres kutusuna \\\\{ip}\\NextLoom-Downloads yazıp 'İleri'ye basın; sorulursa Samba kullanıcı adını ve parolasını girin.", "Konuma bir ad verin (örn. Ev sunucusu), 'İleri' ve 'Son' deyin."])),
+      WIN(HH("Hangisi, nasıl kaldırılır?")),
+      WIN(L(["Disk sürücüsü bir harf alır ve bütün programlardan görünür; yedekleme programları için bunu seçin.", "Ağ konumu harf harcamaz, 'Bu bilgisayar' içinde klasör kısayolu gibi durur; dosya kopyalamak için yeterlidir.", "Kaldırmak için sürücüde sağ tık > 'Bağlantıyı kes', ağ konumunda sağ tık > 'Sil'. Sunucudaki dosyalar silinmez.", "Depo diski paylaşıma açıksa aynı adımları \\\\{ip}\\Depo adresiyle yineleyin.", "Windows eski parolayı denerse ya da bağlanmayı reddederse komut satırında net use * /delete /y yazıp yeniden bağlanın.", "Kolay yol: NextLoom Windows uygulamasının yan menüsündeki 'Ağ sürücüsünü bağla' düğmesi disk sürücüsünü sizin için bağlar."])),
       HH("Mac'te (macOS) bağlama"),
       S(["Finder'da menüden Git > Sunucuya Bağlan'ı açın (Cmd+K).", "Adres kutusuna smb://{ip}/NextLoom-Downloads yazıp Bağlan'a basın. Port yazmanız gerekmez; SMB 445 portunu kendisi kullanır.", "Samba kullanıcı adı ve parolasını girin; kalıcı olması için 'Parolayı anahtar zincirime ekle'yi işaretleyin.", "Her açılışta kendiliğinden bağlansın isterseniz Sistem Ayarları > Genel > Oturum Açma Öğeleri'ne bağlı sürücüyü sürükleyin."]),
       C("smb://{ip}/NextLoom-Downloads"),
       HH("iPhone, iPad ve Linux"),
       L(["iPhone/iPad: Dosyalar uygulaması > ... menüsü > Sunucuya Bağlan, adres olarak smb://{ip}/NextLoom-Downloads yazın.", "Linux (dosya yöneticisi): Diğer konumlar > Sunucuya bağlan kutusuna smb://{ip}/NextLoom-Downloads yazın.", "Bağlanmazsa Mac/Linux terminalinde nc -vz {ip} 445 ile portun açık olduğunu denetleyin."]),
       HH("Bağlanamıyorsanız"),
-      L(["Sürücüyü her zaman LAN adresiyle ({ip}) bağlayın. Doğrudan kablo adresi (169.254.x.x) kablo çıkınca ulaşılmaz olur ve sürücü donar.", "net use * /delete /y komutuyla eski oturumları temizleyip yeniden bağlanın.", "Servisler sayfasında Samba'nın çalıştığından emin olun.", "Parolayı Ayarlar sayfasından değiştirdiyseniz sürücüyü yeni parolayla yeniden bağlayın.", "Güvenlik ayarları sıkıdır (SMB3, şifreleme zorunlu). Çok eski cihazlar (eski TV/telefon uygulamaları) bağlanamayabilir."]),
+      L(["Sürücüyü LAN adresiyle ({ip}) bağlayın. Hızlı aktarım için doğrudan kablo adresini kullanırsanız sürücü yalnızca kablo takılıyken açılır; 169.254 ile başlayan geçici adresleri kullanmayın.", "net use * /delete /y komutuyla eski oturumları temizleyip yeniden bağlanın.", "Servisler sayfasında Samba'nın çalıştığından emin olun.", "Parolayı 'Samba ayarları' penceresinden değiştirdiyseniz sürücüyü yeni parolayla yeniden bağlayın.", "Güvenlik ayarları sıkıdır (SMB3, şifreleme zorunlu). Çok eski cihazlar (eski TV/telefon uygulamaları) bağlanamayabilir."]),
     ] },
   { id: "adguard", title: "AdGuard Home kurulumu ve ağa dağıtım", tags: "adguard dns reklam engelleme router quad9 cloudflare",
     blocks: [
