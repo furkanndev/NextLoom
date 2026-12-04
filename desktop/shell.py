@@ -231,7 +231,7 @@ class Api:
         if cert["ok"]:
             tmp = Path(tempfile.mkdtemp(prefix="nlcert_")) / "root.crt"
             tmp.write_text(cert["pem"], encoding="ascii")
-            add = subprocess.run(["certutil", "-user", "-addstore", "-f", "Root", str(tmp)], capture_output=True, text=True, creationflags=NO_WINDOW)
+            add = subprocess.run(["certutil", "-user", "-addstore", "-f", "Root", str(tmp)], capture_output=True, creationflags=NO_WINDOW)   # cikti OEM kod sayfasinda
             warning = "" if add.returncode == 0 else "Windows sertifikayı eklemedi."
         else:
             warning = cert["error"]

@@ -12,6 +12,11 @@ case "$CMD" in
   start)
     SCRIPT="${3:?betik yolu gerekli}"; shift 3
     running && { echo "is zaten suruyor" >&2; exit 3; }
+    for other in update docker panel restore firewall; do   # apt, panel ve konteynerler uzerinde yarismasinlar
+      if [ "$other" != "$JOB" ] && systemctl is-active --quiet "nl-$other" 2>/dev/null; then
+        echo "Baska bir adim hala suruyor: $other. Bitmesini bekleyin." >&2; exit 5
+      fi
+    done
     mkdir -p "$DIR"; chmod 700 "$DIR"; rm -f "$RC"; : > "$LOG"
     sudo -n systemd-run --quiet --collect --unit="nl-$JOB" -p User="$(id -un)" -p WorkingDirectory="$HOME" --setenv=HOME="$HOME" --setenv=USER="$(id -un)" \
       bash -c 'l="$1"; r="$2"; shift 2; bash "$@" >"$l" 2>&1; echo $? >"$r"' _ "$LOG" "$RC" "$SCRIPT" "$@" ;;

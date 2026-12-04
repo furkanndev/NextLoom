@@ -72,6 +72,7 @@ sudo -n true 2>/dev/null || die "Parolasiz sudo yok; once Baglan adimini calisti
 grep -q 'nextloom\.service' /proc/self/cgroup 2>/dev/null && die "Panel terminalinden calistirilamaz."
 IFS=, read -r -a SEL <<< "$WANT"
 selected() { local x; for x in "${SEL[@]}"; do [ "$x" = "$1" ] && return 0; done; return 1; }
+[ "$WANT" = "-" ] && SEL=()   # yedekte servis yoksa
 for s in "${SEL[@]}"; do
   printf '%s\n' "${MAIN[@]}" "${APPS[@]/#/hlapp-}" | grep -qxF "$s" || die "Yedekte olmayan servis: $s"
 done
@@ -86,13 +87,43 @@ trap yarida EXIT
 say "Panel durduruluyor"
 sudo -n systemctl stop nextloom 2>/dev/null || true
 
+# Secilmeyen ama sunucuda zaten kurulu servise ve verisine dokunulmaz (or. yalnizca basarisiz olani yeniden denemek)
+EXIST="$("${D[@]}" ps -a --format '{{.Names}}' || true)"
+KEEP_AS_IS=()
+for s in "${MAIN[@]}" "${APPS[@]/#/hlapp-}"; do
+  if ! selected "$s" && grep -qxF "$s" <<< "$EXIST"; then KEEP_AS_IS+=("$s"); fi
+done
+kept() { local x; for x in "${KEEP_AS_IS[@]}"; do [ "$x" = "$1" ] && return 0; done; return 1; }
+owner() {   # birimin ait oldugu servis
+  case "$1" in
+    ev-sunucusu/apps/*|ev-sunucusu/sources/*) echo "hlapp-${1##*/}" ;;
+    ev-sunucusu/adguard-*) echo adguardhome ;;
+    ev-sunucusu/syncthing-data*) echo syncthing ;;
+    ev-sunucusu/*-data|ev-sunucusu/*-config) x="${1#ev-sunucusu/}"; x="${x%-data}"; echo "${x%-config}" ;;
+    ev-sunucusu/samba) echo samba ;;
+    *) echo "" ;;
+  esac
+}
+EXCLUDES=(); MOVE=()
+for u in "${UNITS[@]}"; do
+  o="$(owner "$u")"
+  if [ -n "$o" ] && kept "$o"; then
+    echo "  dokunulmuyor (secilmedi, zaten kurulu): ~/$u"; EXCLUDES+=("--exclude=home/$OLD/$u")
+  else MOVE+=("$u"); fi
+done
+
 say "Cakisan konteynerler kaldiriliyor (verileri diskte kalir)"
-NAMES="^($(printf '%s|' "${MAIN[@]}" caddy)hlapp-.*)\$"
-for c in $("${D[@]}" ps -a --format '{{.Names}}' | grep -E "$NAMES" || true); do "${D[@]}" rm -f "$c"; done
+for c in $EXIST; do
+  case "$c" in
+    hlapp-*) for s in "${SEL[@]}"; do if [ "$c" = "$s" ] || [[ "$s" == hlapp-* && "$c" == "$s"-* ]]; then "${D[@]}" rm -f "$c"; break; fi; done ;;
+    *) # panelin kurdugu 'caddy' yalnizca yedek kendi caddy servisini getiriyorsa kaldirilir
+       if selected "$c" && printf '%s\n' "${MAIN[@]}" | grep -qxF "$c"; then "${D[@]}" rm -f "$c"; fi ;;
+  esac
+done
 
 say "Mevcut dosyalar kenara tasiniyor: $KEEP"
 mkdir -p "$KEEP"; chmod 700 "$KEEP"
-for u in "${UNITS[@]}"; do
+for u in "${MOVE[@]}"; do
   if [ -e "$H/$u" ] || [ -L "$H/$u" ]; then mkdir -p "$KEEP/$(dirname "$u")"; sudo -n mv "$H/$u" "$KEEP/$u"; fi
 done
 for f in user.rules user6.rules; do
@@ -100,10 +131,10 @@ for f in user.rules user6.rules; do
 done
 
 say "Yedek aciliyor (home/$OLD/ -> ${MYHOME#/}/)"
-sudo -n tar -xpf "$ARCHIVE" --numeric-owner -C "${ROOT:-/}" --transform="s|^home/$OLD/|${MYHOME#/}/|"
+sudo -n tar -xpf "$ARCHIVE" --numeric-owner -C "${ROOT:-/}" "${EXCLUDES[@]}" --transform="s|^home/$OLD/|${MYHOME#/}/|"
 # tar'in olusturdugu ust klasorler root'a ait olur; yalnizca onlar duzeltilir (veri klasorlerine dokunulmaz)
 for d in "$H/.nextloom" "$H/ev-sunucusu" "$H/ev-sunucusu/apps" "$H/ev-sunucusu/sources" "$H/ev-sunucusu/syncthing-data" "${APPS[@]/#/$H/ev-sunucusu/apps/}"; do
-  if [ -d "$d" ]; then sudo -n chown "$MYUID:$MYGID" "$d"; fi
+  if [ -d "$d" ] && [ ! -L "$d" ]; then sudo -n chown "$MYUID:$MYGID" "$d"; fi
 done
 
 say "Ayar dosyalarindaki eski yollar duzeltiliyor"

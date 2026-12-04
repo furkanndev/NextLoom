@@ -170,7 +170,7 @@ const VIEWS = {
       h("div", { className: "row" }, pick), list,
       ...job("restore", "Geri yüklemeyi başlat", () => {
         const services = boxes.filter((c) => c.checked).map((c) => c.value);
-        if (!plan || !plan.ok || !services.length) { say("Önce yedeği seçin ve en az bir servis işaretleyin."); return null; }
+        if (!plan || !plan.ok || (plan.services.length && !services.length)) { say("Önce yedeği seçin ve en az bir servis işaretleyin."); return null; }
         return { name: plan.name, services };
       }), msg, nextRow(true)];
     if (st.backup) setTimeout(() => guard(null, loadPlan), 200);

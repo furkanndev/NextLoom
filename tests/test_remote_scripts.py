@@ -97,6 +97,34 @@ class Remote(unittest.TestCase):
         ups = [ln for ln in self.calls().splitlines() if ln.startswith("docker compose") and " up -d" in ln]
         self.assertEqual(sorted(ln.split()[-1] for ln in ups), ["caddy", "samba"])
 
+    def test_panel_caddy_is_kept_when_backup_has_none(self):
+        arc = self.t / "p.tar"
+        with tarfile.open(arc, "w") as tf:
+            info = tarfile.TarInfo("home/eski/.nextloom/apps.json")
+            info.size = 2
+            tf.addfile(info, io.BytesIO(b"{}"))
+        r = self.run_sh("restore.sh", str(arc), "--apply", "--services", "yok")
+        self.assertNotIn("docker rm -f caddy", self.calls(), r.stdout + r.stderr)
+        r = self.run_sh("restore.sh", str(arc), "--apply", "--services", "-")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("docker rm -f caddy", self.calls())
+
+    def test_rerun_leaves_unselected_existing_service_alone(self):
+        self.stub("docker", 'echo "docker $*" >> "$LOG"; case "$*" in "ps -a --format {{.Names}}") echo caddy; echo samba; echo hlapp-gitea;; esac')
+        data = self.home / "ev-sunucusu/apps/gitea/data"
+        data.mkdir(parents=True)
+        (data / "yeni.txt").write_text("sonradan yazilan")
+        r = self.run_sh("restore.sh", self.archive(), "--apply", "--services", "samba")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((data / "yeni.txt").read_text(), "sonradan yazilan")
+        self.assertNotIn("docker rm -f hlapp-gitea", self.calls())
+        self.assertIn("docker rm -f samba", self.calls())
+
+    def test_run_refuses_while_another_job_runs(self):
+        self.stub("systemctl", 'case "$*" in "is-active --quiet nl-update") exit 0;; *) exit 3;; esac')
+        r = self.run_sh("run.sh", "start", "docker", "x.sh", NL_JOBS=str(self.t / "jobs"))
+        self.assertEqual(r.returncode, 5)
+
     def test_truncated_or_encrypted_archive_stops_nothing(self):
         p = Path(self.archive())
         p.write_bytes(p.read_bytes()[:700])
@@ -153,8 +181,25 @@ class Remote(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         c = self.calls()
         self.assertLess(c.index("--on-active=90"), c.index("con mod"))
-        self.run_sh("staticip.sh", "confirm", **self.ipenv())
+        self.stub("ping", "exit 0")
+        self.stub("ip", 'case "$*" in *"route show default"*) echo "default via 192.168.1.1 dev e0";; *"addr show"*) echo "2: e0    inet 192.168.1.200/24 brd x scope global e0";; esac')
+        r = self.run_sh("staticip.sh", "confirm", "192.168.1.200", **self.ipenv())
+        self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("systemctl stop nl-ipgeri.timer", self.calls())
+
+    def test_ip_rejects_address_seen_only_by_arp(self):
+        self.net_stubs()
+        self.stub("ip", 'case "$*" in *"route show default"*) echo "default via 192.168.1.1 dev e0";; *"addr show"*) echo "2: e0    inet 192.168.1.10/24 brd x scope global e0";; "neigh show 192.168.1.20"*) echo "192.168.1.20 dev e0 lladdr aa:bb:cc:dd:ee:ff REACHABLE";; esac')
+        r = self.run_sh("staticip.sh", "apply", "192.168.1.20/24", "192.168.1.1", "1.1.1.1", **self.ipenv())
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("con mod", self.calls())
+
+    def test_ip_confirm_requires_new_address_and_gateway(self):
+        self.net_stubs()   # ping basarisiz, komsu kaydi yok, adres hala .150
+        for want in ("192.168.1.200", "192.168.1.10"):
+            r = self.run_sh("staticip.sh", "confirm", want, **self.ipenv())
+            self.assertNotEqual(r.returncode, 0, want)
+        self.assertNotIn("systemctl stop", self.calls())
 
     def test_ip_unsupported_without_nmcli_connection(self):
         self.net_stubs()
@@ -168,11 +213,18 @@ class Remote(unittest.TestCase):
 
     def test_firewall_adds_ssh_and_panel_rules_before_enable(self):
         self.ufw_stub(["ufw allow from 10.9.0.0/24 to any port 22 proto tcp"])
+        self.stub("ip", 'echo "2: e0    inet 192.168.1.10/24 brd x scope global e0"')
         r = self.run_sh("firewall.sh", "enable", "192.168.1.20")
         self.assertEqual(r.returncode, 0, r.stderr)
         c = self.calls()
         for port in ("22", "18000"):
-            self.assertLess(c.index(f"ufw allow from 192.168.1.20 to any port {port} proto tcp"), c.index("ufw --force enable"))
+            self.assertLess(c.index(f"ufw allow from 192.168.1.0/24 to any port {port} proto tcp"), c.index("ufw --force enable"))
+
+    def test_firewall_udp_rule_is_not_ssh_coverage_and_foreign_client_gets_single_rule(self):
+        self.ufw_stub(["ufw allow from 192.168.1.0/24 to any port 22 proto udp"])
+        self.stub("ip", 'echo "2: e0    inet 192.168.1.10/24 brd x scope global e0"')
+        self.run_sh("firewall.sh", "enable", "100.64.0.9")
+        self.assertIn("ufw allow from 100.64.0.9 to any port 22 proto tcp", self.calls())
 
     def test_firewall_keeps_existing_coverage_and_rejects_bad_ip(self):
         self.ufw_stub(["ufw allow from 192.168.1.0/24 to any port 22 proto tcp",

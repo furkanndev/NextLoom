@@ -55,8 +55,13 @@ def connect_script(t: Target, pubkey: Path) -> str:
     ssh = f'"{_tool("ssh")}" -o StrictHostKeyChecking=accept-new -p {t.port}'
     sudoers = f"/etc/sudoers.d/99-nextloom-{t.user}"
     add_key = "umask 077; mkdir -p ~/.ssh && tr -d '\\r' >> ~/.ssh/authorized_keys"
-    add_sudo = (f"f=$(mktemp) && echo '{t.user} ALL=(ALL) NOPASSWD:ALL' > $f && sudo visudo -cf $f && "
-                f"sudo install -m 0440 -o root -g root $f {sudoers}; rm -f $f")
+    line = f"{t.user} ALL=(ALL) NOPASSWD:ALL"
+    # Debian'da root parolasi belirlendiyse kullanici sudo grubunda olmaz (sudo kurulu bile olmayabilir): su ile yapilir
+    add_sudo = (f"if command -v sudo >/dev/null && sudo -v; then f=$(mktemp) && echo '{line}' > $f && sudo visudo -cf $f && "
+                f"sudo install -m 0440 -o root -g root $f {sudoers}; r=$?; rm -f $f; exit $r; else "
+                f"echo 'Bu kullanicinin sudo yetkisi yok. Simdi ROOT parolasi sorulacak.'; "
+                f"su -c 'PATH=$PATH:/usr/sbin:/sbin; command -v sudo >/dev/null || apt-get install -y sudo; "
+                f"echo {t.user} ALL=\\(ALL\\) NOPASSWD:ALL > {sudoers} && chmod 440 {sudoers}'; fi")
     return "\r\n".join([
         "@echo off", "chcp 65001 >nul",
         f"echo NextLoom: {t.login} sunucusuna baglaniliyor.",
@@ -74,6 +79,7 @@ class Wizard:
         self.dir = Path(cfg_dir)
         self.bundle = bundle
         self.file = self.dir / "wizard.json"
+        self.known_hosts = Path.home() / ".ssh" / "known_hosts"
         self.data = {"host": "", "user": "", "done": [], "backup": ""}
         self.target: Target | None = None
         try:
@@ -119,7 +125,7 @@ class Wizard:
     def _scp(self, src: Path, dest: str, timeout: int = 3600):
         argv = [_tool("scp"), *_opts(self.target), "-P", str(self.target.port), str(src), f"{self.target.login}:{dest}"]
         try:
-            return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+            return subprocess.run(argv, capture_output=True, text=True, errors="replace", timeout=timeout, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
         except (subprocess.TimeoutExpired, OSError) as e:
             return subprocess.CompletedProcess(argv, 255, "", str(e))
 
@@ -174,7 +180,7 @@ class Wizard:
         """Sunucu yeniden kuruldugunda eski kimlik kaydini siler (arayuz once onay ister)."""
         if not self.target:
             return {"ok": False, "error": "Sunucu seçilmedi."}
-        r = subprocess.run([_tool("ssh-keygen"), "-R", self.target.host], capture_output=True, text=True,
+        r = subprocess.run([_tool("ssh-keygen"), "-R", self.target.host], capture_output=True, text=True, errors="replace",
                            stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
         return {"ok": r.returncode == 0}
 
@@ -195,10 +201,10 @@ class Wizard:
         if step == "panel":
             return ["nextloom/deploy/install.sh", "--sudo", "--caddy", "--skip-password"]
         if step == "restore":
-            name, services = str(params.get("name", "")), params.get("services") or []
-            if not BACKUP_RE.match(name) or not services or not all(isinstance(s, str) and SERVICE_RE.match(s) for s in services):
+            name, services = str(params.get("name", "")), params.get("services")
+            if not BACKUP_RE.match(name) or not isinstance(services, list) or not all(isinstance(s, str) and SERVICE_RE.match(s) for s in services):
                 return None
-            return [f"{REMOTE}/restore.sh", f"backups/{name}", "--apply", "--services", ",".join(services)]
+            return [f"{REMOTE}/restore.sh", f"backups/{name}", "--apply", "--services", ",".join(services) or "-"]
         if step == "firewall":
             client = str(params.get("client", ""))
             return [f"{REMOTE}/firewall.sh", "enable", client] if re.fullmatch(r"[0-9a-fA-F.:]{3,45}", client) else None
@@ -243,6 +249,10 @@ class Wizard:
             return {"ok": False, "error": "Adres alanlarına yalnızca rakam, nokta ve virgül yazın."}
         new, pre, gw, ns = values
         old = self.target
+        # Sunucunun kimlik anahtarlari, guvenilen mevcut baglantidan alinir: yeni adreste eski bir kayit varsa onay reddedilmesin
+        keys = self._ssh(["sh", "-c", "cat /etc/ssh/ssh_host_*_key.pub"], timeout=20)
+        if new != old.host and keys.returncode == 0:
+            self._trust_host(new, keys.stdout)
         r = self._ssh(["bash", f"{REMOTE}/staticip.sh", "apply", f"{new}/{pre}", gw, ns])
         if r.returncode != 0:
             return self._fail(r)
@@ -250,11 +260,26 @@ class Wizard:
         deadline = time.monotonic() + 75
         while time.monotonic() < deadline:
             time.sleep(4)
-            if self._ssh(["bash", f"{REMOTE}/staticip.sh", "confirm"], timeout=15).returncode == 0:
+            if self._ssh(["bash", f"{REMOTE}/staticip.sh", "confirm", new], timeout=15).returncode == 0:
                 self.mark("ip")
                 return {"ok": True, "host": new}
         self.target = old
         return {"ok": False, "error": f"{new} adresinden bağlanılamadı. Sunucu en geç 90 saniye içinde eski ayara döner."}
+
+    def _trust_host(self, host: str, pubkeys: str) -> None:
+        lines = [f"{host} {' '.join(k.split()[:2])}" for k in pubkeys.splitlines() if k.startswith(("ssh-", "ecdsa-"))]
+        if not lines:
+            return
+        try:
+            self.known_hosts.parent.mkdir(parents=True, exist_ok=True)
+            subprocess.run([_tool("ssh-keygen"), "-R", host, "-f", str(self.known_hosts)], capture_output=True,
+                           stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+            old = self.known_hosts.read_text(encoding="utf-8", errors="replace") if self.known_hosts.is_file() else ""
+            sep = "" if not old or old.endswith("\n") else "\n"
+            with open(self.known_hosts, "a", encoding="utf-8", newline="\n") as f:
+                f.write(sep + "\n".join(lines) + "\n")
+        except OSError:
+            pass
 
     # ---------------------------------------------------------------- panel, yedek, kontrol
     def set_panel_password(self, password: str) -> dict:
@@ -272,9 +297,12 @@ class Wizard:
         if not src.is_file() or src.name.endswith(".enc"):
             return {"ok": False, "error": "Şifresiz bir yedek dosyası (.tar.gz) seçin."}
         name = src.name if BACKUP_RE.match(src.name) else time.strftime("nextloom-%Y%m%d-%H%M%S.tar.gz", time.localtime(src.stat().st_mtime))
+        part = f"backups/.{name}.part"   # suren bir geri yukleme ayni dosyayi okuyor olabilir: yana yaz, sonra tasi
         r = self._ssh(["mkdir", "-p", "-m", "700", "backups"])
         if r.returncode == 0:
-            r = self._scp(src, f"backups/{name}")
+            r = self._scp(src, part, timeout=6 * 3600)
+        if r.returncode == 0:
+            r = self._ssh(["mv", "-f", part, f"backups/{name}"])
         if r.returncode != 0:
             return self._fail(r, "Yedek gönderilemedi.")
         self.data["backup"] = name

@@ -15,11 +15,6 @@ if [ "$CMD" = revert ]; then   # root olarak zamanlayicidan calisir
   nmcli con up "$CON"
   exit 0
 fi
-if [ "$CMD" = confirm ]; then
-  sudo -n systemctl stop nl-ipgeri.timer
-  echo "Sabit IP kalici."; exit 0
-fi
-
 IFACE="$(ip -4 route show default 2>/dev/null | awk '{for(i=1;i<NF;i++) if($i=="dev"){print $(i+1); exit}}' || true)"
 GW="$(ip -4 route show default 2>/dev/null | awk '{print $3; exit}' || true)"
 CIDR="$( [ -n "$IFACE" ] && ip -4 -o addr show dev "$IFACE" scope global 2>/dev/null | awk '{print $4; exit}' || true)"
@@ -29,6 +24,13 @@ if command -v nmcli >/dev/null && [ -n "$IFACE" ]; then
 fi
 
 case "$CMD" in
+  confirm)   # yalnizca yeni adres etkinse ve gecit gorunuyorsa kalici olur
+    WANT="${2:-}"
+    [ -n "$WANT" ] && [ "${CIDR%/*}" = "$WANT" ] || die "Yeni adres henuz etkin degil."
+    sudo -n systemctl is-active --quiet nl-ipdegis.timer 2>/dev/null && die "Degisiklik henuz uygulanmadi."
+    ping -c1 -W2 "$GW" >/dev/null 2>&1 || ip neigh show "$GW" 2>/dev/null | grep -q 'lladdr' || die "Ag gecidine ulasilamiyor: $GW"
+    sudo -n systemctl stop nl-ipgeri.timer
+    echo "Sabit IP kalici." ;;
   info)
     DNS="$([ -n "$CON" ] && nmcli -g IP4.DNS dev show "$IFACE" 2>/dev/null | tr '|' '\n' | tr -d ' ' || true)"
     python3 - "$IFACE" "$CIDR" "$GW" "$CON" "$DNS" <<'PY'
@@ -52,7 +54,11 @@ for d in dns.split(","):
 sys.exit(0 if ok and ip.IPv4Address(cur.split("/")[0]) in i.network else 1)
 PY
     ADDR="${NEW%/*}"
-    if [ "$ADDR" != "${CIDR%/*}" ] && ping -c1 -W1 "$ADDR" >/dev/null 2>&1; then die "$ADDR agda baska bir cihazda kullaniliyor."; fi
+    if [ "$ADDR" != "${CIDR%/*}" ]; then   # ping'e yanit vermeyen cihaz (Windows) ARP'de gorunur
+      if ping -c1 -W1 "$ADDR" >/dev/null 2>&1 || ip neigh show "$ADDR" 2>/dev/null | grep -q 'lladdr'; then
+        die "$ADDR agda baska bir cihazda kullaniliyor."
+      fi
+    fi
     mkdir -p "$DIR"
     { printf '%s\n' "$CON"
       for k in method addresses gateway dns; do v="$(nmcli -g "ipv4.$k" con show "$CON" | tr -d ' ')"; printf '%s\n' "$v"; done; } > "$SAVE"
