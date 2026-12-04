@@ -84,6 +84,21 @@ class BackupApi(unittest.TestCase):
             self.assertEqual(await r.read(), gz)
         self.call(go)
 
+    def test_missing_service_gives_a_clear_error_and_install_needs_password(self):
+        async def go(c):
+            r = await c.post("/api/system/unit", json={"unit": "xrdp", "action": "start"})
+            self.assertEqual(r.status, 400)
+            self.assertIn("kurulu değil", (await r.json())["error"])
+            self.app.check_password = lambda pw: pw == "dogru"
+            r = await c.post("/api/system/unit", json={"unit": "xrdp", "action": "install", "password": "yanlis"})
+            self.assertEqual(r.status, 401)
+            r = await c.post("/api/system/unit", json={"unit": "xrdp", "action": "install", "password": "dogru"})
+            self.assertEqual(r.status, 200, await r.text())
+            self.assertIn("access.sh", (self.t / "dry.log").read_text())
+            r = await c.post("/api/system/unit", json={"unit": "ssh", "action": "install", "password": "dogru"})
+            self.assertEqual(r.status, 400)
+        self.call(go)
+
     def test_upload_rejects_non_backup_and_leaves_nothing(self):
         async def go(c):
             before = set((self.t / "backups").glob("*")) if (self.t / "backups").exists() else set()

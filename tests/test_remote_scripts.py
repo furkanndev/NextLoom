@@ -407,6 +407,66 @@ class Remote(unittest.TestCase):
         self.assertFalse(conf.exists())
         self.assertIn("systemctl unmask sleep.target", self.calls())
 
+    # ------------------------------------------------ dogrudan kablo
+    def direct_env(self, default_dev="wlan0", addr="", con="Wired connection 1"):
+        net = self.root / "sys/class/net"
+        for name, sub in (("enp4s0", ("device",)), ("wlan0", ("device", "wireless")), ("docker0", ())):
+            for d in sub:
+                (net / name / d).mkdir(parents=True, exist_ok=True)
+            (net / name).mkdir(parents=True, exist_ok=True)
+        (net / "enp4s0" / "speed").write_text("100\n")
+        state = self.t / "addr"
+        state.write_text(addr)
+        self.stub("ip", f'case "$*" in *"route show default"*) echo "default via 192.168.1.1 dev {default_dev}";; *"addr show dev enp4s0"*) a=$(cat "{state}"); [ -z "$a" ] || echo "2: enp4s0 inet $a scope global";; esac')
+        self.stub("nmcli", f'echo "nmcli $*" >> "$LOG"; case "$*" in *GENERAL.CONNECTION*) echo "{con}";; *"ipv4.method manual"*) echo 10.10.10.1/24 > "{state}";; *"ipv4.method auto"*) : > "{state}";; esac')
+        self.stub("ufw", 'echo "ufw $*" >> "$LOG"')
+        self.stub("docker", 'printf "TZ=x\nUSER=eski\n"')
+
+    def test_directlink_on_then_off(self):
+        self.direct_env()
+        st = json.loads(self.run_sh("directlink.sh", "status").stdout)
+        self.assertEqual((st["iface"], st["on"], st["speed"], st["smb_user"]), ("enp4s0", False, 100, "eski"))
+        r = self.run_sh("directlink.sh", "on")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        c = self.calls()
+        self.assertIn("ipv4.addresses 10.10.10.1/24", c)
+        self.assertIn("ipv4.never-default yes", c)
+        self.assertNotIn("con add", c)
+        self.assertIn("ufw allow from 10.10.10.0/24 to any port 22 proto tcp", c)
+        self.assertTrue(json.loads(self.run_sh("directlink.sh", "status").stdout)["on"])
+        self.assertEqual(self.run_sh("directlink.sh", "off").returncode, 0)
+        self.assertIn("ipv4.method auto", self.calls())
+        self.assertIn("ufw delete allow from 10.10.10.0/24", self.calls())
+
+    def test_directlink_refuses_the_internet_cable(self):
+        self.direct_env(default_dev="enp4s0")
+        r = self.run_sh("directlink.sh", "on")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("con mod", self.calls())
+
+    def test_directlink_off_leaves_other_settings_alone(self):
+        self.direct_env(addr="192.168.5.9/24")
+        self.assertEqual(self.run_sh("directlink.sh", "off").returncode, 0)
+        self.assertNotIn("con mod", self.calls())
+
+    # ------------------------------------------------ uzaktan erisim kurulumu
+    def test_access_installs_xrdp_for_xfce_and_opens_lan_only(self):
+        (self.root / "usr/share/xsessions").mkdir(parents=True)
+        (self.root / "usr/share/xsessions/xfce.desktop").write_text("")
+        for n in ("apt-get", "adduser", "systemctl"):
+            self.stub(n, f'echo "{n} $*" >> "$LOG"')
+        self.stub("env", 'while [[ "$1" == *=* ]]; do shift; done; exec "$@"')
+        self.stub("ip", 'case "$*" in *route*) echo "default via 192.168.1.1 dev wl0";; *) echo "3: wl0 inet 192.168.1.10/24 scope global";; esac')
+        self.stub("ufw", 'echo "ufw $*" >> "$LOG"; [ "$1" != status ] || echo "Status: active"')
+        r = self.run_sh("access.sh", "xrdp", HOME=str(self.home))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        c = self.calls()
+        self.assertIn("install -y xrdp", c)
+        self.assertIn("adduser xrdp ssl-cert", c)
+        self.assertIn("ufw allow from 192.168.1.0/24 to any port 3389 proto tcp", c)
+        self.assertEqual((self.home / ".xsession").read_text().strip(), "xfce4-session")
+        self.assertNotEqual(self.run_sh("access.sh", "rm").returncode, 0)
+
     # ------------------------------------------------ panel parolasi
     def test_set_password_stdin(self):
         data = self.t / "data"

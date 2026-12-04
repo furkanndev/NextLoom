@@ -622,6 +622,31 @@ def register(app, core) -> None:
     r.add_post("/api/network/devices/delete", api_device_delete)
     r.add_post("/api/network/devices/unhide", api_device_unhide)
     r.add_post("/api/network/wol", api_wol)
+
+    direct_sh = Path(__file__).resolve().parent.parent / "deploy" / "remote" / "directlink.sh"
+
+    async def api_direct_get(request):
+        rc, out = await F.sh("bash", str(direct_sh), "status", timeout=20)
+        try:
+            return web.json_response(json.loads(out.strip().splitlines()[-1]))
+        except (ValueError, IndexError):
+            return F.bad("Kablo durumu okunamadı.", 500)
+
+    async def api_direct_set(request):
+        try:
+            b = await request.json()
+        except Exception:
+            return F.bad("Geçersiz istek.")
+        on = bool(b.get("on"))
+        await F.reauth(core, request, str(b.get("password", "")))
+        rc, out = await F.sh("bash", str(direct_sh), "on" if on else "off", timeout=90, mut=True)
+        if rc != 0:
+            return F.bad(out.strip()[-200:] or "Kablo ayarı yapılamadı.", 400)
+        core.audit(request, "ag.dogrudan_kablo", "acik" if on else "kapali")
+        return web.json_response({"ok": True})
+
+    r.add_get("/api/network/direct", api_direct_get)
+    r.add_post("/api/network/direct", api_direct_set)
     r.add_get("/api/security/ssh-keys", api_ssh_keys_get)
     r.add_post("/api/security/ssh-keys/add", api_ssh_keys_add)
     r.add_post("/api/security/ssh-keys/delete", api_ssh_keys_del)

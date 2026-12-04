@@ -21,6 +21,7 @@ SERVICE_RE = re.compile(r"^[a-z0-9_-]{1,64}$")
 APP = "nextloom/app"
 REMOTE = f"{APP}/deploy/remote"
 BACKUPS = "nextloom/backups"   # sunucuda, ana dizine gore
+DIRECT_SERVER, DIRECT_PC = "10.10.10.1", "10.10.10.2"   # directlink.sh ile ayni
 STEPS = ("connect", "update", "docker", "ip", "panel", "restore", "firewall", "verify")
 JOBS = ("update", "docker", "panel", "restore", "firewall")
 
@@ -360,6 +361,51 @@ class Wizard:
     def lid_set(self, on) -> dict:
         r = self._ssh(["bash", f"{REMOTE}/lid.sh", "on" if on else "off"], timeout=45)
         return {"ok": True} if r.returncode == 0 else self._fail(r)
+
+    # ---------------------------------------------------------------- dogrudan kablo
+    def direct_status(self) -> dict:
+        res = self._json(self._ssh(["bash", f"{REMOTE}/directlink.sh", "status"], timeout=30))
+        return {"ok": True, **res} if res else {"ok": False, "on": False}
+
+    def direct_set(self, on) -> dict:
+        r = self._ssh(["bash", f"{REMOTE}/directlink.sh", "on" if on else "off"], timeout=90)
+        return {"ok": True} if r.returncode == 0 else self._fail(r)
+
+    def direct_pc(self) -> dict:
+        """Bu bilgisayarin kablolu bagdastiricisina 10.10.10.2 verir. Windows yonetici onayi ister; internet kablosuna dokunmaz."""
+        r = self._powershell("Get-NetAdapter -Physical | Where-Object { $_.Status -eq 'Up' -and $_.PhysicalMediaType -eq '802.3' -and "
+                             "-not (Get-NetRoute -InterfaceIndex $_.ifIndex -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue) } | "
+                             "ForEach-Object { $_.Name }")
+        names = [n.strip() for n in r.stdout.splitlines() if n.strip()]
+        if len(names) != 1 or not re.fullmatch(r"[\w #()\-]{1,60}", names[0]):
+            return {"ok": False, "error": "Kablolu bağdaştırıcı seçilemedi: sunucuya giden kablo takılı olmalı ve internet bu kablodan gelmemeli. "
+                                          f"Bulunan: {', '.join(names) or 'yok'}."}
+        args = f'interface ipv4 set address name="{names[0]}" static {DIRECT_PC} 255.255.255.0'
+        self._powershell(f"Start-Process netsh -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '{args}'", timeout=180)
+        check = self._powershell(f"(Get-NetIPAddress -InterfaceAlias '{names[0]}' -AddressFamily IPv4).IPAddress")
+        if DIRECT_PC not in check.stdout.split():
+            return {"ok": False, "error": "Adres verilemedi. Açılan Windows onay penceresinde 'Evet' demelisiniz."}
+        return {"ok": True, "adapter": names[0]}
+
+    def _powershell(self, command: str, timeout: int = 30):
+        try:
+            return subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding=[Text.Encoding]::UTF8; " + command],
+                                  capture_output=True, encoding="utf-8", errors="replace", timeout=timeout,
+                                  stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+        except (subprocess.TimeoutExpired, OSError) as e:
+            return subprocess.CompletedProcess([], 1, "", str(e))
+
+    def direct_mount(self, drive: str, share: str) -> dict:
+        """Ag surucusunu kablo adresinden baglar. Samba parolasi acilan konsolda sorulur; kaydedilmez."""
+        user = self.direct_status().get("smb_user", "")
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", str(user)):   # sunucudan gelir, yerel komut satirina girer
+            return {"ok": False, "error": "Sunucudaki Samba kullanıcısı okunamadı; Samba'nın çalıştığından emin olun."}
+        if not (re.fullmatch(r"[A-Z]", drive) and re.fullmatch(r"[A-Za-z0-9._-]{1,40}", share)):
+            return {"ok": False, "error": "Sürücü harfi ya da paylaşım adı geçersiz."}
+        unc = f"\\\\{DIRECT_SERVER}\\{share}"
+        subprocess.Popen(["cmd.exe", "/c", "start", "SMB", "cmd.exe", "/k",
+                          f"echo Samba parolasini yazin (kullanici {user}) & net use {drive}: /delete /y >nul 2>&1 & net use {drive}: {unc} * /user:{user} /persistent:yes"])
+        return {"ok": True}
 
     def firewall_rules(self) -> dict:
         r = self._ssh(["bash", f"{REMOTE}/firewall.sh", "show"], timeout=30)

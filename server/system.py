@@ -36,6 +36,9 @@ UNITS = {  # sistem servisleri: (etiket, uyari, izin verilen eylemler)
     "nextloom": ("NextLoom", "Panel kısa süre kapanır, terminal oturumları kesilir ve yeniden giriş gerekir.", ("restart",)),
 }
 NEEDS_PW = ("stop", "disable")  # kesinti yaratan eylemler panel parolasi ister
+INSTALLABLE = {"cockpit.socket": "cockpit", "xrdp": "xrdp"}   # access.sh ile kurulanlar (x11vnc'nin kendi sihirbazi var)
+SELF_CUTTING = ("nextloom", "docker")   # paneli/Caddy'yi keser: yanit gittikten sonra calistirilir
+ACCESS_SH = Path(__file__).resolve().parent.parent / "deploy" / "remote" / "access.sh"
 
 
 def vnc_service_text(mode: str) -> str:
@@ -223,7 +226,9 @@ def register(app, core):
         for u, (label, warn, acts) in UNITS.items():
             rc, out = await F.sh("systemctl", "is-active", u, timeout=5)
             rc2, en = await F.sh("systemctl", "is-enabled", u, timeout=5)
-            units.append({"unit": u, "label": label, "state": out.strip(), "warn": warn, "enabled": en.strip() == "enabled", "actions": list(acts)})
+            rc3, _ = await F.sh("systemctl", "cat", u, timeout=5)
+            units.append({"unit": u, "label": label, "state": out.strip(), "warn": warn, "enabled": en.strip() == "enabled", "actions": list(acts),
+                          "installed": rc3 == 0, "installable": u in INSTALLABLE})
         res["units"] = units
         res["reboot_required"] = Path("/var/run/reboot-required").exists()
         bat = []
@@ -280,14 +285,25 @@ def register(app, core):
         u, act = b.get("unit"), b.get("action", "restart")
         if u not in UNITS:
             return F.bad("Geçersiz servis.")
+        if act == "install" and u in INSTALLABLE:
+            await F.reauth(core, request, str(b.get("password", "")))
+            rc, out = await F.sh("bash", str(ACCESS_SH), INSTALLABLE[u], timeout=900, mut=True)
+            audit(request, "sistem.kur", f"{u}: {'tamam' if rc == 0 else 'hata'}")
+            return web.json_response({"ok": True}) if rc == 0 else F.bad("Kurulamadı: " + out.strip()[-300:], 500)
         if act not in UNITS[u][2]:
             return F.bad("Bu servis için bu işlem kapalı.")
         if act in NEEDS_PW:
             await F.reauth(core, request, str(b.get("password", "")))
         args = ["systemctl", act, u]   # enable/disable yalnizca acilis ayaridir; servisi hemen baslatmaz/durdurmaz
-        asyncio.get_running_loop().call_later(0.5, lambda: asyncio.create_task(F.sh(*args, sudo=True, timeout=60, mut=True)))
-        audit(request, "sistem." + act, u)
-        return web.json_response({"ok": True})
+        if u in SELF_CUTTING:
+            asyncio.get_running_loop().call_later(0.5, lambda: asyncio.create_task(F.sh(*args, sudo=True, timeout=60, mut=True)))
+            audit(request, "sistem." + act, u)
+            return web.json_response({"ok": True})
+        if (await F.sh("systemctl", "cat", u, timeout=5))[0] != 0:
+            return F.bad(f"{UNITS[u][0]} sunucuda kurulu değil.")
+        rc, out = await F.sh(*args, sudo=True, timeout=60, mut=True)
+        audit(request, "sistem." + act, u + ("" if rc == 0 else ": hata"))
+        return web.json_response({"ok": True}) if rc == 0 else F.bad((out.strip()[-300:] or "Komut başarısız.") + " (Ayrıntı: Günlük düğmesi)", 500)
 
     async def api_journal(request):
         u = request.query.get("unit", "")

@@ -202,7 +202,8 @@ async function netLoad() {
       n.tailscale.status ? h("pre", { class: "log small" }, n.tailscale.status) : h("p", { class: "muted small" }, "Servisler sayfasından Tailscale'i başlatın; kurulum adımları Yardım sayfasında.")),
   ];
   const lanCard = window.lanDevicesCard ? await window.lanDevicesCard() : null;
-  $("#netBody").replaceChildren(h("div", { class: "grid2" }, ...cards.filter(Boolean)), lanCard);
+  const direct = window.directLinkCard ? await window.directLinkCard() : null;
+  $("#netBody").replaceChildren(...[h("div", { class: "grid2" }, ...[...cards, direct].filter(Boolean)), lanCard].filter(Boolean));
 }
 
 /* ---------- Yedekler ---------- */

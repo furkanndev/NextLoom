@@ -221,6 +221,19 @@ class Api:
     def wiz_lid_set(self, on):
         return self._w().lid_set(on)
 
+    def wiz_direct_status(self):
+        return self._w().direct_status()
+
+    def wiz_direct_set(self, on):
+        return self._w().direct_set(on)
+
+    def wiz_direct_pc(self):
+        return self._w().direct_pc()
+
+    def wiz_direct_mount(self):
+        p = cur() or PROFILE_DEFAULTS
+        return self._w().direct_mount(p["drive"], p["share"])
+
     def wiz_plan(self):
         return self._w().restore_plan()
 
@@ -331,6 +344,9 @@ class Api:
         p = cur()
         if not p or not p["ssh_user"]:
             return False
+        w = self._w()
+        if w.target and w.target.host == p["server_ip"] and w.direct_status().get("on"):   # kablo kuruluysa surucu oradan
+            return w.direct_mount(p["drive"], p["share"])["ok"]
         unc = "\\\\" + p["server_ip"] + "\\" + p["share"]
         # Parola konsolda sorulur; hicbir yere kaydedilmez.
         subprocess.Popen(["cmd.exe", "/c", "start", "SMB", "cmd.exe", "/k",

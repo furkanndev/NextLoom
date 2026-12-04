@@ -107,6 +107,31 @@ function job(step, startLabel, params) {
   return [h("div", { className: "row" }, btn), bar, log];
 }
 
+/* Dogrudan kablo: internet oldugu gibi kalir, dosyalar sunucu-bilgisayar kablosundan gider. */
+function directLink() {
+  const state = h("p", {}, "Kablo ayarı okunuyor...");
+  const box = h("input", { type: "checkbox", disabled: true, onchange: () => guard(box, async () => {
+    const r = await api.wiz_direct_set(box.checked);
+    say(r.ok ? (box.checked ? "Sunucu hazır. Şimdi bu bilgisayarı ayarlayın." : "Sunucudaki kablo ayarı kaldırıldı.") : r.error, r.ok);
+    await read();
+  }) });
+  const read = async () => {
+    const r = await api.wiz_direct_status();
+    box.disabled = !r.ok || !r.iface; box.checked = !!r.on;
+    state.textContent = !r.ok ? "Okunamadı; 1. adımda Denetle'ye basın." : !r.iface ? "Sunucuda kablolu ağ aygıtı bulunamadı."
+      : `Sunucu aygıtı: ${r.iface}. ` + (r.on ? `Kablo adresi ${r.ip}.` : "Kapalı.") + (r.speed ? ` Hat hızı: ${r.speed} Mbps.` : "")
+        + (r.speed && r.speed < 1000 ? " Daha hızlı aktarım için 8 telli Cat5e/Cat6 kablo kullanın." : "");
+  };
+  setTimeout(read, 100);
+  const act = (label, fn, done) => h("button", { onclick: (e) => guard(e.target, async () => { const r = await fn(); say(r.ok ? done : r.error, r.ok); await read(); }) }, label);
+  return [h("h3", {}, "Doğrudan kablo (isteğe bağlı)"),
+    h("p", {}, "Sunucuyla bu bilgisayar arasında ağ kablosu varsa dosyalar oradan hızlı aktarılır; internet yine eskisi gibi çalışır."),
+    h("label", { className: "ck" }, box, "Sunucuda kablo hattını ayarla"), state,
+    h("div", { className: "row" },
+      act("Bu bilgisayarı ayarla", () => api.wiz_direct_pc(), "Bilgisayarın kablo adresi verildi."),
+      act("Ağ sürücüsünü kablodan bağla", () => api.wiz_direct_mount(), "Açılan siyah pencerede Samba parolanızı yazın."))];
+}
+
 const VIEWS = {
   connect() {
     const host = h("input", { value: st.host, placeholder: "192.168.1.10", autocomplete: "off" });
@@ -157,7 +182,7 @@ const VIEWS = {
     });
     return [h("p", {}, "Adres değişmezse Caddy, güvenlik duvarı ve kayıtlı bağlantılar çalışmaya devam eder. Eski sunucuyla aynı IP'yi vermeniz önerilir. Yeni adresten bağlanılamazsa sunucu 90 saniye sonra eski ayarına döner."), info,
       h("div", { className: "grid" }, h("label", {}, "Sabit IP", f.ip), h("label", {}, "Ön ek (genelde 24)", f.prefix), h("label", {}, "Ağ geçidi (router)", f.gw), h("label", {}, "DNS (virgülle)", f.dns)),
-      h("div", { className: "row" }, btn), bar, msg, nextRow(true)];
+      h("div", { className: "row" }, btn), ...directLink(), bar, msg, nextRow(true)];
   },
   panel() {
     const p1 = h("input", { type: "password", autocomplete: "new-password" }), p2 = h("input", { type: "password", autocomplete: "new-password" });

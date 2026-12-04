@@ -41,6 +41,24 @@ class TestWizard(unittest.TestCase):
         self.w.save()
         self.assertNotIn("cok-gizli-parola", (self.dir / "wizard.json").read_text())
 
+    def test_direct_pc_never_guesses_the_adapter(self):
+        for names in ("", "Ethernet\nEthernet 2\n", "x'; calc\n"):
+            with mock.patch.object(wizard.subprocess, "run", return_value=done(0, names)) as run:
+                self.assertFalse(self.w.direct_pc()["ok"], names)
+            self.assertEqual(run.call_count, 1, names)   # netsh'e hic gidilmez
+        with mock.patch.object(wizard.subprocess, "run", side_effect=[done(0, "Ethernet\n"), done(), done(0, "10.10.10.2\n")]) as run:
+            self.assertTrue(self.w.direct_pc()["ok"])
+        self.assertIn('name="Ethernet" static 10.10.10.2', run.call_args_list[1].args[0][-1])
+
+    def test_direct_mount_rejects_shell_text_from_server(self):
+        for user in ("", "a & calc", "x|y"):
+            with mock.patch.object(self.w, "direct_status", return_value={"ok": True, "smb_user": user}),                     mock.patch.object(wizard.subprocess, "Popen") as popen:
+                self.assertFalse(self.w.direct_mount("T", "NextLoom-Downloads")["ok"], user)
+            popen.assert_not_called()
+        with mock.patch.object(self.w, "direct_status", return_value={"ok": True, "smb_user": "homeuser"}),                 mock.patch.object(wizard.subprocess, "Popen") as popen:
+            self.assertTrue(self.w.direct_mount("T", "NextLoom-Downloads")["ok"])
+        self.assertIn("net use T: " + chr(92) * 2 + "10.10.10.1" + chr(92) + "NextLoom-Downloads * /user:homeuser", popen.call_args.args[0][-1])
+
     def test_connect_check_reports_reason(self):
         self.w.target = wizard.Target("h", "u")
         for err, reason in (("WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!", "hostkey"),

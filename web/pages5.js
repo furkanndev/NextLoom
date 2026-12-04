@@ -299,6 +299,28 @@
     container.replaceChildren(wrap);
   };
 
+  /* ---------- Dogrudan kablo (sunucu <-> bilgisayar) ---------- */
+  window.directLinkCard = async function () {
+    const d = await getJson("/api/network/direct");
+    if (!d || !d.iface) return null;
+    const cmd = (t) => h("pre", {}, t);
+    const toggle = h("button", { class: "btn small" + (d.on ? "" : " primary"), onclick: async () => {
+      const pw = await askPassword(d.on ? "Kablo ayarı kaldırılsın mı?" : "Doğrudan kablo ayarlansın mı?",
+        d.on ? "Kablolu aygıt yeniden otomatik adres alır." : `Kablolu aygıta ${d.ip} verilir; internet bağlantısı değişmez.`);
+      if (!pw) return;
+      const r = await postJson("/api/network/direct", { on: !d.on, password: pw });
+      toast(r.ok ? "Kablo ayarı güncellendi" : (r.error || "Başarısız"));
+      if (r.ok && PAGES.network) PAGES.network();
+    } }, d.on ? "Kapat" : "Aç");
+    return card("Doğrudan kablo (hızlı dosya paylaşımı)",
+      row("Sunucu aygıtı", d.iface), row("Durum", d.on ? `Açık, ${d.ip}` : "Kapalı", d.on ? "ok" : null),
+      d.speed ? row("Hat hızı", `${d.speed} Mbps`, d.speed < 1000 ? "warn" : "ok") : null,
+      d.speed && d.speed < 1000 ? h("p", { class: "muted small" }, "Daha hızlı aktarım için 8 telli Cat5e/Cat6 kablo kullanın.") : null,
+      h("div", { class: "acts-row" }, toggle),
+      d.on ? h("p", { class: "muted small" }, `Windows'ta Ethernet adresi ${d.pc}, alt ağ maskesi 255.255.255.0, ağ geçidi boş olsun (uygulamada: Kurulum Sihirbazı > Sabit IP). Sonra:`) : null,
+      d.on ? cmd(`net use T: \\\\${d.ip}\\NextLoom-Downloads * /user:${d.smb_user || "KULLANICI"} /persistent:yes`) : null);
+  };
+
   /* ---------- 5. LAN Cihaz Tarayici + WoL ---------- */
   window.lanDevicesCard = async function () {
     const data = await getJson("/api/network/devices");

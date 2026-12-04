@@ -145,7 +145,12 @@ async function sysLoad() {
       const pw = await askPassword(`${u.label}: ${LBL[act]}`, u.warn || (act === "stop" ? "Servis durdurulur; yeniden başlatana kadar çalışmaz." : "Servis bir sonraki açılışta kendiliğinden başlamaz.")); if (!pw) return;
       body.password = pw;
     } else if (act === "restart" && u.warn && !(await confirmBox(u.label + " yeniden başlatılsın mı?", u.warn, "Yeniden başlat"))) return;
-    const r = await postJson("/api/system/unit", body); toast(r.ok ? "Komut gönderildi" : r.error || "Başarısız"); setTimeout(sysLoad, 2500);
+    const r = await postJson("/api/system/unit", body); toast(r.ok ? "Tamam" : r.error || "Başarısız"); setTimeout(sysLoad, 2500);
+  };
+  const unitInstall = async (u) => {
+    const pw = await askPassword(`${u.label} kurulsun mu?`, "Paket indirilip kurulur ve başlatılır (birkaç dakika sürebilir). Güvenlik duvarı açıksa yalnızca ev ağına izin eklenir."); if (!pw) return;
+    toast("Kuruluyor, sayfayı kapatmayın...");
+    const r = await postJson("/api/system/unit", { unit: u.unit, action: "install", password: pw }); toast(r.ok ? `${u.label} kuruldu` : r.error || "Kurulamadı"); sysLoad();
   };
   const unitJournal = async (u) => {
     const pre = h("pre", { class: "log" }, "Yükleniyor...");
@@ -154,6 +159,10 @@ async function sysLoad() {
   };
   const unitRow = (u) => {
     const on = u.state === "active", has = (a) => u.actions.includes(a);
+    if (u.installed === false) return h("div", { class: "check unit" }, h("div", { class: "grow" }, h("b", {}, u.label), h("div", { class: "muted small" }, u.unit)),
+      h("div", { class: "row-gap wrap" }, badge("warn", "kurulu değil"),
+        u.installable ? h("button", { class: "btn small primary", onclick: (e) => { e.target.disabled = true; unitInstall(u).finally(() => { e.target.disabled = false; }); } }, "Kur")
+          : u.unit === "x11vnc" ? h("a", { class: "btn small primary", href: "#screen" }, "Uzak Ekran'dan kur") : null));
     return h("div", { class: "check unit" }, h("div", { class: "grow" }, h("b", {}, u.label), h("div", { class: "muted small" }, u.unit + " · " + (u.enabled ? "Açılışta açık" : "Açılışta kapalı"))),
       h("div", { class: "row-gap wrap" }, badge(on ? "ok" : "info", on ? "çalışıyor" : "durduruldu"),
         on ? null : has("start") ? h("button", { class: "btn small primary", onclick: () => unitAct(u, "start") }, "Başlat") : null,
