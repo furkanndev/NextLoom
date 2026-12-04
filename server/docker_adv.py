@@ -10,6 +10,7 @@ import secrets
 import shutil
 import signal
 import struct
+import tempfile
 import time
 from pathlib import Path
 
@@ -166,6 +167,7 @@ def strip_domain_block(text: str, dom_id: str) -> str:
 def register(app, core) -> None:
     import catalog as C
     import features as F
+    import projects as P
 
     r = app.router
     custom_file: Path = core.DATA / "custom_apps.json"
@@ -376,6 +378,176 @@ def register(app, core) -> None:
             apps.append(item)
         return web.json_response({"apps": apps})
 
+    async def publish(aid: str, pub: int, host: int) -> None:
+        key = f"custom-{aid}"
+        ip = await C.lan_ip()
+        await C.caddy_apply(C.strip_block(C.CADDYFILE.read_text(), key).rstrip("\n") + "\n\n" + C.caddy_block(key, ip, pub, host))
+        for src in await C.lan_sources():
+            await F.sh("ufw", "allow", "from", src, "to", "any", "port", str(pub), "proto", "tcp", "comment", f"NextLoom Custom {aid}", sudo=True, mut=True)
+
+    # ---- Zip ile yuklenen kendi projeleri (ozel uygulama kaydi + "project": true)
+    # kurulum arka planda calisir: yayinlarken Caddy yeniden baslar, panel istegi de Caddy uzerinden geldigi icin yanit donemez
+    job = {"state": "idle", "step": "", "id": "", "name": ""}
+    job_task: list[asyncio.Task] = []
+
+    async def read_upload(request, tmp: Path) -> tuple[dict, Path | None]:
+        """Cok parcali form. Parola dosyadan ONCE gelmeli: yanlis parolada hicbir sey diske yazilmaz."""
+        fields, archive, authed = {}, None, False
+        async for part in await request.multipart():
+            if part.name != "file":
+                fields[part.name] = (await part.read_chunk(4096)).decode(errors="replace")
+                continue
+            await F.reauth(core, request, fields.get("password", ""))
+            authed, archive, size = True, tmp / "proje.zip", 0
+            with open(archive, "wb") as out:
+                while chunk := await part.read_chunk(1 << 20):
+                    size += len(chunk)
+                    if size > P.MAX_ZIP:
+                        raise ValueError("Zip 500 MB'tan büyük. node_modules gibi klasörleri çıkarıp yeniden sıkıştırın.")
+                    out.write(chunk)
+        if not authed:
+            await F.reauth(core, request, fields.get("password", ""))
+        return fields, archive
+
+    async def running(name: str) -> bool:
+        await asyncio.sleep(P.SETTLE)
+        rc, out = await F.sh("docker", "inspect", "-f", "{{.State.Running}} {{.RestartCount}}", name, timeout=15)
+        return rc == 0 and out.split() == ["true", "0"]
+
+    async def deploy(aid: str, archive: Path, port_given: str, rec: dict | None) -> dict:
+        """Derler ve baslatir; olmazsa guncellemede eski surume doner, ilk kurulumda iz birakmaz. Hata: ValueError."""
+        key = f"custom-{aid}"
+        d, src = C.APPS_DIR / key, F.EV / "sources" / key
+        new, old, image = src.with_name(key + ".yeni"), src.with_name(key + ".onceki"), f"nextloom-{key}"
+        src.parent.mkdir(parents=True, exist_ok=True)
+        await asyncio.get_running_loop().run_in_executor(None, P.unpack, archive, new)
+        try:
+            dockerfile = (new / "Dockerfile").read_text(encoding="utf-8", errors="replace")
+            try:
+                port = P.pick_port(dockerfile, port_given)
+            except ValueError:
+                if port_given or not rec:
+                    raise
+                port = rec["port"]
+            rc, out = await F.sh("docker", "build", "-t", f"{image}:new", str(new), timeout=1800, mut=True)
+            if rc != 0:
+                raise ValueError("Derleme başarısız. Son satırlar:\n" + out.strip()[-700:])
+        except ValueError:
+            shutil.rmtree(new, ignore_errors=True)
+            raise
+
+        cf = d / "docker-compose.yml"
+        old_compose = cf.read_text(encoding="utf-8") if rec and cf.exists() else None
+        had_data = d.exists()
+        d.mkdir(parents=True, exist_ok=True)
+        (d / "data").mkdir(exist_ok=True)
+        (d / ".env").touch()
+        if rec:
+            await F.sh("docker", "tag", f"{image}:latest", f"{image}:previous", timeout=30, mut=True)
+        await F.sh("docker", "tag", f"{image}:new", f"{image}:latest", timeout=30, mut=True)
+        shutil.rmtree(old, ignore_errors=True)
+        if src.exists():
+            src.rename(old)
+        new.rename(src)
+        job["step"] = "Konteyner başlatılıyor..."
+        host = rec["hostport"] if rec else await new_port(C.FIRST_HOST + 200, "hostport")
+        cf.write_text(P.compose(key, src, host, port), encoding="utf-8")
+        compose = ["docker", "compose", "-p", f"hlapp-{key}", "-f", str(cf)]
+        rc, out = await F.sh(*compose, "up", "-d", "--force-recreate", timeout=300, mut=True)
+        error = None
+        if rc != 0:
+            error = "Konteyner başlatılamadı: " + out.strip()[-500:]
+        elif not await running(f"hlapp-{key}"):
+            _, log = await F.sh("docker", "logs", "--tail", "15", f"hlapp-{key}", timeout=20)
+            error = "Uygulama açılır açılmaz kapandı. Son satırları:\n" + log.strip()[-700:]
+        pub = rec["pubport"] if rec else None
+        if not error and not rec and C.CADDYFILE.exists():
+            job["step"] = "HTTPS erişimi hazırlanıyor (bağlantı birkaç saniye kopabilir)..."
+            pub = await new_port(C.FIRST_PUBLIC + 200, "pubport")
+            try:
+                await publish(aid, pub, host)
+            except Exception as e:  # noqa: BLE001
+                error = str(e)[:240]
+        if not error:
+            return {"hostport": host, "pubport": pub, "port": port, "dir": str(d)}
+
+        if rec and old.exists():
+            shutil.rmtree(src, ignore_errors=True)
+            old.rename(src)
+            await F.sh("docker", "tag", f"{image}:previous", f"{image}:latest", timeout=30, mut=True)
+            cf.write_text(old_compose, encoding="utf-8")
+            await F.sh(*compose, "up", "-d", "--force-recreate", timeout=300, mut=True)
+            raise ValueError("Yeni sürüm çalışmadı; eski sürüm geri yüklendi. " + error)
+        await F.sh(*compose, "down", timeout=120, mut=True)
+        shutil.rmtree(src, ignore_errors=True)
+        if not had_data:
+            await F.sh("rm", "-rf", str(d), sudo=True, mut=True)
+        raise ValueError(error)
+
+    async def new_port(start: int, field: str) -> int:
+        used = {v[field] for v in C.load_state(core).values()} | {v.get(field) for v in _load_json(custom_file, {}).values()}
+        return C.free_port(start, used, await C.listening_ports())
+
+    async def run_job(new_id: str, name: str, rec: dict | None, archive: Path, port_given: str, tmp: Path, ip: str):
+        try:
+            result = await deploy(new_id, archive, port_given, rec)
+            customs = _load_json(custom_file, {})
+            customs[new_id] = {**(rec or {"id": new_id, "name": name, "created": int(time.time())}), **result,
+                               "project": True, "updated": int(time.time())}
+            _save_json(custom_file, customs)
+            register_custom_services()
+            core._cache["ps"] = (0.0, core._cache["ps"][1])
+            job.update(state="done", step="Hazır")
+            core.audit_sys("katalog.proje_guncelle" if rec else "katalog.proje_kur", f"{new_id} ({ip})")
+        except Exception as e:  # noqa: BLE001
+            job.update(state="error", step=str(e)[:900])
+            core.audit_sys("katalog.proje_hata", f"{new_id}: {str(e)[:120]}")
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    async def project_request(request, aid: str | None):
+        """aid None: yeni proje; degilse var olanin yeni surumu. Dogrulayip isi baslatir."""
+        tmp = Path(tempfile.mkdtemp(prefix="nextloom-proje-"))
+        started = False
+        try:
+            fields, archive = await read_upload(request, tmp)
+            if archive is None:
+                return F.bad("Zip dosyası seçilmedi.")
+            if job["state"] == "running":
+                return F.bad("Başka bir proje kuruluyor; bitmesini bekleyin.", 409)
+            customs = _load_json(custom_file, {})
+            if aid is None:
+                name = fields.get("name", "").strip()[:40]
+                new_id = P.slug(name)
+                if not new_id:
+                    return F.bad("Uygulamaya en az iki harfli bir ad verin.")
+                if new_id in C.BY_ID or new_id in customs:
+                    return F.bad("Bu adla bir uygulama zaten var.", 409)
+                rec = None
+            else:
+                new_id, rec = aid, customs.get(aid)
+                if not rec or not rec.get("project"):
+                    return F.bad("Proje bulunamadı.", 404)
+                name = rec["name"]
+            job.update(state="running", step="Zip açılıyor ve derleniyor...", id=new_id, name=name)
+            job_task[:] = [asyncio.create_task(run_job(new_id, name, rec, archive, fields.get("port", "").strip(), tmp, core.client_ip(request)))]
+            started = True
+            return web.json_response({"ok": True, **job})
+        except ValueError as e:
+            return F.bad(str(e))
+        finally:
+            if not started:
+                shutil.rmtree(tmp, ignore_errors=True)
+
+    async def api_project_status(request):
+        return web.json_response(job)
+
+    async def api_project_add(request):
+        return await project_request(request, None)
+
+    async def api_project_update(request):
+        return await project_request(request, request.match_info["id"])
+
     async def api_custom_add(request):
         try:
             b = await request.json()
@@ -424,15 +596,10 @@ def register(app, core) -> None:
         pub = None
         if parsed["expose_https"] and C.CADDYFILE.exists():
             pub = C.free_port(C.FIRST_PUBLIC + 200, used_pub, listen)
-            ip = await C.lan_ip()
-            key = f"custom-{aid}"
-            txt = C.strip_block(C.CADDYFILE.read_text(), key).rstrip("\n") + "\n\n" + C.caddy_block(key, ip, pub, host)
             try:
-                await C.caddy_apply(txt)
+                await publish(aid, pub, host)
             except Exception as e:  # noqa: BLE001
                 return F.bad(str(e)[:240], 500)
-            for src in await C.lan_sources():
-                await F.sh("ufw", "allow", "from", src, "to", "any", "port", str(pub), "proto", "tcp", "comment", f"NextLoom Custom {aid}", sudo=True, mut=True)
 
         customs[aid] = {
             "id": aid,
@@ -473,6 +640,12 @@ def register(app, core) -> None:
                 await F.sh("ufw", "delete", "allow", "from", src, "to", "any", "port", str(rec["pubport"]), "proto", "tcp", sudo=True, mut=True)
         if wipe and d.exists():
             await F.sh("rm", "-rf", str(d), sudo=True, mut=True)
+        if rec.get("project"):
+            image = f"nextloom-custom-{aid}"
+            await F.sh("docker", "image", "rm", f"{image}:latest", f"{image}:previous", f"{image}:new", timeout=60, mut=True)
+            if wipe:
+                for suffix in ("", ".onceki", ".yeni"):
+                    shutil.rmtree(F.EV / "sources" / f"custom-{aid}{suffix}", ignore_errors=True)
         customs.pop(aid, None)
         _save_json(custom_file, customs)
         core.SERVICES.pop(f"hlapp-custom-{aid}", None)
@@ -579,6 +752,9 @@ def register(app, core) -> None:
     r.add_post("/api/svcrollback/{name}", api_rollback_run)
     r.add_get("/api/apps/custom", api_custom_list)
     r.add_post("/api/apps/custom", api_custom_add)
+    r.add_get("/api/apps/project/status", api_project_status)
+    r.add_post("/api/apps/project", api_project_add)
+    r.add_post("/api/apps/project/{id}/update", api_project_update)
     r.add_post("/api/apps/custom/{id}/remove", api_custom_remove)
     r.add_get("/api/domains", api_domains_get)
     r.add_post("/api/domains/add", api_domains_add)

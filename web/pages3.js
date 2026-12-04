@@ -157,13 +157,11 @@ PAGES.svcPassword = async (x) => {
   const [lu, user] = m.user ? mk("Uygulamadaki kullanıcı adı", "text") : [null, null];
   const [ln, nw] = mk(`Yeni parola (en az ${m.min || 8} karakter)`, "password", "new-password");
   const [lp, pp] = mk("Panel parolası (doğrulama)", "password", "current-password");
-  const note = m.mode === "samba" ? "Samba yeniden oluşturulur ve açık ağ bağlantıları kopar."
-    : x.name === "qbittorrent" || x.name === "hlapp-filebrowser" ? "Servis birkaç saniyeliğine durup yeniden başlar." : "Parola hemen değişir.";
+  const note = x.name === "qbittorrent" || x.name === "hlapp-filebrowser" ? "Servis birkaç saniyeliğine durup yeniden başlar." : "Parola hemen değişir.";
   const v = await modal(x.label + " parolasını değiştir", [h("p", { class: "muted" }, note), lu, ln, lp], [{ label: "Vazgeç", value: "no" }, { label: "Değiştir", value: "ok", kind: "primary" }]);
   if (v !== "ok") return;
   if (m.user && !user.value.trim()) { toast("Kullanıcı adı gerekli"); return; }
   toast("Parola değiştiriliyor...");
-  const r = m.mode === "samba" ? await postJson("/api/settings/samba-password", { panel_password: pp.value, new: nw.value })
-    : await postJson("/api/svcpass/" + x.name, { panel_password: pp.value, new: nw.value, user: user ? user.value.trim() : "" });
+  const r = await postJson("/api/svcpass/" + x.name, { panel_password: pp.value, new: nw.value, user: user ? user.value.trim() : "" });
   toast(r.ok ? x.label + " parolası değişti" : r.error || "Başarısız");
 };

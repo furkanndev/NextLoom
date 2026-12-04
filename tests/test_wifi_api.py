@@ -48,12 +48,12 @@ class WifiPowerApi(unittest.TestCase):
             self.addCleanup(p.stop)
         app.FAILS.clear()
 
-    def call(self, method, body=None):
+    def call(self, method, body=None, path="/api/network/wifi"):
         async def go():
             self.app.SESSIONS["t"] = time.time() + 600
             async with TestClient(TestServer(self.app.make_app()), cookies={"hl_session": "t"}) as c:
                 c.session.headers.update({"Origin": f"http://{c.host}:{c.port}"})
-                r = await c.request(method, "/api/network/wifi", json=body)
+                r = await c.request(method, path, json=body)
                 return r.status, await r.json()
         return asyncio.run(go())
 
@@ -84,6 +84,20 @@ class WifiPowerApi(unittest.TestCase):
         self.assertEqual(self.call("POST", {"saving_off": True, "password": "yanlis"})[0], 401)
         self.assertEqual(self.call("POST", {"saving_off": "evet", "password": "dogru"})[0], 400)
         self.assertEqual(self.changes(), [])
+
+    def test_auto_reconnect_can_be_switched_off_and_on(self):
+        path = "/api/network/wifi/reconnect"
+        for on, verb in ((False, "disable"), (True, "enable")):
+            self.calls.clear()
+            self.assertEqual(self.call("POST", {"on": on, "password": "dogru"}, path)[0], 200)
+            self.assertEqual(self.timer_calls(), [(True, ["systemctl", verb, "--now", "nextloom-wifi.timer"])])
+        self.calls.clear()
+        self.assertEqual(self.call("POST", {"on": False, "password": "yanlis"}, path)[0], 401)
+        self.assertEqual(self.call("POST", {"on": "hayir", "password": "dogru"}, path)[0], 400)
+        self.assertEqual(self.timer_calls(), [])
+
+    def timer_calls(self):   # panelin arka plan ornekleyicisi de ayni sh'i cagirir
+        return [c for c in self.calls if "nextloom-wifi.timer" in c[1]]
 
     def test_failed_write_is_reported_and_does_not_reconnect(self):
         self.modify_rc = 4

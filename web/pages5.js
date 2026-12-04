@@ -275,17 +275,71 @@
     if (r.ok && $("#customAppsBox")) window.renderCustomAppsBlock($("#customAppsBox"));
   };
 
+  /* ---------- Kendi projem: zip yukle, sunucuda derlensin ---------- */
+  function projectGuide() {
+    const dockerfile = "FROM python:3.12-slim\nWORKDIR /app\nCOPY . .\nRUN pip install -r requirements.txt\nEXPOSE 8000\nCMD [\"python\", \"app.py\"]";
+    return h("details", {}, h("summary", {}, "Projemde ne olmalı?"),
+      h("p", { class: "muted small" }, "1. Proje klasörünün en üstünde 'Dockerfile' adlı (uzantısız) bir dosya. Python örneği:"),
+      h("pre", { class: "log small" }, dockerfile),
+      h("p", { class: "muted small" }, "2. EXPOSE satırı uygulamanın dinlediği portu yazar. Uygulama 127.0.0.1 değil 0.0.0.0 adresini dinlemeli."),
+      h("p", { class: "muted small" }, "3. Kalıcı veriler (veritabanı, yüklenen dosyalar) /data klasörüne yazılmalı; güncellemede korunur ve yedeğe girer."),
+      h("p", { class: "muted small" }, "Dockerfile'a 'USER' satırı eklemeyin: root olmayan kullanıcı /data klasörüne yazamaz."),
+      h("p", { class: "muted small" }, "4. Windows'ta proje klasörüne sağ tıklayıp 'ZIP dosyasına sıkıştır' deyin. En fazla 500 MB; node_modules ve .venv klasörlerini çıkarın."),
+      h("p", { class: "muted small" }, "Yapay zekâ yardımcısına 'bu projeyi NextLoom'a zip ile yüklenecek şekilde hazırla: Dockerfile ekle, veriyi /data'ya yaz' diyebilirsiniz."));
+  }
+
+  async function uploadProject(app) {
+    const nameInp = h("input", { type: "text", maxlength: "40", placeholder: "Benim Uygulamam" });
+    const fileInp = h("input", { type: "file", accept: ".zip" });
+    const portInp = h("input", { type: "number", min: "1", max: "65535", placeholder: "Boş bırakın: Dockerfile'daki EXPOSE" });
+    const v = await modal(app ? `${app.name}: yeni sürüm` : "Projemi ekle", [
+      app ? null : h("label", { class: "fld" }, h("span", {}, "Uygulama adı"), nameInp),
+      h("label", { class: "fld" }, h("span", {}, "Proje zip dosyası"), fileInp),
+      h("label", { class: "fld" }, h("span", {}, "Port (isteğe bağlı)"), portInp),
+      projectGuide(),
+    ].filter(Boolean), [{ label: "Vazgeç", value: "no" }, { label: app ? "Güncelle" : "Kur", value: "ok", kind: "primary" }]);
+    if (v !== "ok") return;
+    if (!fileInp.files[0]) { toast("Zip dosyası seçilmedi."); return; }
+    const pw = await askPassword(app ? "Yeni sürüm kurulsun mu?" : "Proje kurulsun mu?", "Kod sunucuda derlenip çalıştırılır; yalnızca güvendiğiniz kodu yükleyin.");
+    if (!pw) return;
+    const form = new FormData();
+    form.append("password", pw);   // dosyadan once: sunucu parolayi dogrulamadan dosyayi almaz
+    if (!app) form.append("name", nameInp.value);
+    form.append("port", portInp.value);
+    form.append("file", fileInp.files[0]);
+    toast("Yükleniyor ve derleniyor; birkaç dakika sürebilir. Sayfayı kapatmayın.");
+    const res = await api(app ? `/api/apps/project/${encodeURIComponent(app.id)}/update` : "/api/apps/project", { method: "POST", body: form }).catch((e) => e);
+    if (res && res.message === "auth") return;   // yanlis parola / oturum: api() giris ekranini acar
+    const j = res && res.json ? await res.json().catch(() => ({})) : {};
+    let error = res && res.ok ? "" : (j.error || "Sunucuya ulaşılamadı.");
+    // kurulum arka planda surer; Caddy yeniden baslarken sorgu birkac kez basarisiz olabilir
+    for (let misses = 0; !error;) {
+      await new Promise((done) => setTimeout(done, 3000));
+      const s = await getJson("/api/apps/project/status");
+      if (!s) { if (++misses > 40) error = "Sunucudan yanıt alınamıyor. Birazdan Uygulamalar sayfasına bakın."; continue; }
+      misses = 0;
+      if (s.state === "running") { toast(s.step); continue; }
+      if (s.state !== "done") error = s.step || "Kurulum yarıda kaldı.";
+      break;
+    }
+    if (error) await modal("Kurulamadı", h("pre", { class: "log small" }, error), [{ label: "Kapat", value: "no" }]);
+    else toast(app ? "Güncellendi" : "Kuruldu");
+    if ($("#customAppsBox")) window.renderCustomAppsBlock($("#customAppsBox"));
+  }
+
   window.renderCustomAppsBlock = async function (container) {
     const res = await getJson("/api/apps/custom");
     const list = (res && res.apps) || [];
     const wrap = h("div", { style: "margin-top:16px" },
       h("div", { class: "row-gap wrap", style: "margin-bottom:8px;align-items:center" },
-        h("h3", { class: "grow" }, "Özel Compose uygulamaları"),
-        h("button", { class: "btn small primary", onclick: openCustomAppWizard }, "+ Özel uygulama ekle")),
+        h("h3", { class: "grow" }, "Özel uygulamalar"),
+        h("button", { class: "btn small primary", onclick: () => uploadProject(null) }, "+ Projemi ekle"),
+        h("button", { class: "btn small ghost", onclick: openCustomAppWizard }, "+ Compose ile ekle")),
       list.length ? h("div", { class: "cards" }, ...list.map((a) => h("div", { class: "card svc" },
         h("div", { class: "svc-top" }, h("div", {}, h("b", {}, a.name), h("span", { class: "muted small" }, "hlapp-custom-" + a.id + (a.version ? " · " + a.version : "")))),
         h("div", { class: "acts" },
           a.pubport ? h("a", { class: "btn small primary", href: `https://${location.hostname}:${a.pubport}`, target: "_blank", rel: "noopener" }, "Aç") : null,
+          a.project ? h("button", { class: "btn small", onclick: () => uploadProject(a) }, "Yeni sürüm yükle") : null,
           h("button", { class: "btn small danger", onclick: async () => {
             const wipe = h("input", { type: "checkbox" });
             const c = await modal(`${a.name} kaldırılsın mı?`, [h("label", { class: "inline" }, wipe, " Verileri kalıcı sil")],
@@ -311,11 +365,19 @@
       toast(r.ok ? "Ayar kaydedildi; Wi-Fi yeniden bağlanıyor" : (r.error || "Başarısız"));
       if (r.ok) setTimeout(() => { if (PAGES.network) PAGES.network(); }, 15000);
     } }, d.saving_off ? "Varsayılana dön" : "Güç tasarrufunu kapat");
+    const again = h("button", { class: "btn small" + (d.auto_reconnect ? "" : " primary"), onclick: async () => {
+      const pw = await askPassword(d.auto_reconnect ? "Yeniden bağlanma kapatılsın mı?" : "Yeniden bağlanma açılsın mı?",
+        d.auto_reconnect ? "Wi-Fi koparsa sunucu kendiliğinden geri bağlanmayabilir." : "Wi-Fi koparsa sunucu dakikada bir yeniden bağlanmayı dener.");
+      if (!pw) return;
+      const r = await postJson("/api/network/wifi/reconnect", { on: !d.auto_reconnect, password: pw });
+      toast(r.ok ? "Ayar kaydedildi" : (r.error || "Başarısız"));
+      if (r.ok && PAGES.network) PAGES.network();
+    } }, d.auto_reconnect ? "Yeniden bağlanmayı kapat" : "Yeniden bağlanmayı aç");
     return card("Wi-Fi güç tasarrufu",
       row("Güç tasarrufu", d.saving_off ? "Kapalı" : "Sistem varsayılanı", d.saving_off ? "ok" : "warn"),
       row("Kopunca yeniden bağlanma", d.auto_reconnect ? "Açık" : "Kapalı", d.auto_reconnect ? "ok" : "info"),
       h("p", { class: "muted small" }, "Panel ya da dosya paylaşımı yer yer yavaş yanıt veriyorsa güç tasarrufunu kapatın: uyuyan Wi-Fi adaptörü gelen istekleri geciktirir."),
-      h("div", { class: "acts-row" }, toggle));
+      h("div", { class: "acts-row" }, toggle, again));
   };
 
   /* ---------- Dogrudan kablo (sunucu <-> bilgisayar) ---------- */

@@ -32,7 +32,8 @@ async function api(path, opts = {}) {
   let r;
   try { r = await fetch(path, o); } catch { banner("Sunucuya ulaşılamıyor. Bağlantıyi kontrol edin."); throw new Error("ag"); }
   banner(null);
-  if (r.status === 401 && path !== "/api/login") { showLogin(); throw new Error("auth"); }
+  // 401 iki anlama gelir: oturum dustu ({"error":"auth"}) ya da islem parolasi yanlis. Yalnizca ilki giris ekranina atar.
+  if (r.status === 401 && path !== "/api/login" && (await r.clone().json().catch(() => ({}))).error === "auth") { showLogin(); throw new Error("auth"); }
   return r;
 }
 function banner(msg) { const b = $("#banner"); b.hidden = !msg; if (msg) b.textContent = msg; }
@@ -246,7 +247,7 @@ async function loadOverview() {
 }
 async function loadSummary() {
   const s = await api("/api/services").then((r) => r.json()).catch(() => null); if (!s) return;
-  $("#svcSummary").replaceChildren(...s.map((x) => h("a", { class: "chip", href: "#services" }, h("span", { class: "dot " + (x.state === "running" ? "on" : "off") }), x.label)));
+  $("#svcSummary").replaceChildren(...s.filter((x) => x.state !== "removed").map((x) => h("a", { class: "chip", href: "#services" }, h("span", { class: "dot " + (x.state === "running" ? "on" : "off") }), x.label)));
 }
 let chartHover = null;
 function drawLines(cv, series, { max = null, fmt = (v) => v, bands = null, hoverIdx = null } = {}) {
@@ -391,8 +392,9 @@ let svcBusy = new Set();
 async function loadServices() {
   const s = await api("/api/services").then((r) => r.json()).catch(() => null); if (!s) return;
   window.LAST_SERVICES = s;
+  const total = s.filter((x) => x.state !== "removed").length;
   const run = s.filter((x) => x.state === "running").length, upd = s.filter((x) => x.update === "available").length;
-  $("#svMeta").textContent = `${run} / ${s.length} çalışıyor` + (upd ? ` · ${upd} güncelleme var` : "");
+  $("#svMeta").textContent = `${run} / ${total} çalışıyor` + (upd ? ` · ${upd} güncelleme var` : "");
   if (svcDragging) return;   // surukleme sirasinda liste yenilenmesin
   if (svcOrder === null) svcOrder = (await getJson("/api/svcorder") || {}).order || [];
   const rank = (n) => { const i = svcOrder.indexOf(n); return i < 0 ? 1e6 : i; };
@@ -420,6 +422,12 @@ function svcCard(x, i) {
   const on = x.state === "running", busy = svcBusy.has(x.name), missing = x.state === "missing";
   const url = x.port && /^https?$/.test(x.scheme) ? `${x.scheme}://${location.hostname}:${x.port}${x.path || ""}` : null;
   const act = (a, label, kind) => h("button", { class: "btn small " + (kind || ""), disabled: busy || missing, onclick: () => svcAction(x, a) }, label);
+  if (x.state === "removed") return h("div", { class: "card svc removed", style: `--i:${i}`, draggable: "true", "data-name": x.name },
+    h("div", { class: "svc-top" }, svcTile(x.name, x.label),
+      h("div", { class: "grow" }, h("b", { class: "ell" }, x.label), h("span", { class: "muted ell" }, x.desc)),
+      h("span", { class: "state" }, h("span", { class: "dot off" }), busy ? "işleniyor" : "kaldırıldı")),
+    h("p", { class: "muted small" }, "Bu servis kaldırıldı. İstediğiniz zaman geri kurabilirsiniz."),
+    h("div", { class: "acts" }, h("button", { class: "btn small primary", disabled: busy, onclick: () => svcReinstall(x) }, "Geri kur")));
   return h("div", { class: "card svc", style: `--i:${i}`, draggable: "true", "data-name": x.name, title: "Sıralamak için sürükleyin" },
     h("div", { class: "svc-top" }, svcTile(x.name, x.label),
       h("div", { class: "grow" }, h("b", { class: "ell" }, x.label), h("span", { class: "muted ell" }, x.desc)),
@@ -434,12 +442,15 @@ function svcCard(x, i) {
       on ? act("restart", "Yeniden başlat") : act("start", "Başlat", "primary"),
       on ? act("stop", "Durdur", "danger") : null),
     h("div", { class: "acts sub" },
-      x.name === "samba" && typeof helpGo === "function" ? h("button", { class: "btn small ghost", title: `smb://${location.hostname}/NextLoom-Downloads`, onclick: () => helpGo("samba") }, "Nasıl bağlanırım?") : null,
+      x.name === "samba" ? h("button", { class: "btn small primary", disabled: busy, onclick: () => sambaDialog() }, "Samba ayarları") : null,
       h("button", { class: "btn small ghost", disabled: missing, onclick: () => showLogs(x) }, "Loglar"),
       on && window.openContainerShell ? h("button", { class: "btn small ghost", disabled: busy, onclick: () => window.openContainerShell(x.name) }, "Kabuk") : null,
       h("button", { class: "btn small ghost", disabled: missing, onclick: () => openSvcDetails(x) }, "Detay / Ayar"),
       x.compose ? h("button", { class: "btn small " + (x.update === "available" ? "primary" : "ghost"), disabled: busy, onclick: () => svcImageUpdate(x) }, "İmajı güncelle") : null,
-      PAGES.svcPassword ? h("button", { class: "btn small ghost", disabled: missing, onclick: () => PAGES.svcPassword(x) }, "Parola") : null));
+      x.name !== "samba" && PAGES.svcPassword ? h("button", { class: "btn small ghost", disabled: missing, onclick: () => PAGES.svcPassword(x) }, "Parola") : null),
+    x.removable ? h("div", { class: "acts danger-row" },
+      x.resettable ? h("button", { class: "btn small ghost", disabled: busy, onclick: () => svcReset(x) }, "Varsayılana sıfırla") : null,
+      h("button", { class: "btn small ghost danger", disabled: busy, onclick: () => svcRemove(x) }, "Kaldır")) : null);
 }
 $("#svCheck").onclick = async () => {
   const r = await postJson("/api/svcupdates/check", {}); if (!r.ok) { toast(r.error || "Başarısız"); return; }

@@ -26,11 +26,16 @@ class DepotFiles(unittest.TestCase):
         main.mkdir()
         (depo / "lost+found").mkdir(parents=True)
         (depo / "photos").mkdir()
+        usb = t / "usb"
+        usb.mkdir()
+        (usb / "film.txt").write_text("f")
         with mock.patch.dict(os.environ, {"HLP_FILES": str(main), "HOME": str(t)}):
             import app as core
         import files_ext
         import fileroots
-        patches = [mock.patch.object(core, "FILES_ROOT", main), mock.patch.object(core, "ROOTS", fileroots.Roots(main, depo)),
+        patches = [mock.patch.object(fileroots, "mounted", lambda: [str(depo), str(usb)]),
+                   mock.patch.object(core, "check_password", lambda pw: pw == "dogru"),
+                   mock.patch.object(core, "FILES_ROOT", main), mock.patch.object(core, "ROOTS", fileroots.Roots(main, depo, core._mounted_folders)),
                    mock.patch.object(core, "DATA", t / "config"), mock.patch.object(core, "audit", lambda *a, **k: None)]
         for p in patches:
             p.start()
@@ -40,6 +45,8 @@ class DepotFiles(unittest.TestCase):
             application = web.Application()
             r = application.router
             r.add_get("/api/files", core.api_files)
+            r.add_get("/api/files/folders", core.api_folders)
+            r.add_post("/api/files/folders", core.api_folders_set)
             r.add_post("/api/files/op", core.api_file_op)
             files_ext.register(application, core)
             async with TestClient(TestServer(application)) as c:
@@ -63,6 +70,24 @@ class DepotFiles(unittest.TestCase):
                     self.assertIn((await c.post("/api/files/op", json=body)).status, (403, 404), body)
                 await c.post("/api/files/batch", json={"op": "delete", "paths": ["Depo"]})
                 self.assertTrue((depo / "photos").is_dir())
+
+                # disk ekle / kaldir: yalnizca listelenen diskler, panel parolasiyla
+                async def folders(**body):
+                    r = await c.post("/api/files/folders", json=body)
+                    return r.status
+                listed = await (await c.get("/api/files/folders")).json()
+                self.assertEqual([x["path"] for x in listed["candidates"]], [str(usb)])
+                self.assertEqual(await folders(op="add", path=str(usb), name="USB", password="yanlis"), 401)
+                self.assertEqual(await folders(op="add", path=str(t), name="Her sey", password="dogru"), 400)
+                self.assertEqual(await folders(op="add", path=str(usb), name="Depo", password="dogru"), 400)
+                self.assertEqual(await folders(op="add", path=str(usb), name="USB", password="dogru"), 200)
+                root = await (await c.get("/api/files")).json()
+                self.assertEqual([i["name"] for i in root["items"] if i.get("root")], ["Depo", "USB"])
+                listed = await (await c.get("/api/files/folders")).json()
+                self.assertEqual((listed["candidates"], [(x["name"], x["auto"]) for x in listed["added"]]), ([], [("Depo", True), ("USB", False)]))
+                self.assertEqual(await folders(op="remove", name="Depo", password="dogru"), 400)
+                self.assertEqual(await folders(op="remove", name="USB", password="dogru"), 200)
+                self.assertTrue((usb / "film.txt").exists())
 
         asyncio.run(run())
 

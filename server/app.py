@@ -50,7 +50,21 @@ except OSError:
     pass
 # depo diski dosya yoneticisinde "Depo" klasoru olarak gorunur (HLP_FILES ile calisan testlerde yalnizca istenirse)
 _DEPOT = os.environ.get("HLP_DEPO") or ("" if os.environ.get("HLP_FILES") else "/depo")
-ROOTS = fileroots.Roots(FILES_ROOT, Path(_DEPOT) if _DEPOT else None)
+def added_folders() -> list[dict]:
+    """Kullanicinin Dosyalar sayfasindan ekledigi diskler (config/folders.json)."""
+    try:
+        data = json.loads((DATA / "folders.json").read_text(encoding="utf-8"))
+        return [x for x in data if isinstance(x, dict) and x.get("name") and x.get("path")]
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+def _mounted_folders():   # disk takili degilse klasor gorunmez: bos baglama noktasina yazilmasin
+    mounted = fileroots.mounted()
+    return [(x["name"], Path(x["path"])) for x in added_folders() if x["path"] in mounted]
+
+
+ROOTS = fileroots.Roots(FILES_ROOT, Path(_DEPOT) if _DEPOT else None, _mounted_folders)
 HOST = os.environ.get("HLP_HOST", "127.0.0.1")
 PORT = int(os.environ.get("HLP_PORT", "8765"))
 VNC_ADDR = ("127.0.0.1", int(os.environ.get("HLP_VNC_PORT", "5900")))
@@ -552,10 +566,12 @@ def discovered_meta(c: dict) -> dict:
 async def api_services(request):
     ps, stats = await docker_state()
     by = {c.get("Names"): c for c in ps}
-    names = [n for n in SERVICES if n in by] + sorted(n for n in by if n not in SERVICES)
+    import svcmanage
+    gone = [n for n in svcmanage.forget_returned(sys.modules[__name__], by) if n in SERVICES]
+    names = [n for n in SERVICES if n in by or n in gone] + sorted(n for n in by if n not in SERVICES)
     out = []
     for name in names:
-        c = by[name]
+        c = by.get(name) or {"State": "removed"}
         meta = SERVICES.get(name) or discovered_meta(c)
         st = stats.get(name, {})
         from advparse import extract_container_version
@@ -569,6 +585,7 @@ async def api_services(request):
             "cpu": st.get("CPUPerc"), "mem": (st.get("MemUsage") or "").split("/")[0].strip() or None,
             "net_io": st.get("NetIO"), "block_io": st.get("BlockIO"), "pids": st.get("PIDs"),
             "update": SVC_UPDATES.get(name, {}).get("state"),
+            **svcmanage.flags(c),
         })
     return web.json_response(out)
 
@@ -776,9 +793,14 @@ async def api_files(request):
     if not p.is_dir():
         raise web.HTTPNotFound()
     items = []
-    depot = ROOTS.depot()
-    for e in os.scandir(p):
-        if p == depot and e.name == "lost+found":   # yalnizca root okuyabilir
+    entries = ROOTS.entries()
+    disk_top = p != FILES_ROOT and ROOTS.is_root(p)
+    try:
+        found = list(os.scandir(p))
+    except PermissionError:
+        return web.json_response({"error": "Bu klasörü okuma izni yok."}, status=403)
+    for e in found:
+        if disk_top and e.name == "lost+found":   # yalnizca root okuyabilir
             continue
         try:
             s = e.stat()
@@ -786,11 +808,63 @@ async def api_files(request):
         except OSError:
             pass
     items.sort(key=lambda x: (not x["dir"], x["name"].lower()))
-    if depot and p == FILES_ROOT:
-        items.insert(0, {"name": fileroots.NAME, "dir": True, "size": 0, "mtime": int(depot.stat().st_mtime), "root": True})
+    if p == FILES_ROOT:
+        items[:0] = [{"name": n, "dir": True, "size": 0, "mtime": int(r.stat().st_mtime), "root": True} for n, r in entries]
     du = shutil.disk_usage(ROOTS.base(p))
     return web.json_response({"path": ROOTS.rel(p), "items": items,
                               "free": du.free, "total": du.total})
+
+
+async def api_folders(request):
+    entries = ROOTS.entries()
+    added = {x["name"]: x["path"] for x in added_folders()}
+    auto = ROOTS.depot()
+    shown = [{"name": fileroots.NAME, "path": str(auto), "auto": True, "mounted": True}] if auto else []
+    shown += [{"name": n, "path": p, "auto": False, "mounted": any(n == e for e, _ in entries)} for n, p in added.items()]
+    taken = {x["path"] for x in shown}
+    candidates = []
+    for m in fileroots.mounted():
+        if m in taken or Path(m) == FILES_ROOT or Path(m) in FILES_ROOT.parents:
+            continue
+        try:
+            du = shutil.disk_usage(m)
+        except OSError:
+            continue
+        candidates.append({"path": m, "total": du.total, "free": du.free, "writable": os.access(m, os.W_OK)})
+    return web.json_response({"added": shown, "candidates": candidates})
+
+
+async def api_folders_set(request):
+    import features as F
+    try:
+        b = await request.json()
+    except Exception:
+        return F.bad("Geçersiz istek.")
+    op, name = b.get("op"), str(b.get("name") or "").strip()
+    await F.reauth(sys.modules[__name__], request, str(b.get("password", "")))
+    added = added_folders()
+    if op == "add":
+        path = str(b.get("path") or "")
+        listed = json.loads((await api_folders(request)).text)["candidates"]
+        if path not in {c["path"] for c in listed}:
+            return F.bad("Bu disk listede yok.")
+        taken = [x["name"] for x in added] + [n for n, _ in ROOTS.entries()] + os.listdir(FILES_ROOT)
+        err = fileroots.name_error(name, taken)
+        if err:
+            return F.bad(err)
+        added.append({"name": name, "path": path})
+    elif op == "remove":
+        if name not in [x["name"] for x in added]:
+            return F.bad("Bu klasör kaldırılamaz.")
+        added = [x for x in added if x["name"] != name]
+    else:
+        return F.bad("Geçersiz istek.")
+    DATA.mkdir(parents=True, exist_ok=True)
+    tmp = DATA / "folders.tmp"
+    tmp.write_text(json.dumps(added, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(DATA / "folders.json")
+    audit(request, f"dosya.disk_{'ekle' if op == 'add' else 'kaldir'}", name)
+    return web.json_response({"ok": True})
 
 
 async def api_download(request):
@@ -879,6 +953,8 @@ def make_app():
     r.add_get("/api/services/{name}/logs", api_service_logs)
     r.add_post("/api/power/{action:reboot|poweroff}", api_power)   # sinirsiz {action}, /api/power/lid gibi rotalari yutuyordu
     r.add_get("/api/files", api_files)
+    r.add_get("/api/files/folders", api_folders)
+    r.add_post("/api/files/folders", api_folders_set)
     r.add_get("/api/files/download", api_download)
     r.add_post("/api/files/upload", api_upload)
     r.add_post("/api/files/op", api_file_op)
@@ -893,6 +969,7 @@ def make_app():
     import backups_ext
     import credentials
     import docker_ext
+    import svcmanage
     import procs
     import totp
     import power_ext
@@ -911,6 +988,7 @@ def make_app():
     credentials.register(app, sys.modules[__name__])
     procs.register(app, sys.modules[__name__])
     docker_ext.register(app, sys.modules[__name__])
+    svcmanage.register(app, sys.modules[__name__])
     totp.register(app, sys.modules[__name__])
     power_ext.register(app, sys.modules[__name__])
     files_ext.register(app, sys.modules[__name__])

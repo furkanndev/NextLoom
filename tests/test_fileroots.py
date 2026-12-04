@@ -55,6 +55,30 @@ class FileRoots(unittest.TestCase):
         self.assertIsNone(self.r.depot())
         self.assertEqual(self.r.safe("Depo"), self.main / "Depo")
 
+    def test_added_folders_appear_by_name_only_while_mounted(self):
+        usb = self.t / "usb"
+        (usb / "film").mkdir(parents=True)
+        mounted = [True]
+        r = fileroots.Roots(self.main, None, lambda: [("Yedek Disk", usb)] if mounted[0] else [])
+        self.assertEqual(r.safe("Yedek Disk/film"), usb / "film")
+        self.assertEqual(r.rel(usb / "film"), "Yedek Disk/film")
+        self.assertEqual((r.base(usb / "film"), r.is_root(usb)), (usb, True))
+        self.assertIsNone(r.safe("Yedek Disk/.."))
+        mounted[0] = False
+        self.assertEqual(r.safe("Yedek Disk"), self.main / "Yedek Disk")
+
+    def test_folder_names(self):
+        for good in ("Depo2", "Yedek Disk", "Filmler"):
+            self.assertIsNone(fileroots.name_error(good, []), good)
+        for bad in ("", " ", ".", "..", ".gizli", "a/b", "a" + chr(92) + "b", "x" * 31, "Depo", "depo", "lost+found"):
+            self.assertTrue(fileroots.name_error(bad, ["Depo"]), repr(bad))
+
+    def test_candidates_are_data_disks_only(self):
+        mounts = "\n".join(f"/dev/sd{i} {m} ext4 rw 0 0" for i, m in enumerate(
+            ["/", "/boot/efi", "/home", "/var", "/depo", "/mnt/arsiv", "/media/u/USB\\040BELLEK", "/run/media/u/disk", "/srv/veri", "/var/lib/docker/x"]))
+        mounts += "\ntmpfs /mnt/ram tmpfs rw 0 0\n/dev/loop1 /snap/x squashfs ro 0 0"
+        self.assertEqual(fileroots.disk_candidates(mounts), ["/depo", "/mnt/arsiv", "/media/u/USB BELLEK", "/run/media/u/disk", "/srv/veri"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -36,7 +36,6 @@ PAGES.screen = async () => {
 async function screenWizard(s) {
   const mode = { v: s.mode || "password" };
   const vp = h("input", { type: "password", placeholder: "VNC parolası (1-8 karakter)", autocomplete: "off", maxlength: 8 });
-  const pp = h("input", { type: "password", placeholder: "Panel parolası (doğrulama)", autocomplete: "current-password" });
   const radio = (v, title, desc) => h("label", { class: "opt" }, h("input", { type: "radio", name: "vmode", value: v, checked: mode.v === v, onchange: () => { mode.v = v; vp.disabled = v === "none"; } }), h("span", {}, h("b", {}, title), h("span", { class: "muted small" }, desc)));
   vp.disabled = mode.v === "none";
   const out = h("div", { class: "steps-out" });
@@ -44,10 +43,12 @@ async function screenWizard(s) {
     h("p", { class: "muted" }, "Sunucuya x11vnc kurar, servisi oluşturur ve başlatır. Servis yalnızca sunucunun içinden erişilebilir; panel ona bağlanır, dışarıya port açılmaz."),
     radio("password", "VNC parolası kullan (önerilen)", "Panel parolasına ek olarak ikinci bir parola sorulur. Sunucuda çalışan diğer programlardan korur."),
     radio("none", "Ek parola isteme", "Yalnızca panel parolası yeterli olur. Daha kolaydır; ama sunucudaki bir konteyner ele geçirilirse ekranı görebilir."),
-    vp, pp, out], [{ label: "Vazgeç", value: "no" }, { label: "Kur ve başlat", value: "go", kind: "primary" }]);
+    vp, out], [{ label: "Vazgeç", value: "no" }, { label: "Kur ve başlat", value: "go", kind: "primary" }]);
   if (r !== "go") return;
+  if (mode.v === "password" && !vp.value && !s.password_file) { toast("VNC parolası girin"); return screenWizard(s); }
+  const pw = await askPassword("Kurulumu onayla", "Sunucuya paket kurulacağı için panel parolanız gerekiyor."); if (!pw) return;
   toast("Kuruluyor...");
-  const res = await postJson("/api/screen/setup", { panel_password: pp.value, mode: mode.v, vnc_password: mode.v === "password" ? vp.value : "" });
+  const res = await postJson("/api/screen/setup", { panel_password: pw, mode: mode.v, vnc_password: mode.v === "password" ? vp.value : "" });
   const lines = (res.steps || []).map((x) => (x.ok ? "[tamam] " : "[hata] ") + x.step + (x.detail ? ": " + x.detail : "")).join("\n");
   await modal(res.ok ? "Kurulum tamam" : "Kurulum tamamlanamadı", h("pre", { class: "log small" }, (lines || res.error || "") + (res.ok ? "\n\nUzak Ekran sayfası şimdi bağlanabilir." : "")), [{ label: "Kapat", value: "x", kind: "primary" }]);
   PAGES.screen();

@@ -193,10 +193,12 @@ fi
 
 FAILED=()
 up() { local i; for i in 1 2 3; do "${D[@]}" compose "$@" && return 0; echo "  yeniden deneniyor ($i/3)..."; sleep 5; done; return 1; }
+# panelden kaldirilmis servisler geri yuklemede kendiliginden gelmez
+gone() { python3 -c 'import json,sys; sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1])) else 1)' "$NL/config/removed.json" "$1" 2>/dev/null; }
 say "Secilen servisler baslatiliyor (imajlar indirilecek, uzun surebilir)"
 CF="$NL/services/docker-compose.yml"
 for s in "${MAIN[@]}"; do
-  if selected "$s"; then
+  if selected "$s" && ! gone "$s"; then
     if off "$s" && [ "$s" != caddy ]; then up -f "$CF" up --no-start "$s" || FAILED+=("$s")
     else up -f "$CF" up -d "$s" || FAILED+=("$s"); fi
   fi

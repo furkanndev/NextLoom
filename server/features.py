@@ -45,7 +45,7 @@ DEFAULT_ITEMS = [EV / "vaultwarden-data", EV / "adguard-conf", EV / "caddy", EV 
                  EV / "samba", EV / "syncthing-data" / "config", EV / "uptime-kuma-data", EV / "qbittorrent-config",
                  EV / "tailscale-data"]
 SYSTEM_ITEMS = [Path("/etc/ufw/user.rules"), Path("/etc/ufw/user6.rules")]   # panelin ekledigi guvenlik duvari kurallari
-PANEL_FILES = ("auth.json", "totp.json", "monitors.json", "servers.json", "settings.json", "apps.json", "custom_apps.json", "domains.json", "shares.json", "nextloom-manifest.json")   # apps.json: kurulu uygulamalar + portlari
+PANEL_FILES = ("auth.json", "totp.json", "monitors.json", "servers.json", "settings.json", "apps.json", "custom_apps.json", "domains.json", "shares.json", "folders.json", "removed.json", "nextloom-manifest.json")   # apps.json: kurulu uygulamalar + portlari
 CRITICAL = ("caddy", "samba", "adguardhome")
 
 
@@ -151,7 +151,9 @@ async def reauth(core, request, pw: str):
     cnt, until = core.FAILS.get(ip, (0, 0.0))
     if until > time.time():
         raise web.HTTPTooManyRequests(text=json.dumps({"error": "Çok fazla deneme."}), content_type="application/json")
-    ok = await asyncio.get_running_loop().run_in_executor(None, core.check_password, pw or "")
+    if not pw:   # bos alan parola denemesi sayilmaz
+        raise web.HTTPBadRequest(text=json.dumps({"error": "Panel parolasını girin."}), content_type="application/json")
+    ok = await asyncio.get_running_loop().run_in_executor(None, core.check_password, pw)
     if not ok:
         cnt += 1
         core.FAILS[ip] = (cnt, time.time() + (300 if cnt >= 5 else 0))
@@ -258,9 +260,15 @@ def register(app, core):
             return bad("Parola değiştirilemedi: " + out.strip()[:200], 500)
         return web.json_response({"ok": True})
 
+    def samba_removed():
+        import svcmanage   # gec ithal: svcmanage bu modulu ithal eder
+        return "samba" in svcmanage.removed(core)
+
     async def set_samba_password(request):
         b = await request.json()
         await reauth(core, request, b.get("panel_password", ""))
+        if samba_removed():
+            return bad("Samba kaldırılmış; önce Servisler sayfasında 'Geri kur' deyin.", 409)
         new = b.get("new", "")
         err = valid_new_password(new, 8)
         if err:
@@ -300,6 +308,8 @@ def register(app, core):
     async def set_samba(request):
         b = await request.json()
         await reauth(core, request, str(b.get("panel_password", "")))
+        if samba_removed():
+            return bad("Samba kaldırılmış; önce Servisler sayfasında 'Geri kur' deyin.", 409)
         user, depo = b.get("user"), b.get("depo") is True
         if depo and not DEPO.is_dir():
             return bad("Bu sunucuda /depo diski yok.")

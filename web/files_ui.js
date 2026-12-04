@@ -143,6 +143,39 @@
     $("#fBody").replaceChildren(...(rows.length ? rows : [h("tr", {}, h("td", { colspan: 5, class: "muted" }, isSearch ? "Eşleşen dosya yok." : "Bu klasör boş."))]));
   }
 
+  let diskNames = new Set();   // en ustte gorunen disk klasorleri
+  /* Disk ekle: sunucuda bagli diskler listelenir, yol yazilmaz. */
+  async function disksDialog() {
+    const d = await getJson("/api/files/folders");
+    if (!d) { toast("Disk listesi alınamadı."); return; }
+    let chosen = null;
+    // type=button: ad kutusunda Enter'a basmak ilk "Ekle/Kaldir" dugmesini tetiklemesin
+    const act = (value, run) => h("button", { type: "button", class: "btn small" + (value.op === "add" ? " primary" : " danger"), onclick: () => { chosen = run(); $("#dlg").close(); } },
+      value.op === "add" ? "Ekle" : "Kaldır");
+    const rows = [h("h3", {}, "Görünen diskler")];
+    if (!d.added.length) rows.push(h("p", { class: "muted small" }, "Henüz disk eklenmedi."));
+    d.added.forEach((x) => rows.push(h("div", { class: "row-gap wrap" },
+      h("span", { class: "grow" }, `${x.name} — ${x.path}` + (x.mounted ? "" : " (takılı değil)")),
+      x.auto ? h("span", { class: "muted small" }, "kendiliğinden") : act({ op: "remove" }, () => ({ op: "remove", name: x.name })))));
+    rows.push(h("h3", {}, "Eklenebilecek diskler"));
+    if (!d.candidates.length) rows.push(h("p", { class: "muted small" }, "Eklenebilecek başka disk yok. Diskin sunucuya takılı ve bağlanmış olması gerekir."));
+    d.candidates.forEach((c) => {
+      const name = h("input", { type: "text", maxlength: "30", value: c.path.split("/").pop(), "aria-label": "Klasör adı" });
+      rows.push(h("div", { class: "row-gap wrap" },
+        h("span", { class: "grow" }, `${c.path} — ${fmtBytes(c.free)} boş / ${fmtBytes(c.total)}` + (c.writable ? "" : " (yalnızca okunabilir)")),
+        name, act({ op: "add" }, () => ({ op: "add", path: c.path, name: name.value }))));
+    });
+    rows.push(h("p", { class: "muted small" }, "Kaldırmak yalnızca listeden çıkarır; diskteki dosyalar silinmez."));
+    await modal("Disk ekle", rows, [{ label: "Kapat", value: "no" }]);
+    if (!chosen) return;
+    const pw = await askPassword(chosen.op === "add" ? "Disk eklensin mi?" : "Disk listeden kaldırılsın mı?", chosen.name);
+    if (!pw) return;
+    const r = await postJson("/api/files/folders", { ...chosen, password: pw });
+    toast(r.ok ? "Kaydedildi" : (r.error || "Başarısız"));
+    loadFilesUpgraded("");
+  }
+  if ($("#fDisks")) $("#fDisks").onclick = disksDialog;   // eski onbellekteki sayfada dugme olmayabilir
+
   async function loadFilesUpgraded(p) {
     ensureToolbar();
     const r = await api("/api/files?path=" + encodeURIComponent(p || "")).catch(() => null);
@@ -153,8 +186,10 @@
     fpath = curPath;
     selected.clear();
     const parts = curPath ? curPath.split("/") : [];
+    if (!curPath) diskNames = new Set((j.items || []).filter((it) => it.root).map((it) => it.name));
+    const atDisk = diskNames.has(parts[0]) || parts[0] === "Depo";
     $("#crumbs").replaceChildren(
-      h("a", { onclick: () => { searchMode = false; loadFilesUpgraded(""); } }, parts[0] === "Depo" ? "Dosyalar" : "downloads"),
+      h("a", { onclick: () => { searchMode = false; loadFilesUpgraded(""); } }, atDisk ? "Dosyalar" : "downloads"),
       ...parts.flatMap((x, i) => [" / ", h("a", { onclick: () => { searchMode = false; loadFilesUpgraded(parts.slice(0, i + 1).join("/")); } }, document.createTextNode(x))]),
     );
     $("#fMeta").textContent = `${fmtBytes(j.free)} boş / ${fmtBytes(j.total)}`;

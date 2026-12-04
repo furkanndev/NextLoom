@@ -75,10 +75,11 @@ sudo systemctl enable nextloom >/dev/null 2>&1
 # Wi-Fi kopunca yeniden baglanma (yalnizca NetworkManager'li sunucuda; betik root'a ait bir klasorden calisir)
 if command -v nmcli >/dev/null; then
   say "Wi-Fi yeniden baglanma zamanlayicisi"
+  first=1; [ -f /etc/systemd/system/nextloom-wifi.timer ] && first=0   # panelden kapatildiysa guncelleme geri acmasin
   sed 's/\r$//' "$APP/deploy/wifi-reconnect.sh" | sudo install -D -m 0755 /dev/stdin /usr/local/lib/nextloom/wifi-reconnect.sh
   for unit in nextloom-wifi.service nextloom-wifi.timer; do sed 's/\r$//' "$APP/deploy/$unit" | sudo tee "/etc/systemd/system/$unit" >/dev/null; done
   sudo systemctl daemon-reload
-  sudo systemctl enable --now nextloom-wifi.timer >/dev/null 2>&1 || echo "UYARI: Wi-Fi zamanlayicisi etkinlestirilemedi."
+  if [ "$first" = 1 ]; then sudo systemctl enable --now nextloom-wifi.timer >/dev/null 2>&1 || echo "UYARI: Wi-Fi zamanlayicisi etkinlestirilemedi."; fi
 fi
 
 block() { sed -e "s|@IP@|$LAN_IP|g" -e "s|@PUBPORT@|$PUBPORT|g" -e "s|@PORT@|$PORT|g" "$APP/deploy/Caddyfile.snippet"; }

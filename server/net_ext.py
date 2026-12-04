@@ -681,6 +681,22 @@ def register(app, core) -> None:
                 return F.bad("Ayar yazıldı ama bağlantı yenilenemedi; sunucu yeniden başlayınca geçerli olur.")
         return web.json_response({"ok": True})
 
+    async def api_wifi_reconnect(request):
+        try:
+            b = await request.json()
+        except Exception:
+            return F.bad("Geçersiz istek.")
+        on = b.get("on")
+        if not isinstance(on, bool):
+            return F.bad("Geçersiz istek.")
+        await F.reauth(core, request, str(b.get("password", "")))
+        rc, out = await F.sh("systemctl", "enable" if on else "disable", "--now", "nextloom-wifi.timer", sudo=True, timeout=30, mut=True)
+        if rc != 0:
+            return F.bad("Zamanlayıcı değiştirilemedi: " + out.strip()[-200:])
+        core.audit(request, "ag.wifi_yeniden", "acik" if on else "kapali")
+        return web.json_response({"ok": True})
+
+    r.add_post("/api/network/wifi/reconnect", api_wifi_reconnect)
     r.add_get("/api/network/wifi", api_wifi_get)
     r.add_post("/api/network/wifi", api_wifi_set)
     r.add_get("/api/network/direct", api_direct_get)

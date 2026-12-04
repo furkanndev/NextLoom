@@ -231,7 +231,7 @@ const EASY = [
     ] },
   { id: "k-parola", title: T("Ayarlar ve parolalar", "Settings and passwords"), tags: "ayarlar parola şifre görünüm dil tema settings password language theme",
     blocks: [
-      P(T("Parola, kapının anahtarıdır. Panel ve sunucu kullanıcısı parolalarını Ayarlar'dan, Samba ve diğer servislerin parolalarını Servisler sayfasındaki 'Parola' düğmesinden değiştirirsiniz.", "A password is a door's key. You change the panel and server-user passwords in Settings, and the Samba and other service passwords with the 'Password' button on the Services page.")),
+      P(T("Parola, kapının anahtarıdır. Panel ve sunucu kullanıcısı parolalarını Ayarlar'dan, Samba'nınkini Servisler sayfasındaki 'Samba ayarları', diğer servislerinkini 'Parola' düğmesinden değiştirirsiniz.", "A password is a door's key. You change the panel and server-user passwords in Settings, and the Samba and other service passwords with the 'Password' button on the Services page.")),
       IMG("kParola", T("Dört anahtar, dört kapı.", "Four keys, four doors.")),
       HH(T("Ayarlar sayfasında başka ne var?", "What else is in Settings?")),
       L([T("Görünüm ve dil: açık/koyu tema, renk, sıkışık görünüm, animasyonları kapatma, Türkçe/English.", "Appearance and language: light/dark theme, color, compact view, turning animations off, Türkçe/English."), T("Güç: sunucuyu yeniden başlat, kapat ya da zamanla.", "Power: restart, shut down or schedule the server."),

@@ -10,6 +10,7 @@ from pathlib import Path
 from aiohttp import web
 
 import features as F
+import svcmanage
 from advparse import (
     merge_dotenv,
     parse_dotenv,
@@ -116,8 +117,8 @@ def register(app, core) -> None:
         base = ["docker", "compose", "-p", meta["project"], "--project-directory", meta["working_dir"]]
         for f in meta["files"]:
             base += ["-f", str(f)]
-        args = [*base, "up", "-d"] if all_services else [*base, "up", "-d", "--no-deps", meta["service"]]
-        rc, out = await F.sh(*args, timeout=600, mut=True)
+        tail = await svcmanage.up_all_args(core, base, meta["working_dir"]) if all_services else ["up", "-d", "--no-deps", meta["service"]]
+        rc, out = await F.sh(*base, *tail, timeout=600, mut=True) if tail else (1, "Compose servis listesi alınamadı.")
         j.update(state="done" if rc == 0 else "error", out=out.strip()[-600:])
         core._cache["ps"] = (0.0, core._cache["ps"][1])
         core.audit_sys("servis.ayar_uygula", f"{name}: {j['state']}")

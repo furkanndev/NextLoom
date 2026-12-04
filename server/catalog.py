@@ -274,6 +274,17 @@ def backup_plan(core) -> list:
         skipped += sorted({str(Path(v.split(":")[0].format(data="", media=F.DOWNLOADS))) for v in a.get("volumes", []) if "{media}" in v})
         out.append({"id": aid, "name": a["name"], "dir": d, "paths": paths, "extra": extra, "skipped": skipped,
                     "stop": bool(a.get("volumes") or a.get("custom")) and (d / "data").exists()})
+    # zip ile yuklenen kendi projeleri: veri + kaynak (imaj geri yuklemede kaynaktan derlenir)
+    try:
+        customs = json.loads((core.DATA / "custom_apps.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        customs = {}
+    for aid, rec in customs.items():
+        d, src = APPS_DIR / f"custom-{aid}", F.EV / "sources" / f"custom-{aid}"
+        if rec.get("project") and d.exists():
+            out.append({"id": f"custom-{aid}", "name": rec.get("name", aid), "dir": d,
+                        "paths": [p for p in (d / "docker-compose.yml", d / ".env", d / "data") if p.exists()],
+                        "extra": [src] if src.exists() else [], "skipped": [], "stop": (d / "data").exists()})
     return out
 
 
