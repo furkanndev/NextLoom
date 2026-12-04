@@ -246,8 +246,8 @@ def backup_plan(core) -> list:
             extra.append(F.EV / "sources" / "chartfools")   # derleme kaynagi: yeni sunucuda imaj bundan yeniden derlenir
         skipped = []
         if a.get("custom") == "immich":
-            skipped.append(str(F.EV / "photos"))
-        skipped += sorted({str(Path(v.split(":")[0].format(data="", media=F.EV / "downloads"))) for v in a.get("volumes", []) if "{media}" in v})
+            skipped.append(str(F.PHOTOS))
+        skipped += sorted({str(Path(v.split(":")[0].format(data="", media=F.DOWNLOADS))) for v in a.get("volumes", []) if "{media}" in v})
         out.append({"id": aid, "name": a["name"], "dir": d, "paths": paths, "extra": extra, "skipped": skipped,
                     "stop": bool(a.get("volumes") or a.get("custom")) and (d / "data").exists()})
     return out
@@ -363,8 +363,8 @@ def register(app, core):
             host = free_port(FIRST_HOST, used_host, listen)
             d = APPS_DIR / aid
             data = d / "data"
-            media = F.EV / "downloads"
-            library = F.EV / "photos"   # apps/<id> disinda: "verileri sil" secenegi fotograflari silmesin
+            media = F.DOWNLOADS
+            library = F.PHOTOS   # apps/<id> disinda: "verileri sil" secenegi fotograflari silmesin
             for p in [data] + [Path(x.format(media=media)) for x in a.get("mkdir", [])] + ([library] if a.get("custom") == "immich" else []):
                 p.mkdir(parents=True, exist_ok=True)
             if a.get("custom"):

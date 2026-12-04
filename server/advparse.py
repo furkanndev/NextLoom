@@ -110,12 +110,15 @@ def detect_home_user(names: list[str]) -> str | None:
     return None
 
 
-def remap_members(members: list[dict], old: str, new_home: str) -> list[dict]:
+def remap_members(members: list[dict], old: str, new_home: str, rules: list | None = None) -> list[dict]:
     """home/<old>/ yollarini yeni ana dizine cevirir; 'source' arsivdeki asil adi tutar."""
-    src, dst = f"home/{old}/", new_home.strip("/") + "/"
+    table = rules or [(f"home/{old}/", new_home.strip("/") + "/")]
 
     def fix(path: str) -> str:
-        return dst + path[len(src):] if path.startswith(src) else path
+        for src, dst in table:
+            if path.startswith(src):
+                return dst + path[len(src):]
+        return path
 
     out = []
     for m in members:

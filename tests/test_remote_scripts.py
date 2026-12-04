@@ -78,17 +78,17 @@ class Remote(unittest.TestCase):
         self.assertEqual(list(self.home.iterdir()), [])
 
     def test_apply_remaps_keeps_old_files_and_is_repeatable(self):
-        (self.home / "ev-sunucusu").mkdir()
-        (self.home / "ev-sunucusu" / "docker-compose.yml").write_text("ESKI-ICERIK")
+        (self.home / "nextloom" / "services").mkdir(parents=True)
+        (self.home / "nextloom" / "services" / "docker-compose.yml").write_text("ESKI-ICERIK")
         arc = self.archive()
         for _ in range(2):
             r = self.run_sh("restore.sh", arc, "--apply", "--services", "samba,hlapp-gitea")
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        compose = (self.home / "ev-sunucusu/apps/gitea/docker-compose.yml").read_text()
-        self.assertIn("/home/yeni/ev-sunucusu/apps/gitea/data", compose)
+        compose = (self.home / "nextloom/services/apps/gitea/docker-compose.yml").read_text()
+        self.assertIn("/home/yeni/nextloom/services/apps/gitea/data", compose)
         self.assertNotIn("yeni-", compose)
-        self.assertIn("192.168.1.10:18000", (self.home / "ev-sunucusu/caddy/Caddyfile").read_text())
-        kept = [p.read_text() for p in self.home.glob("tasima-oncesi-*/ev-sunucusu/docker-compose.yml")]
+        self.assertIn("192.168.1.10:18000", (self.home / "nextloom/services/caddy/Caddyfile").read_text())
+        kept = [p.read_text() for p in self.home.glob("nextloom/old/tasima-oncesi-*/services/docker-compose.yml")]
         self.assertIn("ESKI-ICERIK", kept)
 
     def test_only_selected_services_start_and_caddy_is_forced(self):
@@ -111,7 +111,7 @@ class Remote(unittest.TestCase):
 
     def test_rerun_leaves_unselected_existing_service_alone(self):
         self.stub("docker", 'echo "docker $*" >> "$LOG"; case "$*" in "ps -a --format {{.Names}}") echo caddy; echo samba; echo hlapp-gitea;; esac')
-        data = self.home / "ev-sunucusu/apps/gitea/data"
+        data = self.home / "nextloom/services/apps/gitea/data"
         data.mkdir(parents=True)
         (data / "yeni.txt").write_text("sonradan yazilan")
         r = self.run_sh("restore.sh", self.archive(), "--apply", "--services", "samba")
@@ -136,6 +136,23 @@ class Remote(unittest.TestCase):
     def test_plan_marks_services_stopped_at_backup_time(self):
         plan = json.loads(self.run_sh("restore.sh", self.archive(), "--plan").stdout)
         self.assertEqual(plan["default_stopped"], ["jellyfin"])
+
+    def test_old_backup_lands_in_new_layout(self):
+        r = self.run_sh("restore.sh", self.archive(), "--apply", "--services", "samba")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        nl = self.home / "nextloom"
+        self.assertTrue((nl / "config" / "apps.json").is_file())
+        self.assertTrue((nl / "services" / "docker-compose.yml").is_file())
+        self.assertTrue((nl / "files" / "downloads").is_dir())
+        self.assertFalse((self.home / "ev-sunucusu").exists())
+        self.assertFalse((self.home / ".nextloom").exists())
+
+    def test_apply_refuses_on_unmigrated_server(self):
+        (self.home / "ev-sunucusu").mkdir()
+        r = self.run_sh("restore.sh", self.archive(), "--apply", "--services", "samba")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("eski klasor duzeni", r.stderr)
+        self.assertNotIn("systemctl stop", self.calls())
 
     def test_truncated_or_encrypted_archive_stops_nothing(self):
         p = Path(self.archive())
@@ -250,6 +267,69 @@ class Remote(unittest.TestCase):
         self.stub("systemctl", 'exit 0')
         self.run_sh("firewall.sh", "enable", "192.168.1.20")
         self.assertIn("to any port 9090 proto tcp", self.calls())
+
+    # ------------------------------------------------ duzen tasima
+    def old_server(self):
+        e = self.home / "ev-sunucusu"
+        (e / "downloads").mkdir(parents=True)
+        (e / "downloads" / "film.mkv").write_text("film")
+        (e / "apps" / "gitea" / "data").mkdir(parents=True)
+        (e / "docker-compose.yml").write_text("services:\n  caddy:\n    image: c\n  samba:\n    volumes:\n      - ./downloads:/storage\n")
+        (e / "apps" / "gitea" / "docker-compose.yml").write_text('      - "/home/yeni/ev-sunucusu/apps/gitea/data:/data"\n')
+        (self.home / ".nextloom").mkdir()
+        (self.home / ".nextloom" / "auth.json").write_text("{}")
+        (self.home / "backups").mkdir()
+        (self.home / "backups" / "b.tar.gz").write_text("b")
+        (self.home / "nextloom" / "server").mkdir(parents=True)
+        (self.home / "nextloom" / "server" / "app.py").write_text("eski kod")
+        unit = self.root / "etc" / "systemd" / "system"
+        unit.mkdir(parents=True)
+        (unit / "nextloom.service").write_text("ESKI-BIRIM")
+        self.stub("docker", 'echo "docker $*" >> "$LOG"; case "$*" in *"{{.State}}"*) echo "caddy running"; echo "samba exited"; echo "hlapp-gitea running"; echo "baska running";; esac')
+
+    def snapshot(self):
+        return {str(p.relative_to(self.home)): p.read_text() for p in self.home.rglob("*") if p.is_file() and "nextloom/old/migration" not in p.as_posix()}
+
+    def test_migrate_plan_changes_nothing(self):
+        self.old_server()
+        before = self.snapshot()
+        r = self.run_sh("migrate.sh", "--plan")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("nextloom/services", r.stdout)
+        self.assertEqual((self.snapshot(), self.calls()), (before, ""))
+
+    def test_migrate_apply_then_undo_restores_everything(self):
+        self.old_server()
+        before = self.snapshot()
+        r = self.run_sh("migrate.sh", "--apply", YT_INSTALL="/bin/true")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        nl = self.home / "nextloom"
+        self.assertEqual((nl / "files/downloads/film.mkv").read_text(), "film")
+        self.assertIn("../files/downloads:/storage", (nl / "services/docker-compose.yml").read_text())
+        self.assertIn("/home/yeni/nextloom/services/apps/gitea/data", (nl / "services/apps/gitea/docker-compose.yml").read_text())
+        self.assertTrue((nl / "config/auth.json").is_file() and (nl / "backups/b.tar.gz").is_file())
+        self.assertTrue((nl / "old/app-eski/server/app.py").is_file())
+        self.assertFalse((self.home / "ev-sunucusu").exists())
+        c = self.calls()
+        self.assertIn("up -d caddy", c)
+        self.assertIn("up --no-start samba", c)
+        self.assertNotIn("baska", c)
+        r = self.run_sh("migrate.sh", "--undo")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        after = {k: v for k, v in self.snapshot().items()}
+        self.assertEqual(after, before)
+
+    def test_lid_on_and_off(self):
+        self.stub("systemctl", 'echo "systemctl $*" >> "$LOG"; case "$*" in "is-enabled sleep.target") echo masked;; esac')
+        conf = self.root / "etc/systemd/logind.conf.d/99-nextloom-lid.conf"
+        self.assertFalse(json.loads(self.run_sh("lid.sh", "status").stdout)["on"])
+        self.assertEqual(self.run_sh("lid.sh", "on").returncode, 0)
+        self.assertIn("HandleLidSwitch=ignore", conf.read_text())
+        self.assertIn("systemctl mask sleep.target", self.calls())
+        self.assertTrue(json.loads(self.run_sh("lid.sh", "status").stdout)["on"])
+        self.run_sh("lid.sh", "off")
+        self.assertFalse(conf.exists())
+        self.assertIn("systemctl unmask sleep.target", self.calls())
 
     # ------------------------------------------------ panel parolasi
     def test_set_password_stdin(self):

@@ -19,13 +19,13 @@ TEXT_EXT = {".py", ".sh", ".js", ".css", ".html", ".in", ".snippet", ".txt", ".m
 
 HEADER = r'''#!/bin/bash
 # NextLoom __VERSION__ - kendi kendine acilan kurulum dosyasi (Ubuntu / Debian).
-#   bash nextloom-__VERSION__.run              dosyalari ~/nextloom altina acar ve kurar (--sudo --caddy)
-#   bash nextloom-__VERSION__.run --extract    yalnizca ~/nextloom altina acar
+#   bash nextloom-__VERSION__.run              dosyalari ~/nextloom/app altina acar ve kurar (--sudo --caddy)
+#   bash nextloom-__VERSION__.run --extract    yalnizca ~/nextloom/app altina acar
 #   bash nextloom-__VERSION__.run <secenekler> install.sh secenekleri (ornek: --sudo --caddyfile YOL)
 set -euo pipefail
 [ "$(id -u)" = "0" ] && { echo "Root olarak degil, normal kullanicinizla calistirin (gerektiginde sudo ister)."; exit 1; }
 command -v tar >/dev/null || { echo "tar gerekli: sudo apt install -y tar"; exit 1; }
-DEST="$HOME/nextloom"
+DEST="$HOME/nextloom/app"
 START="$(awk '/^__PAYLOAD__$/ { print NR + 1; exit }' "$0")"
 mkdir -p "$DEST"
 tail -n +"$START" "$0" | tar xz -C "$HOME"
@@ -51,7 +51,7 @@ def build() -> Path:
                 data = f.read_bytes()
                 if f.suffix in TEXT_EXT or f.name == "VERSION":
                     data = data.replace(b"\r\n", b"\n")   # Windows satir sonu Linux betiklerini bozmasin
-                info = tarfile.TarInfo("nextloom/" + f.relative_to(ROOT).as_posix())
+                info = tarfile.TarInfo("nextloom/app/" + f.relative_to(ROOT).as_posix())
                 info.size = len(data)
                 info.mode = 0o755 if f.suffix == ".sh" else 0o644
                 info.mtime = int(f.stat().st_mtime)

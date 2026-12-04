@@ -27,25 +27,18 @@ from urllib.parse import quote, urlparse
 
 from aiohttp import WSMsgType, web
 
+import layout
 from advparse import parse_real_mounts
 
 BASE = Path(__file__).resolve().parent
 WEB = BASE.parent / "web"
-def _data_dir() -> Path:
-    """Veri klasoru ~/.nextloom; eski adla (~/.homelab-panel) kurulmus sunucularda o klasor kullanilmaya devam eder."""
-    if os.environ.get("HLP_DATA"):
-        return Path(os.environ["HLP_DATA"])
-    new, old = Path.home() / ".nextloom", Path.home() / ".homelab-panel"
-    return old if (old.exists() and not new.exists()) else new
-
-
-DATA = _data_dir()
+LAYOUT = layout.paths()   # klasor duzeni: server/layout.py
+DATA = LAYOUT.config
 try:
     VERSION = (BASE.parent / "VERSION").read_text(encoding="utf-8").strip() or "?"
 except OSError:
     VERSION = "?"
-_LEGACY_FILES = Path.home() / "ev-sunucusu" / "downloads"   # ilk kurulumdaki klasor varsa o kullanilir; yoksa ~/nextloom-files (eski ~/homelab-files varsa o)
-FILES_ROOT = Path(os.environ.get("HLP_FILES") or (_LEGACY_FILES if _LEGACY_FILES.exists() else (Path.home() / "homelab-files" if (Path.home() / "homelab-files").exists() else Path.home() / "nextloom-files"))).resolve()
+FILES_ROOT = Path(os.environ.get("HLP_FILES") or LAYOUT.downloads).resolve()
 try:
     FILES_ROOT.mkdir(parents=True, exist_ok=True)
 except OSError:

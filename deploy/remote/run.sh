@@ -3,7 +3,7 @@
 #   run.sh start <is> <betik> [arg...]    (is zaten suruyorsa cikis 3)
 #   run.sh status <is>                    tek satir JSON
 set -euo pipefail
-DIR="${NL_JOBS:-$HOME/.nextloom-setup}"
+DIR="${NL_JOBS:-$HOME/nextloom/jobs}"
 CMD="${1:-}"; JOB="${2:-}"
 [[ "$JOB" =~ ^[a-z]+$ ]] || { echo "gecersiz is adi" >&2; exit 2; }
 LOG="$DIR/$JOB.log"; RC="$DIR/$JOB.rc"

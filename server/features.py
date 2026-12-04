@@ -16,6 +16,8 @@ from pathlib import Path
 
 from aiohttp import web
 
+import layout
+
 from advparse import (
     can_delete_ufw_rule,
     parse_established_conns,
@@ -26,9 +28,12 @@ from advparse import (
 )
 
 HOME = Path.home()
-EV = Path(os.environ.get("HLP_COMPOSE_DIR", str(HOME / "ev-sunucusu")))
+LAYOUT = layout.paths(HOME)
+EV = LAYOUT.services
 ENV_FILE = Path(os.environ.get("HLP_ENV", str(EV / ".env")))
-BACKUP_DIR = Path(os.environ.get("HLP_BACKUP_DIR", str(HOME / "backups")))
+BACKUP_DIR = LAYOUT.backups
+DOWNLOADS = LAYOUT.downloads
+PHOTOS = LAYOUT.photos
 DRYRUN = bool(os.environ.get("HLP_DRYRUN"))
 SUDO = ["sudo", "-n"]
 BK_SUDO = [] if os.environ.get("HLP_NO_SUDO") else SUDO
@@ -64,9 +69,9 @@ def items_to_backup(core):
 def not_in_backup(core, plan) -> list:
     """Yedege bilerek girmeyenler (arayuzde 'bu yedekte neler yok' listesi)."""
     out = []
-    if any(a["id"] == "immich" for a in plan) or (EV / "photos").exists():
-        out.append({"path": str(EV / "photos"), "why": "Immich fotoğraf ve video kütüphanesi (çok büyük olduğu için)"})
-    out.append({"path": str(EV / "downloads"), "why": "İndirilenler ve medya: filmler, müzik, kitaplar, Samba'ya koyduğunuz dosyalar"})
+    if any(a["id"] == "immich" for a in plan) or PHOTOS.exists():
+        out.append({"path": str(PHOTOS), "why": "Immich fotoğraf ve video kütüphanesi (çok büyük olduğu için)"})
+    out.append({"path": str(DOWNLOADS), "why": "İndirilenler ve medya: filmler, müzik, kitaplar, Samba'ya koyduğunuz dosyalar"})
     out.append({"path": str(BACKUP_DIR), "why": "Önceki yedekler (bu klasör de aynı diskte durur)"})
     out.append({"path": "Docker imajları", "why": "Yeni sunucuda internetten yeniden indirilir"})
     out.append({"path": "Linux ve kurulu paketler", "why": "Yeni sunucuda kurulum betiğiyle yeniden kurulur"})

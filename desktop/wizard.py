@@ -18,7 +18,9 @@ HOST_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.\-]{0,100}[A-Za-z0-9])?$")
 USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 BACKUP_RE = re.compile(r"^(?:nextloom|homelab)-\d{8}-\d{6}\.tar\.gz$")
 SERVICE_RE = re.compile(r"^[a-z0-9_-]{1,64}$")
-REMOTE = "nextloom/deploy/remote"
+APP = "nextloom/app"
+REMOTE = f"{APP}/deploy/remote"
+BACKUPS = "nextloom/backups"   # sunucuda, ana dizine gore
 STEPS = ("connect", "update", "docker", "ip", "panel", "restore", "firewall", "verify")
 JOBS = ("update", "docker", "panel", "restore", "firewall")
 
@@ -200,7 +202,7 @@ class Wizard:
         if step in ("update", "docker"):
             return [f"{REMOTE}/{step}.sh"]
         if step == "panel":
-            return ["nextloom/deploy/install.sh", "--sudo", "--caddy", "--skip-password"]
+            return [f"{APP}/deploy/install.sh", "--sudo", "--caddy", "--skip-password"]
         if step == "restore":
             name, services = str(params.get("name", "")), params.get("services")
             if not BACKUP_RE.match(name) or not isinstance(services, list) or not all(isinstance(s, str) and SERVICE_RE.match(s) for s in services):
@@ -208,7 +210,7 @@ class Wizard:
             stopped = params.get("stopped") or []
             if not isinstance(stopped, list) or not all(isinstance(s, str) and SERVICE_RE.match(s) for s in stopped):
                 return None
-            args = [f"{REMOTE}/restore.sh", f"backups/{name}", "--apply", "--services", ",".join(services) or "-"]
+            args = [f"{REMOTE}/restore.sh", f"{BACKUPS}/{name}", "--apply", "--services", ",".join(services) or "-"]
             return args + ["--stopped", ",".join(stopped)] if stopped else args
         if step == "firewall":
             client = str(params.get("client", ""))
@@ -296,7 +298,7 @@ class Wizard:
             return self._fail(r, "Sunucuya ulaşılamadı.")
         if "YOK" in r.stdout:
             return {"ok": False, "error": "Panel henüz kurulu değil. Önce bu adımdaki 'Paneli kur' düğmesine basın ve 'Tamamlandı' yazmasını bekleyin."}
-        r = self._ssh(["python3", "nextloom/server/app.py", "set-password", "--stdin"], stdin=password + "\n")
+        r = self._ssh(["python3", f"{APP}/server/app.py", "set-password", "--stdin"], stdin=password + "\n")
         if r.returncode != 0:
             return self._fail(r)
         r = self._ssh(["sudo", "-n", "systemctl", "restart", "nextloom"])
@@ -307,15 +309,15 @@ class Wizard:
         if not src.is_file() or src.name.endswith(".enc"):
             return {"ok": False, "error": "Şifresiz bir yedek dosyası (.tar.gz) seçin."}
         name = src.name if BACKUP_RE.match(src.name) else time.strftime("nextloom-%Y%m%d-%H%M%S.tar.gz", time.localtime(src.stat().st_mtime))
-        part = f"backups/.{name}.part"   # suren bir geri yukleme ayni dosyayi okuyor olabilir: yana yaz, sonra tasi
-        r = self._ssh(["mkdir", "-p", "-m", "700", "backups"])
+        part = f"{BACKUPS}/.{name}.part"   # suren bir geri yukleme ayni dosyayi okuyor olabilir: yana yaz, sonra tasi
+        r = self._ssh(["mkdir", "-p", "-m", "700", BACKUPS])
         if r.returncode == 0:
             r = self._send_file(src, part)
         if r.returncode == 0:
             size = self._ssh(["stat", "-c", "%s", part])
             if size.returncode != 0 or size.stdout.strip() != str(src.stat().st_size):
                 return {"ok": False, "error": "Yedek eksik gönderildi; bağlantıyı kontrol edip yeniden seçin."}
-            r = self._ssh(["mv", "-f", part, f"backups/{name}"])
+            r = self._ssh(["mv", "-f", part, f"{BACKUPS}/{name}"])
         if r.returncode != 0:
             return self._fail(r, "Yedek gönderilemedi.")
         self.data["backup"] = name
@@ -347,7 +349,7 @@ class Wizard:
         name = self.data.get("backup", "")
         if not BACKUP_RE.match(name):
             return {"ok": False, "error": "Önce yedek dosyasını seçin."}
-        r = self._ssh(["bash", f"{REMOTE}/restore.sh", f"backups/{name}", "--plan"], timeout=900)
+        r = self._ssh(["bash", f"{REMOTE}/restore.sh", f"{BACKUPS}/{name}", "--plan"], timeout=900)
         res = self._json(r)
         return {"ok": True, "name": name, **res} if res else self._fail(r, "Yedek incelenemedi.")
 

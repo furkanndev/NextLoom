@@ -65,6 +65,7 @@ if [ -f /etc/systemd/system/homelab-panel.service ]; then
   [ -f /etc/default/homelab-panel ] && [ ! -f /etc/default/nextloom ] && sudo mv /etc/default/homelab-panel /etc/default/nextloom
 fi
 if [ -d "$RUN_HOME/.homelab-panel" ] && [ ! -e "$RUN_HOME/.nextloom" ]; then mv "$RUN_HOME/.homelab-panel" "$RUN_HOME/.nextloom"; fi
+CONFIG="$(HOME="$RUN_HOME" python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import layout; print(layout.paths().config)' "$APP/server")"
 
 say "systemd servisi"
 sed -e "s|@USER@|$RUN_USER|g" -e "s|@APP@|$APP|g" -e "s|@PORT@|$PORT|g" "$APP/deploy/nextloom.service.in" | sudo tee /etc/systemd/system/nextloom.service >/dev/null
@@ -96,7 +97,7 @@ if command -v ufw >/dev/null && sudo ufw status | grep -q "Status: active"; then
   sudo ufw allow from "$NET" to any port "$PUBPORT" proto tcp comment "NextLoom" >/dev/null
 fi
 
-if [ "$SKIP_PW" = 0 ] && [ ! -f "$RUN_HOME/.nextloom/auth.json" ]; then
+if [ "$SKIP_PW" = 0 ] && [ ! -f "$CONFIG/auth.json" ]; then
   say "Panel parolasi belirleyin (en az 10 karakter)"
   if [ -t 0 ]; then python3 "$APP/server/app.py" set-password; else echo "Etkilesimli degil: sonra 'python3 $APP/server/app.py set-password' calistirin."; fi
 fi

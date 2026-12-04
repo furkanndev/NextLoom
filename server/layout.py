@@ -1,0 +1,130 @@
+"""Sunucudaki klasor duzeni (tek kaynak). Panel, geri yukleme ve tasima betikleri yollari buradan alir.
+
+Yeni duzen:  ~/nextloom/{app,config,services,files/downloads,backups,old,jobs}  ve varsa /depo/photos
+Eski duzen:  ~/ev-sunucusu, ~/.nextloom, ~/backups  (tasima betigi calisana kadar aynen kullanilir)
+
+Komut satiri (betikler icin):
+  python3 layout.py rules <eski-kullanici> <yeni-ana-dizin> <foto-klasoru>   tar --transform ifadeleri, satir satir
+  python3 layout.py rewrite <eski-kullanici> <yeni-ana-dizin> <foto-klasoru> <dosya...>   metin dosyalarindaki yollar
+  python3 layout.py photos                                                    foto klasoru
+"""
+import os
+import re
+import sys
+from pathlib import Path
+from typing import NamedTuple
+
+DEPO = Path("/depo")
+
+
+class Paths(NamedTuple):
+    legacy: bool
+    root: Path
+    config: Path
+    services: Path
+    downloads: Path
+    photos: Path
+    backups: Path
+
+
+def paths(home: Path | None = None, depo: Path = DEPO, env=None) -> Paths:
+    env = os.environ if env is None else env
+    home = Path(home or Path.home())
+    root = home / "nextloom"
+    legacy = (home / "ev-sunucusu").is_dir() and not (root / "services").is_dir()
+    if legacy:
+        services = home / "ev-sunucusu"
+        config = home / ".nextloom"
+        if not config.exists() and (home / ".homelab-panel").exists():
+            config = home / ".homelab-panel"
+        downloads, photos, backups = services / "downloads", services / "photos", home / "backups"
+    else:
+        services, config, backups = root / "services", root / "config", root / "backups"
+        downloads = root / "files" / "downloads"
+        photos = depo / "photos" if depo.is_dir() else root / "files" / "photos"
+    return Paths(legacy, root,
+                 Path(env.get("HLP_DATA") or config),
+                 Path(env.get("HLP_COMPOSE_DIR") or services),
+                 downloads, photos,
+                 Path(env.get("HLP_BACKUP_DIR") or backups))
+
+
+def archive_rules(old: str, new_home: str, photos: str) -> list[tuple[str, str]]:
+    """Arsiv uyesi on-eki -> yeni on-ek (ikisi de bastaki / olmadan). Sirayla, ilk eslesen uygulanir."""
+    src, dst = f"home/{old}/", new_home.strip("/") + "/"
+    ph = photos.strip("/")
+    return [
+        (src + "ev-sunucusu/downloads/", dst + "nextloom/files/downloads/"),
+        (src + "ev-sunucusu/photos/", ph + "/"),
+        (src + "ev-sunucusu/", dst + "nextloom/services/"),
+        (src + ".nextloom/", dst + "nextloom/config/"),
+        (src + ".homelab-panel/", dst + "nextloom/config/"),
+        (src + "backups/", dst + "nextloom/backups/"),
+        (src, dst),
+    ]
+
+
+def apply_rules(name: str, rules: list[tuple[str, str]]) -> str:
+    for a, b in rules:
+        if name.startswith(a):
+            return b + name[len(a):]
+    return name
+
+
+def rewrite_text(text: str, old: str, new_home: str, photos: str) -> str:
+    """Ayar dosyalarindaki mutlak ve compose'a gore goreli yollari yeni duzene cevirir. Tekrar calistirmak zararsizdir."""
+    h = new_home.rstrip("/")
+    src = re.escape(f"/home/{old}")
+    end = r"(?=[/:\"'\s,]|$)"
+    for pattern, repl in (
+        (rf"{src}/ev-sunucusu/downloads{end}", f"{h}/nextloom/files/downloads"),
+        (rf"{src}/ev-sunucusu/photos{end}", photos.rstrip("/")),
+        (rf"{src}/ev-sunucusu{end}", f"{h}/nextloom/services"),
+        (rf"{src}/\.(?:nextloom|homelab-panel){end}", f"{h}/nextloom/config"),
+        (rf"{src}/backups{end}", f"{h}/nextloom/backups"),
+        (rf"{src}/", f"{h}/"),
+    ):
+        text = re.sub(pattern, lambda m, r=repl: r, text, flags=re.M)
+    # ana compose dosyasi: "- ./downloads:/..." artik services/ disinda
+    text = re.sub(r"^(\s*-\s*[\"']?)\./downloads(?=[/:])", r"\1../files/downloads", text, flags=re.M)
+    text = re.sub(r"^(\s*-\s*[\"']?)\./photos(?=[/:])", lambda m: m.group(1) + photos, text, flags=re.M)
+    return text
+
+
+def tar_expressions(old: str, new_home: str, photos: str) -> list[str]:
+    """GNU tar --transform ifadeleri; her biri ayri uygulanir, once ozel olanlar."""
+    def esc(s: str) -> str:
+        return re.sub(r"([.\[\]*^$|\\&])", r"\\\1", s)
+
+    rules = archive_rules(old, new_home, photos)
+    if rules[-1][0] == rules[-1][1]:
+        rules = rules[:-1]
+    return [f"s|^{esc(a)}|{b}|" for a, b in rules]
+
+
+def main(argv: list[str]) -> int:
+    cmd = argv[0] if argv else ""
+    if cmd == "photos":
+        print(paths().photos)
+        return 0
+    if cmd == "rules" and len(argv) == 4:
+        print("\n".join(tar_expressions(*argv[1:4])))
+        return 0
+    if cmd == "rewrite" and len(argv) >= 4:
+        old, new_home, photos = argv[1:4]
+        for name in argv[4:]:
+            f = Path(name)
+            if f.is_symlink() or not f.is_file():
+                continue
+            before = f.read_bytes().decode("utf-8", "surrogateescape")
+            after = rewrite_text(before, old, new_home, photos)
+            if after != before:
+                f.write_bytes(after.encode("utf-8", "surrogateescape"))   # sahiplik ve izinler korunur
+                print(name)
+        return 0
+    print("kullanim: layout.py photos | rules <eski> <ana-dizin> <foto> | rewrite <eski> <ana-dizin> <foto> <dosya...>", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

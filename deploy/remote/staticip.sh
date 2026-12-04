@@ -2,7 +2,7 @@
 # Sabit IP (NetworkManager). 'apply' once 90 sn'lik geri donusu kurar; 'confirm' gelmezse eski ayar doner.
 #   staticip.sh info | apply <ip>/<on-ek> <gecit> <dns[,dns]> | confirm | revert
 set -euo pipefail
-DIR="${NL_JOBS:-$HOME/.nextloom-setup}"
+DIR="${NL_JOBS:-$HOME/nextloom/jobs}"
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"
 SAVE="$DIR/ip.onceki"
 die() { echo "HATA: $*" >&2; exit 1; }

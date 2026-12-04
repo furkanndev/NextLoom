@@ -67,7 +67,7 @@ class BackupApi(unittest.TestCase):
             self.assertEqual(tok.read_bytes(), data)
             units = await (await c.get(f"/api/backups/{name}/contents")).json()
             self.assertEqual(units["old_user"], "eski")
-            self.assertEqual([u["id"] for u in units["units"]], ["vaultwarden-data"])
+            self.assertEqual([u["id"] for u in units["units"]], ["vaultwarden-data"])   # eski yol, yeni duzendeki birimle eslesir
         self.call(go)
 
     def test_download_is_not_content_encoded(self):

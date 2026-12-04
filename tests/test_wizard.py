@@ -101,11 +101,11 @@ class TestWizard(unittest.TestCase):
         with mock.patch.object(wizard.subprocess, "run", return_value=done(0, "1\n")) as run, \
                 mock.patch.object(wizard.subprocess, "Popen", return_value=proc) as popen:
             self.assertTrue(self.w.upload_backup(str(src))["ok"])
-        self.assertIn("backups/.nextloom-20260101-000000.tar.gz.part", popen.call_args.args[0][-1])
+        self.assertIn("nextloom/backups/.nextloom-20260101-000000.tar.gz.part", popen.call_args.args[0][-1])
         proc.stdin.write.assert_called_once_with(b"x")
         self.assertEqual(self.w.upload_progress(), {"sent": 1, "total": 1})
         cmds = [" ".join(c.args[0]) for c in run.call_args_list]
-        self.assertTrue(cmds[-1].endswith("mv -f backups/.nextloom-20260101-000000.tar.gz.part backups/nextloom-20260101-000000.tar.gz"), cmds)
+        self.assertTrue(cmds[-1].endswith("mv -f nextloom/backups/.nextloom-20260101-000000.tar.gz.part nextloom/backups/nextloom-20260101-000000.tar.gz"), cmds)
 
     def test_connect_script_has_root_fallback_and_valid_shell(self):
         script = wizard.connect_script(wizard.Target("h", "u"), Path("k.pub"))

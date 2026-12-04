@@ -36,19 +36,25 @@ if grep -qvE "^(home/$OLD/|etc/ufw/user6?\.rules$)" "$LIST" || grep -qE '(^|/)\.
   die "Arsivde beklenmeyen yollar var; NextLoom yedegi degil."
 fi
 member() { grep -qxF "$1" "$LIST" && tar -xOf "$ARCHIVE" "$1"; }
+LAYOUT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/server/layout.py"
+# Arsiv eski (ev-sunucusu) ya da yeni (nextloom/services) duzende olabilir
+if grep -q "^home/$OLD/ev-sunucusu/" "$LIST"; then SVC="home/$OLD/ev-sunucusu"; else SVC="home/$OLD/nextloom/services"; fi
+PHOTOS="$MYHOME/nextloom/files/photos"; [ -d "$ROOT/depo" ] && PHOTOS="/depo/photos"
+NL="$H/nextloom"
 
-mapfile -t UNITS < <(sed -n "s|^home/$OLD/||p" "$LIST" | awk -F/ '
-  $1==".nextloom" && $2!=""                       { print $1"/"$2; next }
-  $1=="ev-sunucusu" && ($2=="apps"||$2=="sources"||$2=="syncthing-data") && $3!="" { print $1"/"$2"/"$3; next }
-  $1=="ev-sunucusu" && $2!="" && $2!="apps" && $2!="sources" && $2!="syncthing-data" { print $1"/"$2 }
+# Birimler hedefteki ~/nextloom altina gore: config/<dosya>, services/<ad>, services/apps/<id> ...
+mapfile -t UNITS < <(sed -n "s|^home/$OLD/ev-sunucusu/|services/|p; s|^home/$OLD/\.nextloom/|config/|p; s|^home/$OLD/\.homelab-panel/|config/|p; s|^home/$OLD/nextloom/\(services\|config\)/|\1/|p" "$LIST" | awk -F/ '
+  $1=="config" && $2!="" { print $1"/"$2; next }
+  $1=="services" && ($2=="apps"||$2=="sources"||$2=="syncthing-data") && $3!="" { print $1"/"$2"/"$3; next }
+  $1=="services" && $2!="" && $2!="apps" && $2!="sources" && $2!="syncthing-data" && $2!="downloads" && $2!="photos" { print $1"/"$2 }
 ' | sort -u)
-mapfile -t APPS < <(sed -n "s|^home/$OLD/ev-sunucusu/apps/\([a-z0-9_-]*\)/docker-compose\.yml$|\1|p" "$LIST" | sort -u)
-mapfile -t MAIN < <({ member "home/$OLD/ev-sunucusu/docker-compose.yml" || true; } |
+mapfile -t APPS < <(sed -n "s|^$SVC/apps/\([a-z0-9_-]*\)/docker-compose\.yml$|\1|p" "$LIST" | sort -u)
+mapfile -t MAIN < <({ member "$SVC/docker-compose.yml" || true; } |
   awk '/^services:/ {s=1; next} /^[^ #]/ {s=0} s && /^  [a-z0-9_-]+:[ \t\r]*$/ {sub(/:.*/,""); sub(/^  /,""); print}')
-MANIFEST="$(member "home/$OLD/.nextloom/nextloom-manifest.json" || true)"
+MANIFEST="$(member "home/$OLD/nextloom/config/nextloom-manifest.json" || member "home/$OLD/.nextloom/nextloom-manifest.json" || true)"
 
 if [ "$MODE" = "--plan" ]; then
-  photos=0; [ -n "$(ls -A "$H/ev-sunucusu/photos" 2>/dev/null)" ] && photos=1
+  photos=0; [ -n "$(ls -A "$ROOT$PHOTOS" 2>/dev/null)" ] && photos=1
   MANIFEST="$MANIFEST" python3 - "$OLD" "$photos" "${APPS[*]:-}" "${MAIN[*]:-}" <<'PY'
 import json, os, sys
 old, photos, apps, main = sys.argv[1], sys.argv[2] == "1", sys.argv[3].split(), sys.argv[4].split()
@@ -69,6 +75,9 @@ PY
 fi
 
 # ---------------------------------------------------------------- once her sey denetlenir, sonra degistirilir
+if [ -d "$H/ev-sunucusu" ] && [ ! -d "$NL/services" ]; then
+  die "Bu sunucu hala eski klasor duzeninde. Once tasima betigini calistirin: bash ~/nextloom/app/deploy/remote/migrate.sh --plan"
+fi
 command -v docker >/dev/null || die "Docker kurulu degil; once Docker adimini calistirin."
 D=(docker); docker ps >/dev/null 2>&1 || D=(sudo -n docker)
 "${D[@]}" compose version >/dev/null || die "docker compose eklentisi yok."
@@ -87,7 +96,7 @@ for s in "${SEL[@]}"; do
 done
 if printf '%s\n' "${MAIN[@]}" | grep -qx caddy && ! selected caddy; then SEL+=(caddy); fi   # panele erisim
 
-KEEP="$H/tasima-oncesi-$(date +%Y%m%d-%H%M%S)-$$"
+KEEP="$NL/old/tasima-oncesi-$(date +%Y%m%d-%H%M%S)-$$"
 yarida() {
   sudo -n systemctl start nextloom 2>/dev/null || true; rm -f "$LIST"
   echo "YARIDA KALDI. Tasinan eski dosyalar (varsa): $KEEP. Adim tekrar calistirilabilir." >&2
@@ -105,11 +114,11 @@ done
 kept() { local x; for x in "${KEEP_AS_IS[@]}"; do [ "$x" = "$1" ] && return 0; done; return 1; }
 owner() {   # birimin ait oldugu servis
   case "$1" in
-    ev-sunucusu/apps/*|ev-sunucusu/sources/*) echo "hlapp-${1##*/}" ;;
-    ev-sunucusu/adguard-*) echo adguardhome ;;
-    ev-sunucusu/syncthing-data*) echo syncthing ;;
-    ev-sunucusu/*-data|ev-sunucusu/*-config) x="${1#ev-sunucusu/}"; x="${x%-data}"; echo "${x%-config}" ;;
-    ev-sunucusu/samba) echo samba ;;
+    services/apps/*|services/sources/*) echo "hlapp-${1##*/}" ;;
+    services/adguard-*) echo adguardhome ;;
+    services/syncthing-data*) echo syncthing ;;
+    services/*-data|services/*-config) x="${1#services/}"; x="${x%-data}"; echo "${x%-config}" ;;
+    services/samba) echo samba ;;
     *) echo "" ;;
   esac
 }
@@ -117,7 +126,8 @@ EXCLUDES=(); MOVE=()
 for u in "${UNITS[@]}"; do
   o="$(owner "$u")"
   if [ -n "$o" ] && kept "$o"; then
-    echo "  dokunulmuyor (secilmedi, zaten kurulu): ~/$u"; EXCLUDES+=("--exclude=home/$OLD/$u")
+    echo "  dokunulmuyor (secilmedi, zaten kurulu): ~/nextloom/$u"
+    EXCLUDES+=("--exclude=$SVC/${u#services/}")
   else MOVE+=("$u"); fi
 done
 
@@ -133,35 +143,41 @@ done
 say "Mevcut dosyalar kenara tasiniyor: $KEEP"
 mkdir -p "$KEEP"; chmod 700 "$KEEP"
 for u in "${MOVE[@]}"; do
-  if [ -e "$H/$u" ] || [ -L "$H/$u" ]; then mkdir -p "$KEEP/$(dirname "$u")"; sudo -n mv "$H/$u" "$KEEP/$u"; fi
+  if [ -e "$NL/$u" ] || [ -L "$NL/$u" ]; then mkdir -p "$KEEP/$(dirname "$u")"; sudo -n mv "$NL/$u" "$KEEP/$u"; fi
 done
 for f in user.rules user6.rules; do
   if grep -qx "etc/ufw/$f" "$LIST"; then sudo -n cp -p "$ROOT/etc/ufw/$f" "$KEEP/$f" 2>/dev/null || true; fi
 done
 
-say "Yedek aciliyor (home/$OLD/ -> ${MYHOME#/}/)"
-sudo -n tar -xpf "$ARCHIVE" --numeric-owner -C "${ROOT:-/}" "${EXCLUDES[@]}" --transform="s|^home/$OLD/|${MYHOME#/}/|"
+say "Yedek aciliyor (home/$OLD/ -> ${MYHOME#/}/nextloom/)"
+mapfile -t RULES < <(python3 "$LAYOUT" rules "$OLD" "$MYHOME" "$PHOTOS")
+[ "${#RULES[@]}" -gt 0 ] || die "Yol kurallari uretilemedi."
+sudo -n tar -xpf "$ARCHIVE" --numeric-owner -C "${ROOT:-/}" "${EXCLUDES[@]}" "${RULES[@]/#/--transform=}"
 # tar'in olusturdugu ust klasorler root'a ait olur; yalnizca onlar duzeltilir (veri klasorlerine dokunulmaz)
-for d in "$H/.nextloom" "$H/ev-sunucusu" "$H/ev-sunucusu/apps" "$H/ev-sunucusu/sources" "$H/ev-sunucusu/syncthing-data" "${APPS[@]/#/$H/ev-sunucusu/apps/}"; do
+for d in "$NL" "$NL/config" "$NL/services" "$NL/services/apps" "$NL/services/sources" "$NL/services/syncthing-data" "$NL/old" "${APPS[@]/#/$NL/services/apps/}"; do
   if [ -d "$d" ] && [ ! -L "$d" ]; then sudo -n chown "$MYUID:$MYGID" "$d"; fi
 done
+if [ -d "$NL/config" ]; then sudo -n chmod 700 "$NL/config"; fi
 
-say "Ayar dosyalarindaki eski yollar duzeltiliyor"
+say "Ayar dosyalarindaki yollar yeni duzene cevriliyor"
 shopt -s nullglob
-for f in "$H/ev-sunucusu/docker-compose.yml" "$H/ev-sunucusu/.env" "$H"/ev-sunucusu/apps/*/docker-compose.yml "$H"/ev-sunucusu/apps/*/.env "$H"/.nextloom/*.json; do
+FILES=()
+for f in "$NL/services/docker-compose.yml" "$NL/services/.env" "$NL"/services/apps/*/docker-compose.yml "$NL"/services/apps/*/.env "$NL"/config/*.json; do
   case "$f" in */nextloom-manifest.json) continue ;; esac
-  if [ -f "$f" ] && sudo -n grep -q "/home/$OLD/" "$f"; then sudo -n sed -i "s|/home/$OLD/|$MYHOME/|g" "$f"; echo "  $f"; fi
+  FILES+=("$f")
 done
-for d in downloads photos; do mkdir -p "$H/ev-sunucusu/$d"; done
+if [ "${#FILES[@]}" -gt 0 ]; then sudo -n python3 "$LAYOUT" rewrite "$OLD" "$MYHOME" "$PHOTOS" "${FILES[@]}"; fi
+mkdir -p "$NL/files/downloads"
+if [ ! -d "$ROOT$PHOTOS" ]; then sudo -n mkdir -p "$ROOT$PHOTOS"; sudo -n chown "$MYUID:$MYGID" "$ROOT$PHOTOS"; fi
 
 # IP degistiyse Caddyfile ve compose icindeki eski adres
-CADDY="$H/ev-sunucusu/caddy/Caddyfile"
+CADDY="$NL/services/caddy/Caddyfile"
 NEWIP="$(ip route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([0-9.]*\).*/\1/p' | head -n 1 || true)"
 OLDIP="$(printf '%s' "$MANIFEST" | sed -n 's/.*"ip": *"\([0-9.]*\)".*/\1/p')"
 [ -n "$OLDIP" ] || OLDIP="$(sed -n 's/^[ \t]*default_sni[ \t]*\([0-9.]*\).*/\1/p' "$CADDY" 2>/dev/null | head -n 1 || true)"
 if [ -n "$NEWIP" ] && [ -n "$OLDIP" ] && [ "$NEWIP" != "$OLDIP" ]; then
   say "IP degismis: $OLDIP -> $NEWIP"
-  for f in "$CADDY" "$H/ev-sunucusu/docker-compose.yml"; do
+  for f in "$CADDY" "$NL/services/docker-compose.yml"; do
     if [ -f "$f" ]; then sudo -n sed -i "s/\b${OLDIP//./\\.}\b/$NEWIP/g" "$f"; fi
   done
 fi
@@ -178,7 +194,7 @@ fi
 FAILED=()
 up() { local i; for i in 1 2 3; do "${D[@]}" compose "$@" && return 0; echo "  yeniden deneniyor ($i/3)..."; sleep 5; done; return 1; }
 say "Secilen servisler baslatiliyor (imajlar indirilecek, uzun surebilir)"
-CF="$H/ev-sunucusu/docker-compose.yml"
+CF="$NL/services/docker-compose.yml"
 for s in "${MAIN[@]}"; do
   if selected "$s"; then
     if off "$s" && [ "$s" != caddy ]; then up -f "$CF" up --no-start "$s" || FAILED+=("$s")
@@ -188,7 +204,7 @@ done
 for a in "${APPS[@]}"; do
   if selected "hlapp-$a"; then
     mode=(-d); if off "hlapp-$a"; then mode=(--no-start); fi
-    up -p "hlapp-$a" -f "$H/ev-sunucusu/apps/$a/docker-compose.yml" up "${mode[@]}" --build || FAILED+=("hlapp-$a")
+    up -p "hlapp-$a" -f "$NL/services/apps/$a/docker-compose.yml" up "${mode[@]}" --build || FAILED+=("hlapp-$a")
   fi
 done
 

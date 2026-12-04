@@ -20,6 +20,7 @@ except ImportError:
     web = None  # type: ignore[assignment]
 
 import features as F
+import layout
 from advparse import (
     detect_home_user,
     inspect_tar_units,
@@ -54,6 +55,10 @@ REMOTE = Path(__file__).resolve().parent.parent / "deploy" / "remote"
 def register(app, core) -> None:
     r = app.router
     sync_lock = asyncio.Lock()
+
+    def _rules(old: str):
+        """Yedek eski duzende olsa da bu sunucunun duzenine cevrilir (eski duzendeki sunucuda yalnizca kullanici adi)."""
+        return None if F.LAYOUT.legacy else layout.archive_rules(old, str(F.HOME), str(F.PHOTOS))
     sync_state = {"state": "idle", "at": 0, "error": None, "copied": 0}
     restore_busy = False
     index_cache: dict[tuple[str, int, int], list[dict]] = {}
@@ -379,7 +384,7 @@ def register(app, core) -> None:
             return F.bad("Arşiv okunamadı: " + str(e)[:150], 500)
         old = detect_home_user([m["name"] for m in members])
         if old:
-            members = remap_members(members, old, str(F.HOME))
+            members = remap_members(members, old, str(F.HOME), _rules(old))
         units = inspect_tar_units(members, _unit_catalog())
         return web.json_response({"name": name, "units": units, "old_user": old})
 
@@ -408,7 +413,7 @@ def register(app, core) -> None:
 
         old = detect_home_user([m["name"] for m in members])
         if old:
-            members = remap_members(members, old, str(F.HOME))
+            members = remap_members(members, old, str(F.HOME), _rules(old))
         sources = {m["name"]: m.get("source") or m["name"] for m in members}
         safe_members, errs = validate_tar_restore_paths(members, unit["prefixes"])
         if errs:
@@ -449,10 +454,16 @@ def register(app, core) -> None:
             try:
                 file_list = "\n".join(sources[n] for n in safe_members) + "\n"
                 new_home = str(F.HOME).strip("/")
+                if not old:
+                    exprs = []
+                elif F.LAYOUT.legacy:
+                    exprs = [f"s|^home/{old}/|{new_home}/|"] if f"home/{old}" != new_home else []
+                else:
+                    exprs = layout.tar_expressions(old, str(F.HOME), str(F.PHOTOS))
                 moved_home = bool(old) and f"home/{old}" != new_home
                 rc_t, out_t = await F.sh(
                     "tar", "-xpf", str(tar_src), "--numeric-owner",
-                    *([f"--transform=s|^home/{old}/|{new_home}/|"] if moved_home else []),
+                    *[f"--transform={x}" for x in exprs],
                     "-C", "/", "--verbatim-files-from", "--files-from=-",
                     stdin=file_list, sudo=True, timeout=600, mut=True,
                 )
@@ -462,11 +473,13 @@ def register(app, core) -> None:
             if rc_t != 0:
                 raise RuntimeError("Arşiv açılamadı: " + out_t.strip()[-200:])
 
-            if moved_home:   # ayar dosyalarindaki /home/<eski>/ yollari
-                for n in safe_members:
-                    base = n.rsplit("/", 1)[-1]
-                    if base in ("docker-compose.yml", ".env") or (base.endswith(".json") and "/.nextloom/" in n):
-                        await F.sh("sed", "-i", f"s|/home/{old}/|/{new_home}/|g", "/" + n, sudo=True, timeout=30, mut=True)
+            texts = ["/" + n for n in safe_members
+                     if n.rsplit("/", 1)[-1] in ("docker-compose.yml", ".env") or (n.endswith(".json") and n.startswith(str(core.DATA).lstrip("/") + "/"))]
+            if old and texts and not F.LAYOUT.legacy:
+                await F.sh("python3", str(Path(layout.__file__)), "rewrite", old, str(F.HOME), str(F.PHOTOS), *texts, sudo=True, timeout=60, mut=True)
+            elif moved_home:
+                for t in texts:
+                    await F.sh("sed", "-i", f"s|/home/{old}/|/{new_home}/|g", t, sudo=True, timeout=30, mut=True)
 
             for _, bak in moved:
                 await F.sh("rm", "-rf", str(bak), sudo=True, timeout=60, mut=True)
@@ -588,7 +601,7 @@ def register(app, core) -> None:
                 dest_base.mkdir(parents=True, exist_ok=True)
                 done_parts = []
                 for src_name in sources:
-                    src_dir = F.EV / src_name
+                    src_dir = {"photos": F.PHOTOS, "downloads": F.DOWNLOADS}[src_name]
                     if not src_dir.exists():
                         continue
                     dst_dir = dest_base / src_name
