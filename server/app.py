@@ -867,7 +867,7 @@ def make_app():
     r.add_get("/api/services", api_services)
     r.add_post("/api/services/{name}/{action}", api_service_action)
     r.add_get("/api/services/{name}/logs", api_service_logs)
-    r.add_post("/api/power/{action}", api_power)
+    r.add_post("/api/power/{action:reboot|poweroff}", api_power)   # sinirsiz {action}, /api/power/lid gibi rotalari yutuyordu
     r.add_get("/api/files", api_files)
     r.add_get("/api/files/download", api_download)
     r.add_post("/api/files/upload", api_upload)
