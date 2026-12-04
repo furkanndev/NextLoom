@@ -75,7 +75,7 @@ PY
 fi
 
 # ---------------------------------------------------------------- once her sey denetlenir, sonra degistirilir
-if [ -d "$H/ev-sunucusu" ] && [ ! -d "$NL/services" ]; then
+if [ ! -d "$NL/services" ] && [ ! -f "$NL/config/auth.json" ] && { [ -d "$H/ev-sunucusu" ] || [ -f "$H/.nextloom/auth.json" ]; }; then
   die "Bu sunucu hala eski klasor duzeninde. Once tasima betigini calistirin: bash ~/nextloom/app/deploy/remote/migrate.sh --plan"
 fi
 command -v docker >/dev/null || die "Docker kurulu degil; once Docker adimini calistirin."
@@ -134,9 +134,9 @@ done
 say "Cakisan konteynerler kaldiriliyor (verileri diskte kalir)"
 for c in $EXIST; do
   case "$c" in
-    hlapp-*) for s in "${SEL[@]}"; do if [ "$c" = "$s" ] || [[ "$s" == hlapp-* && "$c" == "$s"-* ]]; then "${D[@]}" rm -f "$c"; break; fi; done ;;
+    hlapp-*) for s in "${SEL[@]}"; do if [ "$c" = "$s" ] || [[ "$s" == hlapp-* && "$c" == "$s"-* ]]; then "${D[@]}" stop -t 30 "$c" >/dev/null 2>&1 || true; "${D[@]}" rm -f "$c"; break; fi; done ;;
     *) # panelin kurdugu 'caddy' yalnizca yedek kendi caddy servisini getiriyorsa kaldirilir
-       if selected "$c" && printf '%s\n' "${MAIN[@]}" | grep -qxF "$c"; then "${D[@]}" rm -f "$c"; fi ;;
+       if selected "$c" && printf '%s\n' "${MAIN[@]}" | grep -qxF "$c"; then "${D[@]}" stop -t 30 "$c" >/dev/null 2>&1 || true; "${D[@]}" rm -f "$c"; fi ;;
   esac
 done
 

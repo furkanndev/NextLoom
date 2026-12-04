@@ -285,10 +285,22 @@ class Remote(unittest.TestCase):
         unit = self.root / "etc" / "systemd" / "system"
         unit.mkdir(parents=True)
         (unit / "nextloom.service").write_text("ESKI-BIRIM")
-        self.stub("docker", 'echo "docker $*" >> "$LOG"; case "$*" in *"{{.State}}"*) echo "caddy running"; echo "samba exited"; echo "hlapp-gitea running"; echo "baska running";; esac')
+        self.docker_stub()
+
+    def docker_stub(self, extra=()):
+        h = self.home
+        main = f"{h}/ev-sunucusu"
+        rows = [f"/caddy|running|ev-sunucusu|caddy|{main}/docker-compose.yml|{main}|{main}/caddy/data;",
+                f"/samba|exited|ev-sunucusu|samba|{main}/docker-compose.yml|{main}|{main}/downloads;",
+                f"/hlapp-gitea|running|hlapp-gitea|gitea|{main}/apps/gitea/docker-compose.yml|{main}/apps/gitea|{main}/apps/gitea/data;",
+                f"/gitea-yan-konteyner|running|hlapp-gitea|db|{main}/apps/gitea/docker-compose.yml|{main}/apps/gitea|/var/lib/docker/volumes/x;",
+                "/baska|running|baska|b|/opt/baska/docker-compose.yml|/opt/baska|/opt/baska/data;", *extra]
+        f = self.t / "inspect"
+        f.write_text("\n".join(rows) + "\n")
+        self.stub("docker", f'echo "docker $*" >> "$LOG"; case "$1" in ps) echo 1;; inspect) cat "{f}";; esac')
 
     def snapshot(self):
-        return {str(p.relative_to(self.home)): p.read_text() for p in self.home.rglob("*") if p.is_file() and "nextloom/old/migration" not in p.as_posix()}
+        return {str(p.relative_to(self.home)): p.read_text() for p in self.home.rglob("*") if p.is_file() and "nextloom/.migration" not in p.as_posix()}
 
     def test_migrate_plan_changes_nothing(self):
         self.old_server()
@@ -296,7 +308,9 @@ class Remote(unittest.TestCase):
         r = self.run_sh("migrate.sh", "--plan")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("nextloom/services", r.stdout)
-        self.assertEqual((self.snapshot(), self.calls()), (before, ""))
+        self.assertEqual(self.snapshot(), before)
+        for word in ("docker stop", "docker rm", "docker compose", "systemctl", "sudo mv"):
+            self.assertNotIn(word, self.calls())
 
     def test_migrate_apply_then_undo_restores_everything(self):
         self.old_server()
@@ -311,13 +325,75 @@ class Remote(unittest.TestCase):
         self.assertTrue((nl / "old/app-eski/server/app.py").is_file())
         self.assertFalse((self.home / "ev-sunucusu").exists())
         c = self.calls()
-        self.assertIn("up -d caddy", c)
-        self.assertIn("up --no-start samba", c)
+        self.assertIn("up --no-deps -d caddy", c)
+        self.assertIn("up --no-deps --no-start samba", c)
+        self.assertIn(f"compose -p hlapp-gitea -f {nl}/services/apps/gitea/docker-compose.yml up --no-deps -d db", c)
         self.assertNotIn("baska", c)
+        self.assertLess(c.index("docker stop -t 30 caddy"), c.index("docker rm -f caddy"))
         r = self.run_sh("migrate.sh", "--undo")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         after = {k: v for k, v in self.snapshot().items()}
         self.assertEqual(after, before)
+
+    def test_migrate_refuses_unknown_container_before_changing(self):
+        self.old_server()
+        self.docker_stub(extra=[f"/elle-kurulan|running|||||{self.home}/ev-sunucusu/x;"])
+        before = self.snapshot()
+        r = self.run_sh("migrate.sh", "--apply", YT_INSTALL="/bin/true")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("elle-kurulan", r.stdout + r.stderr)
+        self.assertEqual(self.snapshot(), before)
+        self.assertNotIn("docker stop", self.calls())
+
+    def test_undo_never_nests_into_a_recreated_folder(self):
+        self.old_server()
+        self.assertEqual(self.run_sh("migrate.sh", "--apply", YT_INSTALL="/bin/true").returncode, 0)
+        (self.home / "ev-sunucusu").mkdir()
+        (self.home / "ev-sunucusu" / "yeni.txt").write_text("sonradan")
+        r = self.run_sh("migrate.sh", "--undo")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertTrue((self.home / "nextloom/services/docker-compose.yml").is_file())
+        self.assertFalse((self.home / "ev-sunucusu/services").exists())
+        shutil.rmtree(self.home / "ev-sunucusu")
+        self.assertEqual(self.run_sh("migrate.sh", "--undo").returncode, 0)
+        self.assertTrue((self.home / "ev-sunucusu/docker-compose.yml").is_file())
+
+    def test_undo_can_be_rerun_after_stopping_halfway(self):
+        self.old_server()
+        before = self.snapshot()
+        self.assertEqual(self.run_sh("migrate.sh", "--apply", YT_INSTALL="/bin/true").returncode, 0)
+        self.stub("mv", 'case "$*" in *"nextloom/services "*) exit 1;; esac; exec /bin/mv "$@"')
+        self.assertNotEqual(self.run_sh("migrate.sh", "--undo").returncode, 0)
+        (self.t / "bin" / "mv").unlink()
+        r = self.run_sh("migrate.sh", "--undo")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_migrate_keeps_backup_uploaded_into_new_folder(self):
+        self.old_server()
+        (self.home / "nextloom" / "backups").mkdir(parents=True)
+        (self.home / "nextloom" / "backups" / "yeni.tar.gz").write_text("y")
+        r = self.run_sh("migrate.sh", "--apply", YT_INSTALL="/bin/true")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((self.home / "nextloom/backups/b.tar.gz").read_text(), "b")
+        self.assertEqual((self.home / "nextloom/old/backups-onceki/yeni.tar.gz").read_text(), "y")
+
+    def test_migrate_panel_without_stack(self):
+        (self.home / ".nextloom").mkdir()
+        (self.home / ".nextloom" / "auth.json").write_text("{}")
+        (self.home / "nextloom-files").mkdir()
+        (self.home / "nextloom-files" / "a.txt").write_text("a")
+        self.stub("docker", "true")
+        r = self.run_sh("migrate.sh", "--apply", YT_INSTALL="/bin/true")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue((self.home / "nextloom/config/auth.json").is_file())
+        self.assertEqual((self.home / "nextloom/files/downloads/a.txt").read_text(), "a")
+
+    def test_failed_panel_install_still_leaves_services_started(self):
+        self.old_server()
+        r = self.run_sh("migrate.sh", "--apply", YT_INSTALL="/bin/false")
+        self.assertEqual(r.returncode, 5, r.stdout + r.stderr)
+        self.assertIn("up --no-deps -d caddy", self.calls())
 
     def test_lid_on_and_off(self):
         self.stub("systemctl", 'echo "systemctl $*" >> "$LOG"; case "$*" in "is-enabled sleep.target") echo masked;; esac')

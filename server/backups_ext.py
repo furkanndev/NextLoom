@@ -602,7 +602,7 @@ def register(app, core) -> None:
                 done_parts = []
                 for src_name in sources:
                     src_dir = {"photos": F.PHOTOS, "downloads": F.DOWNLOADS}[src_name]
-                    if not src_dir.exists():
+                    if not src_dir.exists() or not any(src_dir.iterdir()):   # bos kaynak + --delete USB kopyasini silerdi
                         continue
                     dst_dir = dest_base / src_name
                     dst_dir.mkdir(parents=True, exist_ok=True)

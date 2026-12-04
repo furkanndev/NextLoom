@@ -35,6 +35,18 @@ class TestLayout(unittest.TestCase):
         (self.home / "nextloom" / "services").mkdir(parents=True)
         self.assertFalse(layout.paths(self.home, depo=self.depo, env={}).legacy)
 
+    def test_panel_without_stack_is_still_old_until_migrated(self):
+        (self.home / ".nextloom").mkdir()
+        (self.home / "nextloom-files").mkdir()
+        p = layout.paths(self.home, depo=self.depo, env={})
+        self.assertEqual((p.legacy, p.config, p.downloads), (True, self.home / ".nextloom", self.home / "nextloom-files"))
+
+    def test_new_server_with_stray_old_folder_stays_new(self):
+        (self.home / "nextloom" / "config").mkdir(parents=True)
+        (self.home / "nextloom" / "config" / "auth.json").write_text("{}")
+        (self.home / "ev-sunucusu").mkdir()
+        self.assertFalse(layout.paths(self.home, depo=self.depo, env={}).legacy)
+
     def test_rules_map_old_archive_paths_to_new_places(self):
         rules = layout.archive_rules("eski", "/home/yeni", "/depo/photos")
         for src, want in (
@@ -48,13 +60,15 @@ class TestLayout(unittest.TestCase):
     def test_text_rewrite_covers_media_and_is_repeatable(self):
         text = ('"/home/homeuser/ev-sunucusu/apps/gitea/data:/data"\n"/home/homeuser/ev-sunucusu/downloads:/m"\n'
                 "UPLOAD_LOCATION=/home/homeuser/ev-sunucusu/photos\n      - ./downloads:/storage\n      - ./samba/smb.conf:/x\n")
-        once = layout.rewrite_text(text, "homeuser", "/home/homeuser-server", "/depo/photos")
+        once = layout.rewrite_text(text, "homeuser", "/home/homeuser-server", "/depo/photos", main=True)
+        app = layout.rewrite_text("      - ./downloads:/dl\n", "homeuser", "/home/homeuser-server", "/depo/photos")
+        self.assertEqual(app, "      - ./downloads:/dl\n")
         self.assertIn('"/home/homeuser-server/nextloom/services/apps/gitea/data:/data"', once)
         self.assertIn('"/home/homeuser-server/nextloom/files/downloads:/m"', once)
         self.assertIn("UPLOAD_LOCATION=/depo/photos\n", once)
         self.assertIn("- ../files/downloads:/storage", once)
         self.assertIn("- ./samba/smb.conf:/x", once)
-        self.assertEqual(layout.rewrite_text(once, "homeuser", "/home/homeuser-server", "/depo/photos"), once)
+        self.assertEqual(layout.rewrite_text(once, "homeuser", "/home/homeuser-server", "/depo/photos", main=True), once)
 
 
 if __name__ == "__main__":

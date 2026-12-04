@@ -31,13 +31,17 @@ def paths(home: Path | None = None, depo: Path = DEPO, env=None) -> Paths:
     env = os.environ if env is None else env
     home = Path(home or Path.home())
     root = home / "nextloom"
-    legacy = (home / "ev-sunucusu").is_dir() and not (root / "services").is_dir()
+    # migrate.sh ile ayni kural: yeni duzen izi yoksa ve eski klasorlerden biri varsa eski duzen
+    legacy = (not (root / "services").is_dir() and not (root / "config" / "auth.json").is_file()
+              and any((home / d).is_dir() for d in ("ev-sunucusu", ".nextloom", ".homelab-panel")))
     if legacy:
         services = home / "ev-sunucusu"
         config = home / ".nextloom"
         if not config.exists() and (home / ".homelab-panel").exists():
             config = home / ".homelab-panel"
         downloads, photos, backups = services / "downloads", services / "photos", home / "backups"
+        if not services.is_dir():   # yiginsiz kurulmus panel: dosyalar eski ayri klasorde
+            downloads = home / ("homelab-files" if (home / "homelab-files").is_dir() else "nextloom-files")
     else:
         services, config, backups = root / "services", root / "config", root / "backups"
         downloads = root / "files" / "downloads"
@@ -71,7 +75,7 @@ def apply_rules(name: str, rules: list[tuple[str, str]]) -> str:
     return name
 
 
-def rewrite_text(text: str, old: str, new_home: str, photos: str) -> str:
+def rewrite_text(text: str, old: str, new_home: str, photos: str, main: bool = False) -> str:
     """Ayar dosyalarindaki mutlak ve compose'a gore goreli yollari yeni duzene cevirir. Tekrar calistirmak zararsizdir."""
     h = new_home.rstrip("/")
     src = re.escape(f"/home/{old}")
@@ -80,14 +84,18 @@ def rewrite_text(text: str, old: str, new_home: str, photos: str) -> str:
         (rf"{src}/ev-sunucusu/downloads{end}", f"{h}/nextloom/files/downloads"),
         (rf"{src}/ev-sunucusu/photos{end}", photos.rstrip("/")),
         (rf"{src}/ev-sunucusu{end}", f"{h}/nextloom/services"),
+        (rf"{src}/nextloom/files/photos{end}", photos.rstrip("/")),
         (rf"{src}/\.(?:nextloom|homelab-panel){end}", f"{h}/nextloom/config"),
         (rf"{src}/backups{end}", f"{h}/nextloom/backups"),
         (rf"{src}/", f"{h}/"),
     ):
         text = re.sub(pattern, lambda m, r=repl: r, text, flags=re.M)
+    if not main:   # goreli yollar yalnizca ana compose'da anlamlidir; uygulamalarin kendi ./downloads'u olabilir
+        return text
     # ana compose dosyasi: "- ./downloads:/..." artik services/ disinda
     text = re.sub(r"^(\s*-\s*[\"']?)\./downloads(?=[/:])", r"\1../files/downloads", text, flags=re.M)
     text = re.sub(r"^(\s*-\s*[\"']?)\./photos(?=[/:])", lambda m: m.group(1) + photos, text, flags=re.M)
+    text = re.sub(r"^(\s*source:\s*[\"']?)\./downloads(?=[/\"'\s]|$)", r"\1../files/downloads", text, flags=re.M)
     return text
 
 
@@ -117,7 +125,8 @@ def main(argv: list[str]) -> int:
             if f.is_symlink() or not f.is_file():
                 continue
             before = f.read_bytes().decode("utf-8", "surrogateescape")
-            after = rewrite_text(before, old, new_home, photos)
+            main_compose = f.name == "docker-compose.yml" and f.parent.name == "services"
+            after = rewrite_text(before, old, new_home, photos, main=main_compose)
             if after != before:
                 f.write_bytes(after.encode("utf-8", "surrogateescape"))   # sahiplik ve izinler korunur
                 print(name)

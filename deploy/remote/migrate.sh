@@ -2,7 +2,7 @@
 # Eski klasor duzenini (~/ev-sunucusu, ~/.nextloom, ~/backups) ~/nextloom altina tasir.
 #   migrate.sh --plan    ne tasinacagini yazar, hicbir sey degistirmez
 #   migrate.sh --apply   tasir
-#   migrate.sh --undo    her seyi eski yerine dondurur
+#   migrate.sh --undo    her seyi eski yerine dondurur (yarida kalirsa tekrar calistirilabilir)
 # Hicbir dosya silinmez. SSH ile ya da sunucunun kendi ekranindan calistirin (panelin web terminalinden DEGIL).
 set -euo pipefail
 
@@ -19,20 +19,29 @@ H="$ROOT$MYHOME"; NL="$H/nextloom"
 APPDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 LAYOUT="$APPDIR/server/layout.py"
 UNIT="$ROOT/etc/systemd/system/nextloom.service"
-STATE="$NL/old/migration"; JOURNAL="$STATE/moves"
+STATE="$NL/.migration"; JOURNAL="$STATE/moves"   # old/ icinde degil: kullanici orayi temizleyebilir
 PHOTOS="$MYHOME/nextloom/files/photos"; [ -d "$ROOT/depo" ] && PHOTOS="/depo/photos"
 
-legacy() { [ -d "$H/ev-sunucusu" ] && [ ! -d "$NL/services" ]; }
+# server/layout.py ile ayni kural
+legacy() {
+  [ ! -d "$NL/services" ] && [ ! -f "$NL/config/auth.json" ] &&
+    { [ -d "$H/ev-sunucusu" ] || [ -d "$H/.nextloom" ] || [ -d "$H/.homelab-panel" ]; }
+}
+filled() { [ -n "$(ls -A "$1" 2>/dev/null)" ]; }
 
-# "kaynak<TAB>hedef" listesi; sira onemli (once ic klasorler, sonra ust klasor)
+# "kaynak<TAB>hedef" listesi; sira onemli (once hedefte duran dosyalar, sonra ic klasorler, sonra ust klasor)
 moves() {
   local x
   for x in server web deploy VERSION caddy; do
     if [ -e "$NL/$x" ]; then printf '%s\t%s\n' "$NL/$x" "$NL/old/app-eski/$x"; fi
   done
+  # yeni uygulama hedefe onceden dosya koymus olabilir (or. sihirbazin yukledigi yedek): kenara alinir
+  if filled "$NL/backups"; then printf '%s\t%s\n' "$NL/backups" "$NL/old/backups-onceki"; fi
+  if filled "$NL/files/downloads"; then printf '%s\t%s\n' "$NL/files/downloads" "$NL/old/downloads-onceki"; fi
+  if filled "$NL/config"; then printf '%s\t%s\n' "$NL/config" "$NL/old/config-onceki"; fi
   if [ -e "$H/ev-sunucusu/downloads" ]; then printf '%s\t%s\n' "$H/ev-sunucusu/downloads" "$NL/files/downloads"; fi
-  if [ -n "$(ls -A "$H/ev-sunucusu/photos" 2>/dev/null)" ]; then printf '%s\t%s\n' "$H/ev-sunucusu/photos" "$ROOT$PHOTOS"; fi
-  printf '%s\t%s\n' "$H/ev-sunucusu" "$NL/services"
+  if filled "$H/ev-sunucusu/photos"; then printf '%s\t%s\n' "$H/ev-sunucusu/photos" "$ROOT$PHOTOS"; fi
+  if [ -d "$H/ev-sunucusu" ]; then printf '%s\t%s\n' "$H/ev-sunucusu" "$NL/services"; fi
   if [ -d "$H/.nextloom" ]; then printf '%s\t%s\n' "$H/.nextloom" "$NL/config"
   elif [ -d "$H/.homelab-panel" ]; then printf '%s\t%s\n' "$H/.homelab-panel" "$NL/config"; fi
   if [ -d "$H/backups" ]; then printf '%s\t%s\n' "$H/backups" "$NL/backups"; fi
@@ -45,73 +54,141 @@ moves() {
   fi
 }
 
+D=()
+need_docker() {
+  command -v docker >/dev/null || die "Docker bulunamadi."
+  D=(docker); docker ps >/dev/null 2>&1 || D=(sudo -n docker)
+}
+
+# Tasinacak klasorleri kullanan HER konteyner (adina bakilmaz; Immich'in yan konteynerleri, ozel compose'lar dahil).
+# Satir: ad|durum|proje|servis|compose-dosyasi
+discover() {
+  local ids
+  ids="$("${D[@]}" ps -aq)"
+  [ -n "$ids" ] || return 0
+  # shellcheck disable=SC2086
+  "${D[@]}" inspect --format '{{.Name}}|{{.State.Status}}|{{index .Config.Labels "com.docker.compose.project"}}|{{index .Config.Labels "com.docker.compose.service"}}|{{index .Config.Labels "com.docker.compose.project.config_files"}}|{{index .Config.Labels "com.docker.compose.project.working_dir"}}|{{range .Mounts}}{{.Source}};{{end}}' $ids |
+  while IFS='|' read -r name state project service config workdir mounts; do
+    name="${name#/}"; used=0
+    for p in "$workdir" $(printf '%s' "$mounts" | tr ';' ' '); do
+      case "$p/" in "$H/ev-sunucusu/"*|"$H/.nextloom/"*|"$H/backups/"*|"$NL/caddy/"*|"$H/nextloom-files/"*) used=1 ;; esac
+    done
+    [ "$used" = 1 ] && printf '%s|%s|%s|%s|%s\n' "$name" "$state" "$project" "$service" "$config"
+    true
+  done
+}
+
+# Yeniden olusturamayacagimiz konteyner varsa hicbir sey degistirmeden durulur.
+unhandled() {
+  local name state project service config mainfile="$H/ev-sunucusu/docker-compose.yml"
+  while IFS='|' read -r name state project service config; do
+    if [ -n "$config" ] && [[ "$config" != *,* ]] && [ -f "$config" ]; then continue; fi
+    # panel kurulumunun tek basina 'caddy'si: ana compose kendi caddy'sini getiriyorsa onun yerini alir
+    if [ -z "$config" ] && [ "$name" = caddy ] && grep -qE '^  caddy:' "$mainfile" 2>/dev/null; then continue; fi
+    echo "$name"
+  done
+}
+
+preflight() {
+  local a b
+  while IFS=$'\t' read -r a b; do
+    # hedef bos degilse ve once o hedefi bosaltan bir tasima yoksa
+    if filled "$b" && ! moves | cut -f1 | grep -qxF "$b"; then die "Hedef bos degil: ${b#"$ROOT"}"; fi
+    if [ -f "$b" ]; then die "Hedef zaten var: ${b#"$ROOT"}"; fi
+  done < <(moves)
+  if filled "$H/ev-sunucusu/photos"; then
+    local need free parent="$ROOT$PHOTOS"
+    while [ ! -d "$parent" ]; do parent="$(dirname "$parent")"; done
+    if [ "$(stat -c %d "$parent")" != "$(stat -c %d "$H/ev-sunucusu/photos")" ]; then
+      need="$(sudo -n du -sk "$H/ev-sunucusu/photos" | cut -f1)"; free="$(df -Pk "$parent" | awk 'NR==2{print $4}')"
+      [ "$free" -gt "$need" ] || die "Fotograflar icin $PHOTOS konumunda yer yok."
+    fi
+  fi
+}
+
 if [ "$MODE" = --plan ]; then
   legacy || { echo "Bu sunucu zaten yeni duzende (ya da eski klasor yok). Yapilacak bir sey yok."; exit 0; }
   echo "Tasinacaklar:"
   moves | while IFS=$'\t' read -r a b; do echo "  ${a#"$ROOT"}  ->  ${b#"$ROOT"}"; done
+  preflight
+  need_docker
+  found="$(discover)"
+  echo "Durdurulup yeni yoldan yeniden kurulacak konteynerler:"
+  printf '%s\n' "$found" | awk -F'|' 'NF{print "  "$1" ("$2")"}'
+  bad="$(printf '%s\n' "$found" | awk 'NF' | unhandled)"
+  [ -z "$bad" ] || die "Su konteynerleri betik yeniden olusturamaz, once onlari kaldirin ya da bize bildirin: $(echo $bad)"
   echo "Servisler birkac dakika durur. Once panelden yedek alip bilgisayariniza indirin."
   echo "Hicbir sey degistirilmedi. Tasimak icin --apply ile calistirin."
   exit 0
 fi
 
 grep -q 'nextloom\.service' /proc/self/cgroup 2>/dev/null && die "Panelin web terminalindesiniz; SSH ile baglanin."
-command -v docker >/dev/null || die "Docker bulunamadi."
-D=(docker); docker ps >/dev/null 2>&1 || D=(sudo -n docker)
+need_docker
 sudo -n true 2>/dev/null || die "Parolasiz sudo yok."
 
-remove_containers() { local n; for n in $(awk '{print $1}' "$STATE/containers"); do "${D[@]}" rm -f "$n" >/dev/null 2>&1 || true; done; }
+# SSH koparsa is yarida kalmasin; cikti gunluge de yazilir
+mkdir -p "$STATE"
+exec > >(tee -ai "$STATE/log") 2>&1
+trap '' HUP PIPE
 
-# $1: servis klasoru. Tasimadan once calisan konteynerler calisir, kapali olanlar kapali kurulur.
+stop_and_remove() {   # SQLite/Postgres icin once duzgun durdurulur
+  local n
+  for n in $(cut -d'|' -f1 "$STATE/containers"); do
+    "${D[@]}" stop -t 30 "$n" >/dev/null 2>&1 || true
+    "${D[@]}" rm -f "$n" >/dev/null 2>&1 || true
+  done
+}
+
+# $1: eski kok -> yeni kok cevirisi yapilacak mi (apply: evet, undo: hayir)
 start_containers() {
-  local dir="$1" name state svc project file how FAILED=()
-  while read -r name state; do
+  local remap="$1" name state project service config how pargs FAILED=()
+  while IFS='|' read -r name state project service config; do
+    [ -n "$config" ] || continue   # tek basina caddy: ana compose'daki onun yerini alir
+    if [ "$remap" = yes ]; then config="${config/#"$H/ev-sunucusu/"/"$NL/services/"}"; fi
     how=(--no-start); [ "$state" = running ] && how=(-d)
-    case "$name" in
-      hlapp-*)
-        for file in "$dir"/apps/*/docker-compose.yml; do
-          project="hlapp-$(basename "$(dirname "$file")")"
-          if [ "$name" = "$project" ]; then "${D[@]}" compose -p "$project" -f "$file" up "${how[@]}" || FAILED+=("$name"); fi
-        done ;;
-      *) "${D[@]}" compose -f "$dir/docker-compose.yml" up "${how[@]}" "$name" || FAILED+=("$name") ;;
-    esac
+    pargs=(-p "$project")
+    # ana yiginin proje adi klasor adindan gelir; panel -p vermeden calistigi icin yeni klasorun adi kullanilir
+    case "$project" in ev-sunucusu|services) pargs=() ;; esac
+    "${D[@]}" compose "${pargs[@]}" -f "$config" up --no-deps "${how[@]}" "$service" </dev/null || FAILED+=("$name")
   done < "$STATE/containers"
   if [ "${#FAILED[@]}" -gt 0 ]; then say "Su servisler baslamadi: ${FAILED[*]}"; return 1; fi
 }
 
 if [ "$MODE" = --apply ]; then
   legacy || die "Tasinacak eski duzen yok."
+  [ "$APPDIR" = "$NL/app" ] || [ -n "${YT_ROOT:-}" ] || die "Betik ~/nextloom/app icinden calismali; sihirbazda Baglan > Denetle adimini calistirin."
   [ -f "$APPDIR/deploy/install.sh" ] && [ -f "$LAYOUT" ] || die "Yeni uygulama dosyalari eksik; sihirbazda Baglan > Denetle adimini calistirin."
-  [ ! -e "$STATE/moves" ] || die "Yarim kalmis bir tasima var; once --undo calistirin."
-  if [ -n "$(ls -A "$H/ev-sunucusu/photos" 2>/dev/null)" ] && [ -n "$(ls -A "$ROOT$PHOTOS" 2>/dev/null)" ]; then
-    die "$PHOTOS bos degil; fotograflar ustune tasinmaz."
-  fi
-  mkdir -p "$STATE/orig" "$NL/files"
+  [ ! -e "$JOURNAL" ] || die "Yarim kalmis bir tasima var; once --undo calistirin."
+  preflight
+  vols="$("${D[@]}" volume ls -q --filter label=com.docker.compose.project=ev-sunucusu 2>/dev/null || true)"
+  [ -z "$vols" ] || die "Ana yiginin adli Docker volume'leri var; klasor adi degisince bos gorunurler: $(echo $vols)"
+  found="$(discover)"
+  bad="$(printf '%s\n' "$found" | awk 'NF' | unhandled)"
+  [ -z "$bad" ] || die "Su konteynerleri betik yeniden olusturamaz: $(echo $bad)"
 
-  main="$(awk '/^services:/ {s=1; next} /^[^ #]/ {s=0} s && /^  [a-z0-9_-]+:[ \t\r]*$/ {sub(/:.*/,""); sub(/^  /,""); print}' "$H/ev-sunucusu/docker-compose.yml" 2>/dev/null || true)"
-  apps="$(for d in "$H"/ev-sunucusu/apps/*/; do if [ -f "$d/docker-compose.yml" ]; then echo "hlapp-$(basename "$d")"; fi; done)"
-  "${D[@]}" ps -a --format '{{.Names}} {{.State}}' | while read -r name state; do
-    if printf '%s\n' $main $apps | grep -qxF "$name"; then echo "$name $state"; fi
-  done > "$STATE/containers"
-  [ -f "$UNIT" ] && cp "$UNIT" "$STATE/nextloom.service"
+  mkdir -p "$STATE/orig" "$NL/files" "$NL/old"
+  printf '%s\n' "$found" | awk 'NF' > "$STATE/containers"
+  rm -f "$STATE/files"
+  if [ -f "$UNIT" ]; then cp "$UNIT" "$STATE/nextloom.service"; fi
+  moves > "$STATE/plan"
+  : > "$JOURNAL"
 
   trap 'echo "YARIDA KALDI. Eski duzene donmek icin: bash $APPDIR/deploy/remote/migrate.sh --undo" >&2' EXIT
   say "Panel ve servisler durduruluyor"
   sudo -n systemctl stop nextloom 2>/dev/null || true
-  remove_containers
+  stop_and_remove
 
   say "Klasorler tasiniyor"
-  moves > "$STATE/plan"
-  : > "$JOURNAL"
   while IFS=$'\t' read -r a b; do
     sudo -n mkdir -p "$(dirname "$b")"
-    if [ -d "$b" ] && [ -z "$(ls -A "$b")" ]; then sudo -n rmdir "$b"; fi
+    if [ -d "$b" ] && ! filled "$b"; then sudo -n rmdir "$b"; fi
     [ ! -e "$b" ] || die "Hedef zaten var: $b"
-    sudo -n mv "$a" "$b"
-    printf '%s\t%s\n' "$a" "$b" >> "$JOURNAL"
+    printf '%s\t%s\n' "$a" "$b" >> "$JOURNAL"   # tasimadan ONCE yazilir: yarida kesilirse geri alma bilir
+    sudo -n mv -T "$a" "$b"
     echo "  ${a#"$ROOT"}  ->  ${b#"$ROOT"}"
   done < "$STATE/plan"
-  mkdir -p "$NL/files/downloads"
-  sudo -n chown "$MYUID:$MYGID" "$NL" "$NL/files" "$NL/files/downloads" "$NL/old"
+  mkdir -p "$NL/services" "$NL/config" "$NL/backups" "$NL/files/downloads"
+  sudo -n chown "$MYUID:$MYGID" "$NL" "$NL/services" "$NL/config" "$NL/backups" "$NL/files" "$NL/files/downloads" "$NL/old"
   if [ ! -d "$ROOT$PHOTOS" ]; then sudo -n mkdir -p "$ROOT$PHOTOS"; sudo -n chown "$MYUID:$MYGID" "$ROOT$PHOTOS"; fi
 
   say "Ayar dosyalarindaki yollar duzeltiliyor"
@@ -122,15 +199,17 @@ if [ "$MODE" = --apply ]; then
     [ -f "$f" ] || continue
     i=$((i + 1))
     sudo -n cp -p "$f" "$STATE/orig/$i"
-    printf '%s\t%s\n' "$i" "$f" >> "$STATE/files"
     sudo -n python3 "$LAYOUT" rewrite "$ME" "$MYHOME" "$PHOTOS" "$f"
+    printf '%s\t%s\t%s\n' "$i" "$f" "$(sudo -n sha256sum "$f" | cut -d' ' -f1)" >> "$STATE/files"
   done
 
-  say "Panel yeni konumdan kuruluyor"
-  if [ -n "${YT_INSTALL:-}" ]; then "$YT_INSTALL"; else bash "$APPDIR/deploy/install.sh" --skip-password; fi
-
   say "Servisler eski durumlarina getiriliyor"
-  rc=0; start_containers "$NL/services" || rc=4
+  rc=0; start_containers yes || rc=4
+
+  say "Panel yeni konumdan kuruluyor"
+  if [ -n "${YT_INSTALL:-}" ]; then "$YT_INSTALL" || rc=5
+  else bash "$APPDIR/deploy/install.sh" --skip-password || rc=5; fi
+  [ "$rc" != 5 ] || echo "UYARI: panel kurulumu basarisiz; servisler calisiyor. Yeniden deneyin: bash $APPDIR/deploy/install.sh --skip-password"
   trap - EXIT
   say "Tasima tamamlandi. Geri donmek gerekirse: bash $APPDIR/deploy/remote/migrate.sh --undo"
   exit "$rc"
@@ -138,24 +217,49 @@ fi
 
 # ---------------------------------------------------------------- geri alma
 [ -f "$JOURNAL" ] || die "Geri alinacak bir tasima yok."
+# once denetle: eski yerlerden biri yeniden olusmussa ic ice tasima olur
+while IFS=$'\t' read -r a b; do
+  if [ -e "$b" ] && [ -e "$a" ]; then
+    if [ -d "$a" ] && ! filled "$a"; then continue; fi
+    # tasimadan sonra eski yere yeni dosya konmus
+    if ! cut -f2 "$JOURNAL" | grep -qxF "$a"; then die "Eski yer yeniden olusmus: ${a#"$ROOT"}. Icindekini baska yere alip tekrar deneyin."; fi
+  fi
+done < "$JOURNAL"
+trap 'echo "GERI ALMA YARIDA KALDI. Hatayi giderip ayni komutu tekrar calistirin." >&2' EXIT
 say "Panel ve servisler durduruluyor"
 sudo -n systemctl stop nextloom 2>/dev/null || true
-remove_containers
+stop_and_remove
+
 say "Ayar dosyalari ve klasorler eski haline getiriliyor"
 if [ -f "$STATE/files" ]; then
-  while IFS=$'\t' read -r i f; do sudo -n cp -p "$STATE/orig/$i" "$f"; done < "$STATE/files"
+  while IFS=$'\t' read -r i f sum; do
+    [ -f "$f" ] || continue   # onceki denemede klasor zaten geri tasinmis
+    if [ "$(sudo -n sha256sum "$f" | cut -d' ' -f1)" != "$sum" ]; then
+      sudo -n cp -p "$f" "$STATE/orig/$i.tasimadan-sonra"
+      echo "  NOT: ${f#"$ROOT"} tasimadan sonra degismis; o hali $STATE/orig/$i.tasimadan-sonra dosyasinda."
+    fi
+    sudo -n cp -p "$STATE/orig/$i" "$f"
+  done < "$STATE/files"
+  mv "$STATE/files" "$STATE/files.geri-alindi"
 fi
-tac "$JOURNAL" | while IFS=$'\t' read -r a b; do
+while IFS=$'\t' read -r a b; do
+  [ -e "$b" ] || continue          # zaten geri tasinmis ya da hic tasinmamis
+  if [ -d "$a" ] && ! filled "$a"; then sudo -n rmdir "$a"; fi
+  [ ! -e "$a" ] || continue        # bu hedef, daha sonraki bir satirin geri getirdigi klasor
   sudo -n mkdir -p "$(dirname "$a")"
-  sudo -n mv "$b" "$a"
+  sudo -n mv -T "$b" "$a"
   echo "  ${b#"$ROOT"}  ->  ${a#"$ROOT"}"
+done < <(tac "$JOURNAL")
+for d in "$NL/services" "$NL/config" "$NL/backups" "$NL/files/downloads"; do   # tasimanin olusturdugu bos klasorler
+  if [ -d "$d" ] && ! filled "$d"; then rmdir "$d" 2>/dev/null || true; fi
 done
 if [ -f "$STATE/nextloom.service" ]; then
   sudo -n cp "$STATE/nextloom.service" "$UNIT"
   sudo -n systemctl daemon-reload
 fi
 sudo -n systemctl start nextloom 2>/dev/null || true
-rc=0; start_containers "$H/ev-sunucusu" || rc=4
-rm -f "$JOURNAL" "$STATE/files" "$STATE/plan"
+rc=0; start_containers no || rc=4
+rm -f "$JOURNAL" "$STATE/plan"
+trap - EXIT
 say "Eski duzene donuldu."
 exit "$rc"
