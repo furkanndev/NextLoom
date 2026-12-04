@@ -645,6 +645,44 @@ def register(app, core) -> None:
         core.audit(request, "ag.dogrudan_kablo", "acik" if on else "kapali")
         return web.json_response({"ok": True})
 
+    # ---- Wi-Fi guc tasarrufu (NetworkManager): uyuyan adaptor gelen istekleri saniyelerce geciktirebilir
+    async def active_wifi() -> list[tuple[str, str]]:
+        rc, out = await F.sh("nmcli", "-t", "-f", "UUID,TYPE,DEVICE", "connection", "show", "--active", timeout=10)
+        rows = [line.split(":") for line in out.splitlines()] if rc == 0 else []
+        return [(x[0], x[2]) for x in rows if len(x) == 3 and x[1] == "802-11-wireless"]
+
+    async def api_wifi_get(request):
+        found = await active_wifi()
+        values = [(await F.sh("nmcli", "-g", "802-11-wireless.powersave", "connection", "show", "uuid", uuid, timeout=10))[1].strip() for uuid, _ in found]
+        rc, out = await F.sh("systemctl", "is-active", "nextloom-wifi.timer", timeout=10)
+        return web.json_response({"available": bool(found), "saving_off": bool(found) and all(v == "disable" for v in values),
+                                  "devices": [dev for _, dev in found], "auto_reconnect": out.strip() == "active"})
+
+    async def api_wifi_set(request):
+        try:
+            b = await request.json()
+        except Exception:
+            return F.bad("Geçersiz istek.")
+        off = b.get("saving_off")
+        if not isinstance(off, bool):
+            return F.bad("Geçersiz istek.")
+        await F.reauth(core, request, str(b.get("password", "")))
+        found = await active_wifi()
+        if not found:
+            return F.bad("Bağlı bir Wi-Fi ağı yok.")
+        for uuid, _ in found:   # 2 = kapali, 0 = sistem varsayilani
+            rc, out = await F.sh("nmcli", "connection", "modify", "uuid", uuid, "802-11-wireless.powersave", "2" if off else "0", sudo=True, timeout=20, mut=True)
+            if rc != 0:
+                return F.bad("Wi-Fi ayarı yazılamadı: " + out.strip()[-200:])
+        core.audit(request, "ag.wifi_guc", "tasarruf kapali" if off else "sistem varsayilani")
+        for uuid, dev in found:   # yanit gittikten sonra yeniden baglanir: panel bu Wi-Fi uzerinden aciliyor olabilir
+            rc, out = await F.sh("systemd-run", "--collect", "--on-active=2", "nmcli", "-w", "45", "connection", "up", "uuid", uuid, "ifname", dev, sudo=True, timeout=20, mut=True)
+            if rc != 0:
+                return F.bad("Ayar yazıldı ama bağlantı yenilenemedi; sunucu yeniden başlayınca geçerli olur.")
+        return web.json_response({"ok": True})
+
+    r.add_get("/api/network/wifi", api_wifi_get)
+    r.add_post("/api/network/wifi", api_wifi_set)
     r.add_get("/api/network/direct", api_direct_get)
     r.add_post("/api/network/direct", api_direct_set)
     r.add_get("/api/security/ssh-keys", api_ssh_keys_get)

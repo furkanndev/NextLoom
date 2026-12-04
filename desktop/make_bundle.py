@@ -7,6 +7,7 @@ Bu dosya masaustu uygulamasina (NextLoom.exe) da gomulur; proje klasoru kaybolsa
 Kullanim: python desktop/make_bundle.py
 """
 import io
+import re
 import sys
 import tarfile
 from pathlib import Path
@@ -39,7 +40,14 @@ __PAYLOAD__
 '''
 
 
-def build() -> Path:
+def next_build(version: str, folder: Path) -> int:
+    """Ayni surumun sonraki derleme numarasi; eski adli NextLoom-<surum>.exe birinci derleme sayilir."""
+    name = re.compile(rf"NextLoom-{re.escape(version)}(?:-build(\d+))?\.exe")
+    found = [int(m[1] or 1) for f in Path(folder).glob("NextLoom-*.exe") if (m := name.fullmatch(f.name))]
+    return max(found, default=0) + 1
+
+
+def build(number: int | None = None) -> Path:
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=9) as tar:
         for part in PARTS + ["VERSION"]:
@@ -57,6 +65,10 @@ def build() -> Path:
                 info.mtime = int(f.stat().st_mtime)
                 info.uname = info.gname = ""
                 tar.addfile(info, io.BytesIO(data))
+        data = str(number or "").encode()   # derleme numarasi: panel surumun yaninda gosterir
+        info = tarfile.TarInfo("nextloom/app/BUILD")
+        info.size, info.mode = len(data), 0o644
+        tar.addfile(info, io.BytesIO(data))
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_bytes(HEADER.replace("__VERSION__", VERSION).replace("\r\n", "\n").encode("utf-8") + buf.getvalue())
     return OUT

@@ -252,7 +252,7 @@ def register(app, core) -> None:
         if not is_text_candidate(p, raw[:8192]):
             return F.bad("Bu dosya metin dosyası değil.", 415)
         return web.json_response({
-            "path": str(p.relative_to(core.FILES_ROOT)),
+            "path": core.ROOTS.rel(p),
             "name": p.name,
             "size": st.st_size,
             "mtime": int(st.st_mtime),
@@ -296,7 +296,7 @@ def register(app, core) -> None:
             moved = 0
             for rel in raw_paths[:200]:
                 src = core.safe(str(rel))
-                if not src.exists() or src == core.FILES_ROOT:
+                if not src.exists() or core.ROOTS.is_root(src):
                     continue
                 dst = dest / src.name
                 if src == dst:
@@ -323,7 +323,7 @@ def register(app, core) -> None:
             deleted = 0
             for rel in raw_paths[:200]:
                 t = core.safe(str(rel), parent_only=True)
-                if t == core.FILES_ROOT or not t.exists():
+                if core.ROOTS.is_root(t) or not t.exists():
                     continue
                 if t.is_symlink() or t.is_file():
                     t.unlink()
@@ -348,14 +348,14 @@ def register(app, core) -> None:
                 dest = core.safe(dest_rel)
             else:
                 dest = src.parent / (stem or "arsiv")
-                core.safe(str(dest.relative_to(core.FILES_ROOT)), parent_only=True)
+                core.safe(core.ROOTS.rel(dest), parent_only=True)
             loop = asyncio.get_running_loop()
             try:
                 cnt = await loop.run_in_executor(None, _extract_archive_sync, src, dest)
             except (ValueError, zipfile.BadZipFile, tarfile.TarError) as e:
                 return F.bad(str(e)[:240], 400)
             core.audit(request, "dosya.arsiv_ac", f"{rel} ({cnt} dosya)")
-            return web.json_response({"ok": True, "count": cnt, "dest": str(dest.relative_to(core.FILES_ROOT))})
+            return web.json_response({"ok": True, "count": cnt, "dest": core.ROOTS.rel(dest)})
 
         return F.bad("Geçersiz dosya işlemi.")
 
@@ -370,7 +370,7 @@ def register(app, core) -> None:
         resolved: list[Path] = []
         for rel in raw_paths[:200]:
             p = core.safe(str(rel))
-            if p.exists() and p != core.FILES_ROOT:
+            if p.exists() and not core.ROOTS.is_root(p):
                 resolved.append(p)
         if not resolved:
             return F.bad("Geçerli öğe bulunamadı.", 404)
@@ -422,14 +422,14 @@ def register(app, core) -> None:
             for d in dirs:
                 if q in d.lower():
                     dp = cur_p / d
-                    hits.append({"name": d, "path": str(dp.relative_to(core.FILES_ROOT)).replace("\\", "/"), "dir": True, "size": 0, "mtime": int(dp.stat().st_mtime)})
+                    hits.append({"name": d, "path": core.ROOTS.rel(dp), "dir": True, "size": 0, "mtime": int(dp.stat().st_mtime)})
             for fn in files:
                 if q in fn.lower():
                     fp = cur_p / fn
                     if fp.is_symlink():
                         continue
                     st = fp.stat()
-                    hits.append({"name": fn, "path": str(fp.relative_to(core.FILES_ROOT)).replace("\\", "/"), "dir": False, "size": st.st_size, "mtime": int(st.st_mtime)})
+                    hits.append({"name": fn, "path": core.ROOTS.rel(fp), "dir": False, "size": st.st_size, "mtime": int(st.st_mtime)})
             if len(hits) >= 150:
                 break
         return web.json_response({"items": hits[:150]})
@@ -460,7 +460,7 @@ def register(app, core) -> None:
             return F.bad("Geçersiz istek.")
         rel = str(b.get("path", ""))
         p = core.safe(rel)
-        if not p.exists() or p == core.FILES_ROOT:
+        if not p.exists() or core.ROOTS.is_root(p):
             return F.bad("Öğe bulunamadı.", 404)
         try:
             hours = int(b.get("hours", 24))
@@ -477,7 +477,7 @@ def register(app, core) -> None:
 
         tok = secrets.token_urlsafe(16)
         rec = {
-            "path": str(p.relative_to(core.FILES_ROOT)).replace("\\", "/"),
+            "path": core.ROOTS.rel(p),
             "dir": p.is_dir(),
             "created": int(time.time()),
             "expires": int(time.time()) + hours * 3600,

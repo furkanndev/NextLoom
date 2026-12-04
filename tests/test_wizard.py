@@ -1,6 +1,8 @@
+import io
 import json
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +10,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "desktop"))
 
+import make_bundle  # noqa: E402
 import wizard  # noqa: E402
 
 
@@ -58,6 +61,81 @@ class TestWizard(unittest.TestCase):
         with mock.patch.object(self.w, "direct_status", return_value={"ok": True, "smb_user": "homeuser"}),                 mock.patch.object(wizard.subprocess, "Popen") as popen:
             self.assertTrue(self.w.direct_mount("T", "NextLoom-Downloads")["ok"])
         self.assertIn("net use T: " + chr(92) * 2 + "10.10.10.1" + chr(92) + "NextLoom-Downloads * /user:homeuser", popen.call_args.args[0][-1])
+
+    def test_net_use_console_does_not_go_through_start(self):
+        # 'start SMB cmd.exe ...': Python SMB'yi tirnaksiz gecirir, start da onu program adi sanir ("Windows cannot find 'SMB'")
+        with mock.patch.object(self.w, "direct_status", return_value={"ok": True, "smb_user": "homeuser"}),                 mock.patch.object(wizard.subprocess, "Popen") as popen:
+            self.w.direct_mount("T", "NextLoom-Downloads")
+        self.assertEqual(popen.call_args.args[0][:2], ["cmd.exe", "/k"])
+        self.assertEqual(popen.call_args.kwargs["creationflags"], wizard.NEW_CONSOLE)
+
+    def test_mount_without_cable_uses_the_samba_user(self):
+        # Samba kullanicisi SSH kullanicisindan farklidir; sunucudan okunamazsa ya da guvensizse SSH kullanicisina dusulur
+        self.w.target = wizard.Target("192.168.1.10", "homeuser-server")
+        for host, status, user in (("192.168.1.10", {"on": False, "smb_user": "homeuser"}, "homeuser"),
+                                   ("192.168.1.10", {"on": False, "smb_user": "a & calc"}, "homeuser-server"),
+                                   ("192.168.1.10", {"on": False}, "homeuser-server"),
+                                   ("10.0.0.9", {"on": False, "smb_user": "homeuser"}, "homeuser-server")):   # baska sunucu profili
+            with mock.patch.object(self.w, "direct_status", return_value=status), mock.patch.object(wizard.subprocess, "Popen") as popen:
+                self.assertTrue(self.w.mount(host, "T", "NextLoom-Downloads", "homeuser-server"))
+            command = popen.call_args.args[0][-1]
+            self.assertIn(chr(92) * 2 + host + chr(92) + "NextLoom-Downloads * /user:" + user + " /persistent", command)
+            self.assertNotIn("calc", command)
+
+    def test_mount_says_what_happened_and_opens_the_drive(self):
+        with mock.patch.object(wizard.subprocess, "Popen") as popen:
+            self.w.mount("10.0.0.9", "T", "NextLoom-Downloads", "homeuser")
+        command = popen.call_args.args[0][-1]
+        self.assertIn("/persistent:yes && (explorer T:" + chr(92) + " & echo BAGLANDI", command)
+        self.assertIn(") || echo BAGLANAMADI", command)
+
+    def depo_command(self, free, drive="T"):
+        self.w.target = wizard.Target("10.0.0.9", "u")
+        with mock.patch.object(self.w, "direct_status", return_value={"ok": True, "on": False, "smb_user": "homeuser", "depo": True}), \
+                mock.patch.object(self.w, "_depo_letter_free", return_value=free), mock.patch.object(wizard.subprocess, "Popen") as popen:
+            self.w.mount("10.0.0.9", drive, "NextLoom-Downloads", "homeuser")
+        return popen.call_args.args[0][-1]
+
+    def test_depo_is_mapped_after_downloads(self):
+        command = self.depo_command(free=True)
+        self.assertIn(r"net use P: \\10.0.0.9\Depo /persistent:yes", command)
+        self.assertEqual(command.count(" * /user:"), 1)
+        # P: eski kullaniciyla bagliyken ayni sunucuya yeni adla baglanilamaz (Windows 1219): once o da ayrilir
+        self.assertLess(command.index("net use P: /delete"), command.index(" * /user:"))
+        self.assertLess(command.index(r"\NextLoom-Downloads"), command.index(r"\Depo"))
+
+    def test_depo_letter_in_use_is_left_alone(self):
+        for command in (self.depo_command(free=False), self.depo_command(free=True, drive="P")):
+            self.assertNotIn(r"\Depo", command)
+            self.assertNotIn("Depo /persistent", command)
+            self.assertIn("P: harfi dolu", command)
+        self.assertNotIn("net use P:", self.depo_command(free=False))
+
+    def test_depo_letter_ownership(self):
+        self.w.target = wizard.Target("192.168.1.10", "u")
+        ours = "Local name        P:\nRemote name       \\\\10.10.10.1\\Depo\n"
+        other = "Local name        P:\nRemote name       \\\\nas\\Depo\n"
+        for rc, out, exists, free in ((0, ours, True, True), (0, other, True, False), (2, "", False, True), (2, "", True, False)):
+            with mock.patch.object(wizard.subprocess, "run", return_value=done(rc, out)), mock.patch.object(wizard.os.path, "exists", return_value=exists):
+                self.assertEqual(self.w._depo_letter_free("192.168.1.10"), free, (rc, out, exists))
+
+    def test_next_build(self):
+        self.assertEqual(make_bundle.next_build("1.7.2", self.dir), 1)
+        for name in ("NextLoom-1.7.1-build9.exe", "NextLoom-1.7.20.exe"):
+            (self.dir / name).write_text("")
+        self.assertEqual(make_bundle.next_build("1.7.2", self.dir), 1)
+        (self.dir / "NextLoom-1.7.2.exe").write_text("")
+        self.assertEqual(make_bundle.next_build("1.7.2", self.dir), 2)
+        (self.dir / "NextLoom-1.7.2-build5.exe").write_text("")
+        self.assertEqual(make_bundle.next_build("1.7.2", self.dir), 6)
+
+    def test_bundle_carries_the_build_number(self):
+        # numarasiz paket de BUILD yazar (bos): sunucuda onceki derlemenin numarasi kalmasin
+        for number, text in ((4, b"4"), (None, b"")):
+            with mock.patch.object(make_bundle, "OUT", self.dir / "x.run"):
+                data = make_bundle.build(number).read_bytes()
+            with tarfile.open(fileobj=io.BytesIO(data[data.index(b"\n__PAYLOAD__\n") + 13:]), mode="r:gz") as tar:
+                self.assertEqual(tar.extractfile("nextloom/app/BUILD").read(), text)
 
     def test_connect_check_reports_reason(self):
         self.w.target = wizard.Target("h", "u")

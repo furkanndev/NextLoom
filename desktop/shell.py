@@ -344,14 +344,8 @@ class Api:
         p = cur()
         if not p or not p["ssh_user"]:
             return False
-        w = self._w()
-        if w.target and w.target.host == p["server_ip"] and w.direct_status().get("on"):   # kablo kuruluysa surucu oradan
-            return w.direct_mount(p["drive"], p["share"])["ok"]
-        unc = "\\\\" + p["server_ip"] + "\\" + p["share"]
         # Parola konsolda sorulur; hicbir yere kaydedilmez.
-        subprocess.Popen(["cmd.exe", "/c", "start", "SMB", "cmd.exe", "/k",
-                          f'net use {p["drive"]}: /delete /y >nul 2>&1 & net use {p["drive"]}: {unc} * /user:{p["ssh_user"]} /persistent:yes'])
-        return True
+        return self._w().mount(p["server_ip"], p["drive"], p["share"], p["ssh_user"])
 
     def bundle_info(self):
         """Exe'ye gomulu sunucu kurulum dosyasi (nextloom-<surum>.run) var mi?"""

@@ -1,0 +1,7 @@
+[Unit]
+Description=NextLoom: kopan Wi-Fi'yi yeniden bagla
+After=NetworkManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/local/lib/nextloom/wifi-reconnect.sh

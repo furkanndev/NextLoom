@@ -8,9 +8,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_bundle  # noqa: E402
 
-run = make_bundle.build()
-print("Kurulum dosyasi:", run)
 ver = make_bundle.VERSION
-cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed", "--name", f"NextLoom-{ver}", "--icon", "desktop/icon.ico",
+number = make_bundle.next_build(ver, ROOT / "dist" / "windows")
+run = make_bundle.build(number)
+print("Kurulum dosyasi:", run)
+name = f"NextLoom-{ver}-build{number}"
+cmd = [sys.executable, "-m", "PyInstaller", "--noconfirm", "--onefile", "--windowed", "--name", name, "--icon", "desktop/icon.ico",
        "--add-data", "desktop/offline.html;.", "--add-data", "desktop/wizard.html;.", "--add-data", "desktop/icon.ico;.", "--add-data", "VERSION;.", "--add-data", f"{run.relative_to(ROOT)};.", "--distpath", "dist/windows", "desktop/shell.py"]
 sys.exit(subprocess.call(cmd, cwd=ROOT))

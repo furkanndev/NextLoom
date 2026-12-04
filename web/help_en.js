@@ -180,7 +180,7 @@ const GUIDE_EN = {
     "If the server user's sudo does not ask for a password, anyone who reaches the panel's terminal is root. It is convenient but it is a risk; keep your panel password strong. To remove it delete the NOPASSWD line in the sudoers file (with visudo)."] },
   hesap: { title: "Account management: password and username", tags: "username password change usermod account", tx: [
     "Three passwords can be changed on the Settings page: the panel password, the server user's password (SSH/RDP/Cockpit) and the Samba password. Each asks you to confirm with your panel password.",
-    ["When the panel password changes all other sessions are closed.", "The server password is changed with 'chpasswd'; the password is not visible on the command line.", "The Samba password is written to the .env file and Samba is recreated; map the drive again in Windows."],
+    ["When the panel password changes all other sessions are closed.", "The server password is changed with 'chpasswd'; the password is not visible on the command line.", "The Samba password is written to the .env file; the Samba username and the depot disk share are changed on the Settings > Samba network share card. Either way Samba is recreated; map the drive again in Windows."],
     "Why can the username not be changed from the panel?",
     "The server username is fixed in many places: the panel's systemd service, auto-login, Docker file paths, the Samba user and the desktop app's SSH setting. Renaming a running user (usermod) fails because the panel runs as that user.",
     "The safe way: create a new admin account",

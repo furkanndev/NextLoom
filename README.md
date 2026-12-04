@@ -7,7 +7,7 @@ Evdeki bir Linux sunucusunu tarayıcıdan ya da Windows uygulamasından yönetme
 | `server/` | Sunucu, systemd servisi `nextloom` | API, kimlik doğrulama, metrikler, Docker, terminal, VNC köprüsü, dosyalar, yedekler, güvenlik, ağ, uyarılar ve bildirimler, güncellemeler, sunucu listesi |
 | `web/` | Sunucudan sunulur | Arayüz (derleme adımı yok; xterm.js ve noVNC yerel pakettedir). Türkçe ve İngilizce |
 | `desktop/shell.py` | Windows | Arayüzü pencerede açar; çoklu sunucu profili, Wake-on-LAN, RDP, ağ sürücüsü, sertifika kurulumu |
-| `dist/windows/NextLoom.exe` | Windows | Derlenmiş masaüstü uygulaması |
+| `dist/windows/NextLoom-<sürüm>-build<N>.exe` | Windows | Derlenmiş masaüstü uygulaması |
 | `deploy/` | Sunucu | Kurulum betiği ve şablonlar (systemd, Caddy) |
 | `stack/` | Referans | Panelin geliştirildiği sunucunun örnek Docker yığını |
 | `tools/` | Windows | İsteğe bağlı yardımcılar (SSH anahtar eşleştirme, Windows Wake-on-LAN onarımı) |
@@ -61,4 +61,4 @@ Güncelleme: yeni dosyaları sunucuya kopyalayıp `bash deploy/install.sh` çal�
 python desktop/build.py
 ```
 
-Bu komut önce `dist/linux/nextloom-<sürüm>.run` dosyasını üretir (server, web ve deploy tek dosyada; Ubuntu/Debian'da `bash nextloom-<sürüm>.run` kendini açıp kurulumu yapar, `--extract` yalnızca açar), sonra bu dosyayı `dist/windows/NextLoom-<sürüm>.exe` içine gömer. Uygulamada sunucu yokken açılan sayfadaki **Yeni sunucu kur** bölümü dosyayı kaydettirir ve `scp`/`ssh` adımlarını gösterir; böylece proje klasörü olmasa da exe tek başına bir kurulum yedeğidir.
+Bu komut önce `dist/linux/nextloom-<sürüm>.run` dosyasını üretir (server, web ve deploy tek dosyada; Ubuntu/Debian'da `bash nextloom-<sürüm>.run` kendini açıp kurulumu yapar, `--extract` yalnızca açar), sonra bu dosyayı `dist/windows/NextLoom-<sürüm>-build<N>.exe` içine gömer (sürüm aynı kaldıkça N her derlemede artar). Uygulamada sunucu yokken açılan sayfadaki **Yeni sunucu kur** bölümü dosyayı kaydettirir ve `scp`/`ssh` adımlarını gösterir; böylece proje klasörü olmasa da exe tek başına bir kurulum yedeğidir.

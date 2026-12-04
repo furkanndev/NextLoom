@@ -18,6 +18,7 @@ from aiohttp import web
 
 import layout
 
+import sambacfg
 from advparse import (
     can_delete_ufw_rule,
     parse_established_conns,
@@ -34,6 +35,7 @@ ENV_FILE = Path(os.environ.get("HLP_ENV", str(EV / ".env")))
 BACKUP_DIR = LAYOUT.backups
 DOWNLOADS = LAYOUT.downloads
 PHOTOS = LAYOUT.photos
+DEPO = Path(os.environ.get("HLP_DEPO", str(layout.DEPO)))
 DRYRUN = bool(os.environ.get("HLP_DRYRUN"))
 SUDO = ["sudo", "-n"]
 BK_SUDO = [] if os.environ.get("HLP_NO_SUDO") else SUDO
@@ -94,6 +96,31 @@ def save_settings(core, s: dict):
     tmp.write_text(json.dumps(s))
     os.chmod(tmp, 0o600)
     tmp.replace(core.DATA / "settings.json")
+
+
+# ---------------------------------------------------------------- samba ayarlari
+def samba_paths() -> tuple[Path, Path]:
+    return EV / "docker-compose.yml", EV / "samba" / "smb.conf"
+
+
+def write_keeping_mode(path: Path, text: str):
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8", newline="")
+    os.chmod(tmp, path.stat().st_mode & 0o777)
+    tmp.replace(path)
+
+
+async def recreate_samba():
+    return await sh("docker", "compose", "--project-directory", str(EV), "up", "-d", "--force-recreate", "--no-deps", "samba", timeout=120, mut=True)
+
+
+async def samba_running() -> bool:
+    """compose 'up' konteyner hemen cokse de basarili doner: birkac saniye sonra ayakta mi diye bakilir."""
+    if DRYRUN:
+        return True
+    await asyncio.sleep(5)
+    rc, out = await sh("docker", "inspect", "-f", "{{.State.Running}} {{.RestartCount}}", "samba", timeout=15)
+    return rc == 0 and out.split() == ["true", "0"]
 
 
 # ---------------------------------------------------------------- yardimcilar
@@ -188,6 +215,8 @@ def register(app, core):
         out.sort(key=lambda x: (not x["current"], -(x["seen"] or 0)))
         return out
 
+    samba_lock = asyncio.Lock()   # iki kayit ayni dosyalarin ustune yazmasin
+
     async def settings_info(request):
         s = settings(core)
         return web.json_response({"linux_user": USER, "sessions": len([1 for e in core.SESSIONS.values() if e > time.time()]),
@@ -258,6 +287,46 @@ def register(app, core):
             return bad("Samba yeniden oluşturulamadı: " + o.strip()[-200:], 500)
         return web.json_response({"ok": True})
 
+    def samba_texts():
+        return [p.read_text(encoding="utf-8") for p in samba_paths()]
+
+    async def samba_info(request):
+        try:
+            current = sambacfg.state(*samba_texts())
+        except (OSError, ValueError):
+            current = None
+        return web.json_response({"available": current is not None, **(current or {"user": "", "depo": False}), "depo_available": DEPO.is_dir()})
+
+    async def set_samba(request):
+        b = await request.json()
+        await reauth(core, request, str(b.get("panel_password", "")))
+        user, depo = b.get("user"), b.get("depo") is True
+        if depo and not DEPO.is_dir():
+            return bad("Bu sunucuda /depo diski yok.")
+        async with samba_lock:
+            try:
+                old = samba_texts()
+                new = sambacfg.apply(*old, user, depo)
+            except OSError:
+                return bad("Samba ayar dosyaları okunamadı.")
+            except ValueError as e:
+                return bad(str(e))
+            try:
+                for path, text in zip(samba_paths(), new):
+                    write_keeping_mode(path, text)
+                rc, out = await recreate_samba()
+                ok = rc == 0 and await samba_running()
+            except OSError as e:
+                ok, out = False, str(e)
+            if not ok:
+                for path, text in zip(samba_paths(), old):
+                    write_keeping_mode(path, text)
+                await recreate_samba()
+        audit(request, "ayar.samba", f"kullanıcı {user}, depo {'açık' if depo else 'kapalı'}: {'tamam' if ok else 'hata'}")
+        if not ok:
+            return bad("Samba yeni ayarla açılmadı; eski ayarlar geri yüklendi. " + out.strip()[-200:], 500)
+        return web.json_response({"ok": True})
+
     async def revoke_sessions(request):
         mine = request.cookies.get("hl_session")
         n = 0
@@ -288,6 +357,8 @@ def register(app, core):
     r.add_post("/api/settings/panel-password", set_panel_password)
     r.add_post("/api/settings/linux-password", set_linux_password)
     r.add_post("/api/settings/samba-password", set_samba_password)
+    r.add_get("/api/settings/samba", samba_info)
+    r.add_post("/api/settings/samba", set_samba)
     r.add_post("/api/settings/revoke-sessions", revoke_sessions)
 
     # ------------------------------------------------------------ olay gunlugu

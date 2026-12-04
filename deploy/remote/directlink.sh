@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Dogrudan kablo: sunucu <-> bilgisayar arasinda yalnizca dosya aktarimi icin ikinci bir ag.
 # Internet (varsayilan yol) oldugu gibi kalir; kabloya ag gecidi verilmez.
-#   directlink.sh status   {"iface", "on", "speed", "smb_user", "ip", "pc"}
+#   directlink.sh status   {"iface", "on", "speed", "smb_user", "depo", "ip", "pc"}
 #   directlink.sh on | off
 set -euo pipefail
 ROOT="${YT_ROOT:-}"
@@ -24,8 +24,10 @@ case "${1:-}" in
     smb="$(docker inspect samba --format '{{range .Config.Env}}{{println .}}{{end}}' 2>/dev/null | sed -n 's/^USER=//p' | head -1 || true)"
     [[ "$smb" =~ ^[A-Za-z0-9._-]{1,40}$ ]] || smb=""
     state=false; on && state=true
+    depo=false
+    if docker inspect samba --format '{{range .Mounts}}{{println .Destination}}{{end}}' 2>/dev/null | grep -qx /depo; then depo=true; fi
     name=null; [[ "$IFACE" =~ ^[A-Za-z0-9._-]+$ ]] && name="\"$IFACE\""
-    echo "{\"iface\": $name, \"on\": $state, \"speed\": $speed, \"smb_user\": \"$smb\", \"ip\": \"$IP\", \"pc\": \"$PC\"}" ;;
+    echo "{\"iface\": $name, \"on\": $state, \"speed\": $speed, \"smb_user\": \"$smb\", \"depo\": $depo, \"ip\": \"$IP\", \"pc\": \"$PC\"}" ;;
   on)
     [ -n "$IFACE" ] || die "Sunucuda kablolu ag aygiti bulunamadi."
     command -v nmcli >/dev/null || die "NetworkManager yok; kablo adresini elle verin."

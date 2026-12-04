@@ -31,6 +31,11 @@
   .cmd code { flex: 1; padding: 9px 10px; font: 12.5px/1.5 ui-monospace, Consolas, monospace; word-break: break-all; }
   select { font: inherit; padding: 5px 8px; border-radius: 8px; border: 1px solid #263142; background: #1d2633; color: inherit; }
   [hidden] { display: none !important; }
+  details { border: 1px solid #263142; border-radius: 10px; padding: 10px 14px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details > * + * { margin-top: 8px; }
+  ol, ul { margin: 0; padding-left: 20px; color: #c4cfdf; } li + li { margin-top: 4px; }
+  .type { white-space: pre; overflow-x: auto; word-break: normal; font: 13px/1.6 ui-monospace, Consolas, monospace; }
 </style>
 </head>
 <body>
@@ -64,9 +69,77 @@ function copyBlock(text) {
   return h("div", { className: "cmd" }, h("code", {}, text), btn);
 }
 
+/* Wi-Fi rehberi: sunucuda henuz ag olmadigi icin komutlar sunucunun klavyesinde elle yazilir (kopyala dugmesi yok). */
+function wifiGuide() {
+  const part = (title, ...kids) => h("details", {}, h("summary", {}, title), ...kids);
+  const list = (tag, ...items) => h(tag, {}, ...items.map((t) => h("li", {}, t)));
+  const type = (text) => h("pre", { className: "type" }, text);
+  const note = (text) => h("p", {}, text);
+  return [
+    note("Bu rehber, sunucuyu kablo olmadan Wi-Fi ile ağa bağlamak içindir. Kod bilmeniz gerekmez. Durumunuza uyan başlığı açın."),
+    part("Başlamadan önce: yanınızda olması gerekenler",
+      list("ul",
+        "Wi-Fi ağınızın adı (modemin altındaki etikette yazar; büyük/küçük harf önemlidir).",
+        "Wi-Fi parolanız.",
+        "Modem yalnızca WPA3 kullanıyorsa kurulum ekranı bağlanamayabilir; modem ayarından WPA2 ya da WPA2/WPA3 karışık seçin.",
+        "Mümkünse bir ağ kablosu: kurulum bir kez kabloyla yapılırsa her şey kolaylaşır.")),
+    part("1. Debian kurulurken Wi-Fi ekranları",
+      note("Mint ya da Ubuntu kurulum diski kullanıyorsanız bu bölümü atlayın: 2. başlıktaki ağ simgesi kurulum ekranında da çalışır."),
+      note("Kurulum ekranları klavyeyle gezilir: ok tuşlarıyla seçin, Enter ile onaylayın, düğmeler arasında Tab ile geçin. Klavye düzenini baştaki soruda doğru seçin; yoksa parolanızdaki işaretler yanlış yazılır."),
+      list("ol",
+        "Birden fazla ağ aygıtı sorulursa adı 'wl' ile başlayanı ya da yanında 'wireless' yazanı seçin.",
+        "Ağ adını (ESSID) listeden seçin; listede yoksa elle yazın.",
+        "Güvenlik türü sorulursa 'WPA/WPA2' olanı seçin (WEP eski ve güvensizdir).",
+        "'WPA/WPA2 passphrase' kutusuna Wi-Fi parolanızı yazın.",
+        "Bağlanamazsa geri dönüp adı ve parolayı yeniden yazın."),
+      note("'Firmware' (kart yazılımı) eksik uyarısı çıkarsa: Debian 12 ve sonrasının resmi kurulum dosyaları çoğu kart yazılımını içerir. Yine de listede Wi-Fi kartınız görünmüyorsa kabloyla kurun ya da kurulumu ağsız bitirin."),
+      note("Kurulumun sonunda 'yazılım seçimi' ekranında 'SSH server' kutusunu işaretleyin; sihirbaz sunucuya bununla bağlanır. 'root parolası' ekranını boş bırakırsanız oluşturduğunuz kullanıcı yönetici (sudo) olur.")),
+    part("2. Kurulum bitti, masaüstü var (Mint, Ubuntu, masaüstülü Debian)",
+      list("ol",
+        "Ekranın köşesindeki ağ simgesine tıklayın.",
+        "Ağınızı seçin, parolayı yazın.",
+        "Bağlantı ayarında 'otomatik bağlan' açık kalsın.")),
+    part("3. Kurulum bitti, yalnızca siyah ekran var",
+      note("Sunucunun ekranında kullanıcı adınız ve parolanızla giriş yapın (parola yazarken görünmez). Sonra önce bunu deneyin; renkli bir menü açılır:"),
+      type("sudo nmtui"),
+      list("ol",
+        "'Activate a connection' satırında Enter'a basın.",
+        "Ağınızı seçin, parolayı yazın.",
+        "Yanında * işareti görünce bağlanmıştır. 'Back' ve 'Quit' ile çıkın."),
+      note("'sudo: command not found' derse önce 'su -' yazıp root parolasını girin, sonra komutları başındaki 'sudo' olmadan yazın. 'nmtui: command not found' derse 4. başlığa geçin."),
+      note("Menüde ağlar görünmüyorsa Wi-Fi ayarı başka bir dosyada tutuluyor olabilir; 4. başlıktaki dosyayı açıp 'wl' ile başlayan satırları kontrol edin.")),
+    part("4. 'nmtui' yoksa",
+      note("En kolayı: ağ kablosunu bir kez takın ve menülü aracı kurun:"),
+      type("sudo apt update\nsudo apt install network-manager\nsudo nano /etc/network/interfaces"),
+      note("Açılan dosyada adı 'wl' ile başlayan aygıta ait satırların hepsinin başına # koyun (yoksa menülü araç o karta dokunmaz). Ctrl+O, Enter ile kaydedin, Ctrl+X ile çıkın. 'sudo reboot' yazıp yeniden başlatın ve 3. başlıktaki 'sudo nmtui' adımını yapın."),
+      note("Kablo hiç yoksa elle ayarlamayı deneyebilirsiniz. Bunun için 'wpasupplicant' paketi kurulu olmalı; şöyle bakın:"),
+      type("dpkg -l wpasupplicant"),
+      note("En altta 'ii' ile başlayan bir satır varsa kuruludur. Yoksa kablosuz bir yolu yok: bir kez kablo takmanız gerekir. Kuruluysa kartın adını öğrenin:"),
+      type("ip link"),
+      note("Listede 'wl' ile başlayan adı not alın (örnekte wlp2s0). Sonra dosyayı açın:"),
+      type("sudo nano /etc/network/interfaces"),
+      note("En alta şunları yazın; wlp2s0 yerine kendi kart adınız, AGADI ve PAROLA yerine kendi bilgileriniz:"),
+      type("allow-hotplug wlp2s0\niface wlp2s0 inet dhcp\n    wpa-ssid AGADI\n    wpa-psk PAROLA"),
+      note("Kaydedip çıkın. Parola dosyada açık durduğu için dosyayı yalnız yönetici okuyabilsin, sonra bağlanın:"),
+      type("sudo chmod 600 /etc/network/interfaces\nsudo ifup wlp2s0")),
+    part("5. Bağlandı mı? IP adresini öğrenin",
+      type("hostname -I"),
+      note("192.168 ile başlayan bir adres görüyorsanız bağlantı tamamdır. Bu adresi 1. adımdaki 'Sunucu IP adresi' kutusuna yazın. SSH kurulu değilse:"),
+      type("sudo apt install openssh-server")),
+    part("Olmuyorsa",
+      list("ul",
+        "Parola: büyük/küçük harfe ve klavye düzenine dikkat edin (Türkçe ve İngilizce klavyede işaretlerin yeri farklıdır).",
+        "'ip link' çıktısında 'wl' ile başlayan hiçbir şey yoksa Wi-Fi kartının sürücüsü yoktur (bazı USB adaptörlerde olur). Kablo kullanın.",
+        "5 GHz ağ görünmüyorsa modemin 2.4 GHz ağını deneyin.",
+        "Bağlantı ara sıra kopuyorsa: menülü araç (NetworkManager) kullanan sunucuda NextLoom paneli kurulduktan sonra dakikada bir kendiliğinden yeniden bağlanılır.")),
+    h("div", { className: "row" }, h("button", { className: "p", onclick: () => show("connect") }, "Bağlanma adımına dön")),
+  ];
+}
+
 async function refresh() {
   st = await api.wiz_state();
-  $("nav").replaceChildren(...STEPS.map(([id, label]) => h("button", { className: id === cur ? "cur" : "", disabled: id !== "connect" && !st.done.includes("connect"), onclick: () => show(id) }, (st.done.includes(id) ? "✓ " : "") + label)));
+  $("nav").replaceChildren(...STEPS.map(([id, label]) => h("button", { className: id === cur ? "cur" : "", disabled: id !== "connect" && !st.done.includes("connect"), onclick: () => show(id) }, (st.done.includes(id) ? "✓ " : "") + label)),
+    h("button", { className: cur === "wifi" ? "cur" : "", onclick: () => show("wifi") }, "Wi-Fi rehberi"));
 }
 function next() { const i = STEPS.findIndex((s) => s[0] === cur); if (i < STEPS.length - 1) show(STEPS[i + 1][0]); }
 const nextRow = (skippable) => h("div", { className: "row" },
@@ -133,6 +206,7 @@ function directLink() {
 }
 
 const VIEWS = {
+  wifi: wifiGuide,
   connect() {
     const host = h("input", { value: st.host, placeholder: "192.168.1.10", autocomplete: "off" });
     const user = h("input", { value: st.user, placeholder: "kullanici", autocomplete: "off" });
@@ -141,6 +215,8 @@ const VIEWS = {
       const r = await api.wiz_forget_host_key(); say(r.ok ? "Eski kayıt silindi. 'Bağlantı penceresini aç'a yeniden basın." : "Silinemedi.", r.ok); forget.hidden = !r.ok ? false : true;
     } }, "Eski sunucu kaydını sil");
     return [
+      h("p", {}, "Sunucu henüz ağa bağlı değilse (Wi-Fi parolası girmeniz gerekiyorsa) önce rehbere bakın."),
+      h("div", { className: "row" }, h("button", { onclick: () => show("wifi") }, "Wi-Fi rehberini aç")),
       h("p", {}, "Sunucuda Linux kurulu ve SSH açık olmalı. Değilse sunucunun kendi ekranında Terminal açıp sırayla şunları çalıştırın. Güncelleme Yöneticisi açıksa önce kapatın ('Could not get lock' hatası bundan olur)."),
       copyBlock("sudo apt update"),
       copyBlock("sudo apt install -y openssh-server"),
@@ -275,7 +351,8 @@ const VIEWS = {
 async function show(id) {
   cur = id; clearTimeout(timer); say(""); progress(false);
   await refresh();
-  $("body").replaceChildren(h("h2", {}, STEPS.find((s) => s[0] === id)[1]), ...VIEWS[id]());
+  const title = (STEPS.find((s) => s[0] === id) || [id, "Wi-Fi rehberi"])[1];   // rehber numarali adim degildir
+  $("body").replaceChildren(h("h2", {}, title), ...VIEWS[id]());
 }
 async function start() {
   api = window.pywebview.api;

@@ -299,6 +299,25 @@
     container.replaceChildren(wrap);
   };
 
+  /* ---------- Wi-Fi guc tasarrufu ---------- */
+  window.wifiPowerCard = async function () {
+    const d = await getJson("/api/network/wifi");
+    if (!d || !d.available) return null;
+    const toggle = h("button", { class: "btn small" + (d.saving_off ? "" : " primary"), onclick: async () => {
+      const pw = await askPassword(d.saving_off ? "Güç tasarrufu varsayılana dönsün mü?" : "Güç tasarrufu kapatılsın mı?",
+        "Wi-Fi birkaç saniye kopup yeniden bağlanır.");
+      if (!pw) return;
+      const r = await postJson("/api/network/wifi", { saving_off: !d.saving_off, password: pw });
+      toast(r.ok ? "Ayar kaydedildi; Wi-Fi yeniden bağlanıyor" : (r.error || "Başarısız"));
+      if (r.ok) setTimeout(() => { if (PAGES.network) PAGES.network(); }, 15000);
+    } }, d.saving_off ? "Varsayılana dön" : "Güç tasarrufunu kapat");
+    return card("Wi-Fi güç tasarrufu",
+      row("Güç tasarrufu", d.saving_off ? "Kapalı" : "Sistem varsayılanı", d.saving_off ? "ok" : "warn"),
+      row("Kopunca yeniden bağlanma", d.auto_reconnect ? "Açık" : "Kapalı", d.auto_reconnect ? "ok" : "info"),
+      h("p", { class: "muted small" }, "Panel ya da dosya paylaşımı yer yer yavaş yanıt veriyorsa güç tasarrufunu kapatın: uyuyan Wi-Fi adaptörü gelen istekleri geciktirir."),
+      h("div", { class: "acts-row" }, toggle));
+  };
+
   /* ---------- Dogrudan kablo (sunucu <-> bilgisayar) ---------- */
   window.directLinkCard = async function () {
     const d = await getJson("/api/network/direct");

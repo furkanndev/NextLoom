@@ -60,7 +60,7 @@
     if (tr && !tr.querySelector(".f-chk-th")) {
       const selAll = h("input", { type: "checkbox", "aria-label": "Tümünü seç", onchange: (e) => {
         selected.clear();
-        if (e.target.checked) curItems.forEach((it) => selected.add(it._full));
+        if (e.target.checked) curItems.forEach((it) => { if (!it.root) selected.add(it._full); });
         renderRows(curItems);
       } });
       tr.prepend(h("th", { class: "f-chk-th", style: "width:30px" }, selAll));
@@ -108,6 +108,7 @@
       const chk = h("input", {
         type: "checkbox",
         checked: selected.has(full),
+        disabled: !!it.root,
         onchange: (e) => {
           if (e.target.checked) selected.add(full);
           else selected.delete(full);
@@ -129,14 +130,14 @@
           document.createTextNode(isSearch ? full : it.name)),
         h("td", { class: "r" }, it.dir ? "" : fmtBytes(it.size)),
         h("td", { class: "r" }, fmtDate(it.mtime)),
-        h("td", { class: "acts" },
+        h("td", { class: "acts" }, ...(it.root ? [] : [
           !it.dir ? h("button", { class: "btn ghost", onclick: () => location.assign("/api/files/download?path=" + encodeURIComponent(full)) }, "İndir") : null,
           canPrev ? h("button", { class: "btn ghost", onclick: () => openPreview(full, it.name, ext) }, "Önizle") : null,
           isTxt && it.size <= 2 * 1024 * 1024 ? h("button", { class: "btn ghost", onclick: () => openTextEditor(full, it.name) }, "Düzenle") : null,
           isArch ? h("button", { class: "btn ghost", onclick: () => extractArchive(full, it.name) }, "Arşivi aç") : null,
           h("button", { class: "btn ghost", onclick: () => shareItem(full, it.name) }, "Paylaş"),
           h("button", { class: "btn ghost", onclick: () => fRename(full, it.name) }, "Adını değiştir"),
-          h("button", { class: "btn ghost danger", onclick: () => fDelete(full, it.name, it.dir) }, "Sil")));
+          h("button", { class: "btn ghost danger", onclick: () => fDelete(full, it.name, it.dir) }, "Sil")])));
     });
 
     $("#fBody").replaceChildren(...(rows.length ? rows : [h("tr", {}, h("td", { colspan: 5, class: "muted" }, isSearch ? "Eşleşen dosya yok." : "Bu klasör boş."))]));
@@ -153,7 +154,7 @@
     selected.clear();
     const parts = curPath ? curPath.split("/") : [];
     $("#crumbs").replaceChildren(
-      h("a", { onclick: () => { searchMode = false; loadFilesUpgraded(""); } }, "downloads"),
+      h("a", { onclick: () => { searchMode = false; loadFilesUpgraded(""); } }, parts[0] === "Depo" ? "Dosyalar" : "downloads"),
       ...parts.flatMap((x, i) => [" / ", h("a", { onclick: () => { searchMode = false; loadFilesUpgraded(parts.slice(0, i + 1).join("/")); } }, document.createTextNode(x))]),
     );
     $("#fMeta").textContent = `${fmtBytes(j.free)} boş / ${fmtBytes(j.total)}`;

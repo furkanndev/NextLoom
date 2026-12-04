@@ -158,8 +158,9 @@ addEventListener("hashchange", route);
 function every(fn, ms) { fn(); timers.push(setInterval(() => { if (!document.hidden) fn(); }, ms)); }
 function showVersion() {
   const el = $("#ver"); if (!el || !SERVER || !SERVER.version) return;
-  el.textContent = "NextLoom v" + SERVER.version;
-  el.title = "NextLoom sürümü: " + SERVER.version;
+  const ver = SERVER.version + (SERVER.build ? " build " + SERVER.build : "");
+  el.textContent = "NextLoom v" + ver;
+  el.title = "NextLoom sürümü: " + ver;
   el.hidden = false;
 }
 async function enter() {
@@ -790,7 +791,7 @@ async function loadFiles(p) {
   if (!r.ok) { toast("Klasör acilamadi"); return; }
   const j = await r.json(); fpath = j.path;
   const parts = fpath ? fpath.split("/") : [];
-  $("#crumbs").replaceChildren(h("a", { onclick: () => loadFiles("") }, "downloads"), ...parts.flatMap((x, i) => [" / ", h("a", { onclick: () => loadFiles(parts.slice(0, i + 1).join("/")) }, document.createTextNode(x))]));
+  $("#crumbs").replaceChildren(h("a", { onclick: () => loadFiles("") }, parts[0] === "Depo" ? "Dosyalar" : "downloads"), ...parts.flatMap((x, i) => [" / ", h("a", { onclick: () => loadFiles(parts.slice(0, i + 1).join("/")) }, document.createTextNode(x))]));
   $("#fMeta").textContent = `${fmtBytes(j.free)} boş / ${fmtBytes(j.total)}`;
   const rows = j.items.map((it) => {
     const full = (fpath ? fpath + "/" : "") + it.name;

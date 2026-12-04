@@ -18,10 +18,12 @@ HOST_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.\-]{0,100}[A-Za-z0-9])?$")
 USER_RE = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
 BACKUP_RE = re.compile(r"^(?:nextloom|homelab)-\d{8}-\d{6}\.tar\.gz$")
 SERVICE_RE = re.compile(r"^[a-z0-9_-]{1,64}$")
+SMB_USER_RE = re.compile(r"^[A-Za-z0-9._-]{1,40}$")
 APP = "nextloom/app"
 REMOTE = f"{APP}/deploy/remote"
 BACKUPS = "nextloom/backups"   # sunucuda, ana dizine gore
 DIRECT_SERVER, DIRECT_PC = "10.10.10.1", "10.10.10.2"   # directlink.sh ile ayni
+DEPO_DRIVE = "P"
 STEPS = ("connect", "update", "docker", "ip", "panel", "restore", "firewall", "verify")
 JOBS = ("update", "docker", "panel", "restore", "firewall")
 
@@ -75,6 +77,11 @@ def connect_script(t: Target, pubkey: Path) -> str:
         f'{ssh} -t {t.login} "{add_sudo}"',
         "if errorlevel 1 goto hata", "echo.", "echo TAMAM. Bu pencereyi kapatip sihirbazda Denetle'ye basin.", "pause", "exit /b 0",
         ":hata", "echo.", "echo Basarisiz oldu. Yukaridaki hatayi okuyun.", "pause", "exit /b 1", ""])
+
+
+def net_use_console(command: str) -> None:
+    """Parola sorulabilsin diye yeni konsol acar. 'start' kullanilmaz: basligi tirnaksiz gecince onu program adi sanar."""
+    subprocess.Popen(["cmd.exe", "/k", command], creationflags=NEW_CONSOLE)
 
 
 class Wizard:
@@ -397,15 +404,51 @@ class Wizard:
 
     def direct_mount(self, drive: str, share: str) -> dict:
         """Ag surucusunu kablo adresinden baglar. Samba parolasi acilan konsolda sorulur; kaydedilmez."""
-        user = self.direct_status().get("smb_user", "")
-        if not re.fullmatch(r"[A-Za-z0-9._-]{1,40}", str(user)):   # sunucudan gelir, yerel komut satirina girer
+        status = self.direct_status()
+        user = status.get("smb_user", "")
+        if not SMB_USER_RE.match(str(user)):   # sunucudan gelir, yerel komut satirina girer
             return {"ok": False, "error": "Sunucudaki Samba kullanıcısı okunamadı; Samba'nın çalıştığından emin olun."}
         if not (re.fullmatch(r"[A-Z]", drive) and re.fullmatch(r"[A-Za-z0-9._-]{1,40}", share)):
             return {"ok": False, "error": "Sürücü harfi ya da paylaşım adı geçersiz."}
-        unc = f"\\\\{DIRECT_SERVER}\\{share}"
-        subprocess.Popen(["cmd.exe", "/c", "start", "SMB", "cmd.exe", "/k",
-                          f"echo Samba parolasini yazin (kullanici {user}) & net use {drive}: /delete /y >nul 2>&1 & net use {drive}: {unc} * /user:{user} /persistent:yes"])
+        self._net_use(DIRECT_SERVER, drive, share, user, bool(status.get("depo")))
         return {"ok": True}
+
+    def _net_use(self, host: str, drive: str, share: str, user: str, depo: bool = False) -> None:
+        unc = f"\\\\{host}\\{share}"
+        before = extra = ""
+        if depo:   # ilk baglanti basariliysa calisir; ayni oturum kullanildigi icin parola yeniden sorulmaz
+            d = DEPO_DRIVE
+            if drive.upper() != d and self._depo_letter_free(host):
+                # Windows ayni sunucuya iki ayri kullaniciyla baglanmaz: eski P: baglantisi T:'den ONCE ayrilir
+                before = f" & net use {d}: /delete /y >nul 2>&1"
+                extra = f" & net use {d}: \\\\{host}\\Depo /persistent:yes || echo Depo baglanamadi: yukaridaki hatayi okuyun."
+            else:
+                extra = f" & echo {d}: harfi dolu oldugu icin Depo baglanmadi."
+        net_use_console(f"echo Samba parolasini yazin (kullanici {user}) & net use {drive}: /delete /y >nul 2>&1{before} & net use {drive}: {unc} * /user:{user} /persistent:yes"
+                        f" && (explorer {drive}:\\ & echo BAGLANDI: {drive}: surucusu acildi, bu pencereyi kapatabilirsiniz.{extra})"
+                        " || echo BAGLANAMADI: yukaridaki hatayi okuyun; parolayi kontrol edip yeniden deneyin.")
+
+    def _depo_letter_free(self, host: str) -> bool:
+        """P: bostaysa ya da zaten bu sunucunun Depo paylasimiysa True; baska bir surucuye dokunulmaz."""
+        try:
+            r = subprocess.run(["net", "use", f"{DEPO_DRIVE}:"], capture_output=True, text=True, errors="replace",
+                               stdin=subprocess.DEVNULL, timeout=15, creationflags=NO_WINDOW)
+        except (subprocess.TimeoutExpired, OSError):
+            return False
+        if r.returncode != 0:
+            return not os.path.exists(f"{DEPO_DRIVE}:\\")
+        mine = {host, DIRECT_SERVER} | ({self.target.host} if self.target else set())
+        found = re.search(r"\\\\([^\s\\]+)\\Depo\s*$", r.stdout, re.M | re.I)
+        return bool(found) and found[1] in mine
+
+    def mount(self, host: str, drive: str, share: str, fallback_user: str) -> bool:
+        """Panelin 'ag surucusu' dugmesi: kablo kuruluysa oradan, degilse ag adresinden. Kullanici adi Samba'nin kullanicisidir."""
+        status = self.direct_status() if self.target and self.target.host == host else {}
+        if status.get("on"):
+            return self.direct_mount(drive, share)["ok"]
+        user = str(status.get("smb_user", ""))
+        self._net_use(host, drive, share, user if SMB_USER_RE.match(user) else fallback_user, bool(status.get("depo")))
+        return True
 
     def firewall_rules(self) -> dict:
         r = self._ssh(["bash", f"{REMOTE}/firewall.sh", "show"], timeout=30)

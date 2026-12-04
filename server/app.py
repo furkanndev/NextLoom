@@ -27,6 +27,7 @@ from urllib.parse import quote, urlparse
 
 from aiohttp import WSMsgType, web
 
+import fileroots
 import layout
 from advparse import parse_real_mounts
 
@@ -38,11 +39,18 @@ try:
     VERSION = (BASE.parent / "VERSION").read_text(encoding="utf-8").strip() or "?"
 except OSError:
     VERSION = "?"
+try:   # derleme numarasi yalnizca kurulum paketinden gelir; depodan kurulumda yoktur
+    BUILD = (BASE.parent / "BUILD").read_text(encoding="utf-8").strip()
+except OSError:
+    BUILD = ""
 FILES_ROOT = Path(os.environ.get("HLP_FILES") or LAYOUT.downloads).resolve()
 try:
     FILES_ROOT.mkdir(parents=True, exist_ok=True)
 except OSError:
     pass
+# depo diski dosya yoneticisinde "Depo" klasoru olarak gorunur (HLP_FILES ile calisan testlerde yalnizca istenirse)
+_DEPOT = os.environ.get("HLP_DEPO") or ("" if os.environ.get("HLP_FILES") else "/depo")
+ROOTS = fileroots.Roots(FILES_ROOT, Path(_DEPOT) if _DEPOT else None)
 HOST = os.environ.get("HLP_HOST", "127.0.0.1")
 PORT = int(os.environ.get("HLP_PORT", "8765"))
 VNC_ADDR = ("127.0.0.1", int(os.environ.get("HLP_VNC_PORT", "5900")))
@@ -439,7 +447,7 @@ async def code_watch(app):
     Servis/uygulama adlari kodda durdugu icin, dosyalar kopyalaninca eski surec eski adi gostermeye devam ederdi.
     Cikis kodu sifirdan farkli: systemd (Restart=on-failure) sureci yeniden acar."""
     def snap():
-        files = list(Path(__file__).resolve().parent.glob("*.py")) + [BASE.parent / "VERSION"]
+        files = list(Path(__file__).resolve().parent.glob("*.py")) + [BASE.parent / "VERSION", BASE.parent / "BUILD"]
         out = {}
         for f in files:
             try:
@@ -642,7 +650,7 @@ async def api_info(request):
         "desktop": vnc or any(have(x) for x in ("lightdm", "gdm3", "sddm", "lxdm", "x11vnc", "Xorg")) or Path("/usr/sbin/lightdm").exists(),
     }
     return web.json_response({
-        "hostname": socket.gethostname(), "version": VERSION, "kernel": kernel.release, "vnc": vnc, "os": osname, "ip": lan, "user": os.environ.get("USER") or Path.home().name,
+        "hostname": socket.gethostname(), "version": VERSION, "build": BUILD, "kernel": kernel.release, "vnc": vnc, "os": osname, "ip": lan, "user": os.environ.get("USER") or Path.home().name,
         "containers": len(ps), "running": sum(1 for c in ps if c.get("State") == "running"), "caps": caps,
     })
 
@@ -757,11 +765,8 @@ async def ws_vnc(request):
 
 # ---------------------------------------------------------------- dosya yoneticisi
 def safe(rel: str, *, parent_only=False) -> Path:
-    rel = (rel or "").lstrip("/")
-    p = FILES_ROOT / rel
-    target = p.parent if parent_only else p
-    real = Path(os.path.realpath(target))
-    if real != FILES_ROOT and FILES_ROOT not in real.parents:
+    p = ROOTS.safe(rel, parent_only=parent_only)
+    if p is None:
         raise web.HTTPForbidden(text="yol dışında")
     return p
 
@@ -771,15 +776,20 @@ async def api_files(request):
     if not p.is_dir():
         raise web.HTTPNotFound()
     items = []
+    depot = ROOTS.depot()
     for e in os.scandir(p):
+        if p == depot and e.name == "lost+found":   # yalnizca root okuyabilir
+            continue
         try:
             s = e.stat()
             items.append({"name": e.name, "dir": e.is_dir(), "size": s.st_size, "mtime": int(s.st_mtime)})
         except OSError:
             pass
     items.sort(key=lambda x: (not x["dir"], x["name"].lower()))
-    du = shutil.disk_usage(FILES_ROOT)
-    return web.json_response({"path": str(p.relative_to(FILES_ROOT)) if p != FILES_ROOT else "", "items": items,
+    if depot and p == FILES_ROOT:
+        items.insert(0, {"name": fileroots.NAME, "dir": True, "size": 0, "mtime": int(depot.stat().st_mtime), "root": True})
+    du = shutil.disk_usage(ROOTS.base(p))
+    return web.json_response({"path": ROOTS.rel(p), "items": items,
                               "free": du.free, "total": du.total})
 
 
@@ -802,14 +812,14 @@ async def api_upload(request):
             if not name or name in (".", ".."):
                 continue
             dest = d / name
-            safe(str(dest.relative_to(FILES_ROOT)), parent_only=True)
+            safe(ROOTS.rel(dest), parent_only=True)
             tmp = dest.with_name(dest.name + ".part")
             with open(tmp, "wb") as f:
                 while chunk := await part.read_chunk(1 << 20):
                     f.write(chunk)
             tmp.replace(dest)
             saved.append(name)
-            audit(request, "dosya.yukle", str(dest.relative_to(FILES_ROOT)))
+            audit(request, "dosya.yukle", ROOTS.rel(dest))
     return web.json_response({"ok": True, "saved": saved})
 
 
@@ -823,8 +833,8 @@ async def api_file_op(request):
         safe(rel).mkdir(exist_ok=False)
     elif op == "delete":
         p = safe(rel, parent_only=True)
-        t = FILES_ROOT / rel.lstrip("/")
-        if t == FILES_ROOT:
+        t = ROOTS.join(rel)[1]
+        if ROOTS.is_root(t):
             raise web.HTTPForbidden()
         if t.is_symlink() or t.is_file():
             t.unlink()
@@ -837,8 +847,8 @@ async def api_file_op(request):
         new = os.path.basename(body.get("to", ""))
         if not new or new in (".", ".."):
             raise web.HTTPBadRequest()
-        src = FILES_ROOT / rel.lstrip("/")
-        if not src.exists() or src == FILES_ROOT:
+        src = ROOTS.join(rel)[1]
+        if not src.exists() or ROOTS.is_root(src):
             raise web.HTTPNotFound()
         dst = src.with_name(new)
         if dst.exists():

@@ -244,7 +244,7 @@ const GUIDES = [
   { id: "hesap", title: "Hesap yönetimi: parola ve kullanıcı adı", tags: "kullanıcı adı parola değiştir usermod hesap",
     blocks: [
       P("Ayarlar sayfasında üç parola değiştirilebilir: panel parolası, sunucu kullanıcısının parolası (SSH/RDP/Cockpit) ve Samba parolası. Her biri panel parolanızla yeniden doğrulama ister."),
-      L(["Panel parolası değişince diğer tüm oturumlar kapatılır.", "Sunucu parolası 'chpasswd' ile değiştirilir; parola komut satırında görünmez.", "Samba parolası .env dosyasına yazılır ve Samba yeniden oluşturulur; Windows'ta sürücüyü yeniden bağlayın."]),
+      L(["Panel parolası değişince diğer tüm oturumlar kapatılır.", "Sunucu parolası 'chpasswd' ile değiştirilir; parola komut satırında görünmez.", "Samba parolası .env dosyasına yazılır; Samba kullanıcı adı ve depo diski paylaşımı Ayarlar > Samba ağ paylaşımı kartından değişir. İkisinde de Samba yeniden oluşturulur; Windows'ta sürücüyü yeniden bağlayın."]),
       HH("Kullanıcı adı neden panelden değişmiyor?"),
       P("Sunucu kullanıcı adı birçok yerde sabittir: panelin systemd servisi, otomatik giriş, Docker dosya yolları, Samba kullanıcısı ve masaüstü uygulamasının SSH ayarı. Çalışan bir kullanıcının adını çalışırken değiştirmek (usermod) başarısız olur çünkü panel o kullanıcı olarak çalışır."),
       HH("Güvenli yol: yeni yönetici hesabı açmak"),

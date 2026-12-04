@@ -98,6 +98,9 @@ CATALOG = [
     {"id": "chartfools", "name": "ChartFools", "category": "Finans", "ram": 250, "internal": 3100, "custom": "chartfools", "image": "chartfools:local",
      "desc": "Kripto, döviz, altın, BIST ve ABD borsası için maliyet ve kâr/zarar takibi yapan portföy uygulaması. Kaynak koddan sunucuda derlenir (ilk kurulum birkaç dakika sürer). Veritabanı 'data' klasöründe durur.",
      "first": "Giriş/parola yoktur: yalnızca yerel ağınızdan kullanın. Mevcut veriyi taşımak için kurulumdan önce portfolio.db dosyasını apps/chartfools/data klasörüne koyun.", "volumes": []},
+    {"id": "stashnode", "name": "StashNode", "category": "Medya", "ram": 200, "internal": 8484, "custom": "stashnode", "image": "stashnode:local",
+     "desc": "Instagram, X ve TikTok video ve fotoğraflarını telefondan gönderdiğiniz bağlantıyla indirir; dosyalar indirilenler klasöründeki StashNode altına kaydedilir. Kaynak koddan sunucuda derlenir.",
+     "first": "iPhone Kestirmeler adresine bu sayfadaki HTTPS adresini yazın (telefona kök sertifika kurulu olmalı). İsterseniz apps/stashnode/.env dosyasına API_KEY yazıp o klasörde 'docker compose -p hlapp-stashnode up -d' çalıştırın (yalnızca yeniden başlatmak yetmez).", "volumes": [], "mkdir": ["{media}/StashNode"]},
 ]
 BY_ID = {a["id"]: a for a in CATALOG}
 
@@ -158,6 +161,23 @@ CHARTFOOLS_COMPOSE = (
 )
 
 
+STASHNODE_COMPOSE = (
+    "services:\n"
+    "  stashnode:\n"
+    "    container_name: hlapp-stashnode\n"
+    "    build:\n      context: @SRC@\n"
+    "    image: stashnode:local\n"
+    "    environment:\n      - PUID=@UID@\n      - PGID=@GID@\n      - TZ=Europe/Istanbul\n      - API_KEY=${API_KEY:-}\n"
+    "    volumes:\n      - \"@MEDIA@:/app/downloads\"\n      - ./data/config:/app/config\n      - ./data/db:/app/data\n"
+    "    ports:\n"
+    '      - "127.0.0.1:@HOSTPORT@:8484"\n'
+    "    mem_limit: 512m\n"
+    "    restart: unless-stopped\n" + IMMICH_LOG
+)
+# kaynaktan derlenen uygulamalar: kod services/sources/<id> altinda durur ve yedege girer
+SOURCE_APPS = {"chartfools": CHARTFOOLS_COMPOSE, "stashnode": STASHNODE_COMPOSE}
+
+
 async def is_rotational(path: Path) -> bool:
     """Veri klasorunun bulundugu disk donen (HDD) mi? Bilinmiyorsa False."""
     rc, out = await F.sh("df", "--output=source", str(path), timeout=5)
@@ -183,11 +203,14 @@ def read_env(p: Path) -> dict:
 async def write_custom(a: dict, hostport: int, d: Path, library: Path):
     """Cok konteynerli uygulamanin compose + .env dosyalarini yazar. Var olan .env'e (ozellikle DB parolasina) dokunmaz:
     kaldir-sonra-yeniden-kur akisinda veritabani parolasi degisirse mevcut veritabani acilmaz."""
-    if a["custom"] == "chartfools":
-        src = F.EV / "sources" / "chartfools"
+    if a["custom"] in SOURCE_APPS:
+        src = F.EV / "sources" / a["custom"]
         if not (src / "Dockerfile").exists():
             raise RuntimeError(f"Kaynak kod bulunamadı: {src}")
-        (d / "docker-compose.yml").write_text(CHARTFOOLS_COMPOSE.replace("@HOSTPORT@", str(hostport)).replace("@SRC@", str(src)))
+        text = SOURCE_APPS[a["custom"]]
+        for mark, value in (("@HOSTPORT@", hostport), ("@SRC@", src), ("@MEDIA@", F.DOWNLOADS / "StashNode"), ("@UID@", os.getuid()), ("@GID@", os.getgid())):
+            text = text.replace(mark, str(value))
+        (d / "docker-compose.yml").write_text(text)
         return
     (d / "docker-compose.yml").write_text(IMMICH_COMPOSE.replace("@HOSTPORT@", str(hostport)))
     envp = d / ".env"
@@ -242,11 +265,12 @@ def backup_plan(core) -> list:
             continue
         paths = [p for p in (d / "docker-compose.yml", d / ".env", d / "data") if p.exists()]
         extra = []   # durdurmadan kopyalanabilen ek dosyalar
-        if a.get("custom") == "chartfools" and (F.EV / "sources" / "chartfools").exists():
-            extra.append(F.EV / "sources" / "chartfools")   # derleme kaynagi: yeni sunucuda imaj bundan yeniden derlenir
+        if a.get("custom") in SOURCE_APPS and (F.EV / "sources" / aid).exists():
+            extra.append(F.EV / "sources" / aid)   # derleme kaynagi: yeni sunucuda imaj bundan yeniden derlenir
         skipped = []
         if a.get("custom") == "immich":
             skipped.append(str(F.PHOTOS))
+        skipped += [x.format(media=F.DOWNLOADS) for x in a.get("mkdir", []) if a.get("custom") in SOURCE_APPS]
         skipped += sorted({str(Path(v.split(":")[0].format(data="", media=F.DOWNLOADS))) for v in a.get("volumes", []) if "{media}" in v})
         out.append({"id": aid, "name": a["name"], "dir": d, "paths": paths, "extra": extra, "skipped": skipped,
                     "stop": bool(a.get("volumes") or a.get("custom")) and (d / "data").exists()})

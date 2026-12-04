@@ -203,7 +203,8 @@ async function netLoad() {
   ];
   const lanCard = window.lanDevicesCard ? await window.lanDevicesCard() : null;
   const direct = window.directLinkCard ? await window.directLinkCard() : null;
-  $("#netBody").replaceChildren(...[h("div", { class: "grid2" }, ...[...cards, direct].filter(Boolean)), lanCard].filter(Boolean));
+  const power = window.wifiPowerCard ? await window.wifiPowerCard() : null;
+  $("#netBody").replaceChildren(...[h("div", { class: "grid2" }, ...[...cards.slice(0, 2), power, ...cards.slice(2), direct].filter(Boolean)), lanCard].filter(Boolean));
 }
 
 /* ---------- Yedekler ---------- */
@@ -403,7 +404,7 @@ async function bkInspect(name, dkey = "") {
 const AUDIT_LABELS = { "giris.basarili": "Giriş yapıldı", "giris.basarisiz": "Başarısız giriş", cikis: "Çıkış yapıldı", "servis.start": "Servis başlatıldı", "servis.stop": "Servis durduruldu",
   "servis.restart": "Servis yeniden başlatıldı", "guc.reboot": "Sunucu yeniden başlatıldı", "guc.poweroff": "Sunucu kapatıldı", "dosya.yukle": "Dosya yüklendi", "dosya.mkdir": "Klasör oluşturuldu",
   "dosya.delete": "Silindi", "dosya.rename": "Yeniden adlandırıldı", "ayar.panel_parolasi": "Panel parolası değişti", "ayar.linux_parolasi": "Sunucu kullanıcı parolası değişti",
-  "ayar.samba_parolasi": "Samba parolası değişti", "ayar.oturumlar_kapatildi": "Diğer oturumlar kapatıldı", "ayar.oturum_kapatildi": "Bir oturum kapatıldı", "ayar.servis_parolasi": "Servis parolası değişti", "yedek.olusturuldu": "Yedek alındı", "yedek.silindi": "Yedek silindi",
+  "ayar.samba_parolasi": "Samba parolası değişti", "ayar.samba": "Samba ayarları değişti", "ayar.oturumlar_kapatildi": "Diğer oturumlar kapatıldı", "ayar.oturum_kapatildi": "Bir oturum kapatıldı", "ayar.servis_parolasi": "Servis parolası değişti", "yedek.olusturuldu": "Yedek alındı", "yedek.silindi": "Yedek silindi",
   "yedek.indirme_izni": "Yedek indirme izni", "yedek.ayar": "Yedek ayarı", "yedek.hata": "Yedek hatası", "docker.temizlik": "Docker temizliği",
   "sistem.start": "Sistem servisi başlatıldı", "sistem.stop": "Sistem servisi durduruldu", "sistem.restart": "Sistem servisi yeniden başlatıldı", "sistem.enable": "Servis açılışa eklendi", "sistem.disable": "Servis açılıştan çıkarıldı",
   "guc.zamanla": "Zamanlı güç işlemi", "guc.zamanlama_iptal": "Zamanlı güç işlemi iptal",
@@ -421,7 +422,7 @@ const AUDIT_LABELS = { "giris.basarili": "Giriş yapıldı", "giris.basarisiz": 
   "dosya.duzenle": "Dosya düzenlendi", "dosya.move": "Dosya taşındı", "dosya.copy": "Dosya kopyalandı", "dosya.toplu_sil": "Toplu silme", "dosya.arsiv_ac": "Arşiv çıkarıldı",
   "dosya.paylas": "Dosya paylaşım bağlantısı", "dosya.paylas_iptal": "Paylaşım iptal edildi", "servis.kabuk": "Konteyner kabuğu açıldı", "servis.geri_al": "Servis önceki sürüme döndü",
   "docker.volume_sil": "Docker volume silindi", "katalog.ozel_kur": "Özel uygulama kuruldu", "katalog.ozel_kaldir": "Özel uygulama kaldırıldı",
-  "ag.alan_adi_ekle": "Yerel alan adı eklendi", "ag.alan_adi_sil": "Yerel alan adı silindi", "ag.cihaz_etiket": "Ağ cihazı etiketlendi", "ag.cihaz_sil": "Ağ cihazı silindi", "ag.cihaz_temizle": "Çevrimdışı ağ cihazları temizlendi", "ag.cihaz_geri_yukle": "Gizli ağ cihazları geri yüklendi", "ag.wol": "Wake-on-LAN paketi",
+  "ag.alan_adi_ekle": "Yerel alan adı eklendi", "ag.alan_adi_sil": "Yerel alan adı silindi", "ag.cihaz_etiket": "Ağ cihazı etiketlendi", "ag.cihaz_sil": "Ağ cihazı silindi", "ag.cihaz_temizle": "Çevrimdışı ağ cihazları temizlendi", "ag.cihaz_geri_yukle": "Gizli ağ cihazları geri yüklendi", "ag.wol": "Wake-on-LAN paketi", "ag.wifi_guc": "Wi-Fi güç tasarrufu",
   "guvenlik.ssh_anahtar_ekle": "SSH anahtarı eklendi", "guvenlik.ssh_anahtar_sil": "SSH anahtarı silindi", "yedek.sifreleme": "Yedek şifreleme ayarı",
   "yedek.anahtar_indir": "Yedek şifreleme anahtarı indirildi", "yedek.medya_ayar": "Medya eşitleme ayarı", "yedek.medya_esitle": "Medya eşitleme tamamlandı", "yedek.yukle": "Yedek yüklendi", "yedek.tasima": "Yedekten tam geri yükleme", "sunucu.anahtar": "Sunucu durum anahtarı güncellendi" };
 PAGES.audit = async () => {
@@ -460,10 +461,30 @@ PAGES.settings = async () => {
 
   const rev = h("button", { class: "btn", onclick: async () => { const r = await postJson("/api/settings/revoke-sessions", {}); toast(r.ok ? r.closed + " oturum kapatıldı" : "Başarısız"); PAGES.settings(); } }, "Diğer oturumları kapat");
 
+  // samba: kullanici adi ve depo paylasimi (parola Servisler sayfasindan degisir)
+  const smb = await getJson("/api/settings/samba") || {};
+  let smbCard = null;
+  if (smb.available) {
+    const [l6, su] = field("Samba kullanıcı adı", "text", "");
+    su.value = smb.user;
+    const depo = h("input", { type: "checkbox", checked: smb.depo });
+    const [l7, sp] = field("Panel parolası (doğrulama)", "password", "", "current-password");
+    const m3 = msg();
+    const b3 = h("button", { class: "btn primary", type: "button", onclick: async () => {
+      m3.textContent = ""; b3.disabled = true; toast("Samba yeniden oluşturuluyor...");
+      const r = await postJson("/api/settings/samba", { panel_password: sp.value, user: su.value.trim(), depo: depo.checked });
+      b3.disabled = false;
+      if (r.ok) { toast("Samba ayarları kaydedildi"); sp.value = ""; } else m3.textContent = r.error || "Başarısız.";
+    } }, "Samba ayarlarını kaydet");
+    smbCard = card("Samba ağ paylaşımı", h("p", { class: "muted small" }, "Samba yeniden oluşturulur ve açık ağ bağlantıları kopar; Windows'ta sürücüyü yeniden bağlayın. Depo paylaşımından silinen dosya geri gelmez."),
+      l6, smb.depo_available ? h("label", { class: "inline" }, depo, " Depo diskini paylaş") : null, l7, m3, b3);
+  }
+
   $("#setBody").replaceChildren(h("div", { class: "grid2" },
     card("Panel parolası", h("p", { class: "muted small" }, "Panele girişte kullandığınız parola. Değişince diğer tüm oturumlar kapanır."), l1, l2, l3, m1, b1),
     card("Sunucu kullanıcı parolası", h("p", { class: "muted small" }, `Kullanıcı: ${info.linux_user || "-"}. SSH, Uzak Masaüstü (RDP) ve Cockpit girişi için geçerlidir.`), l4, l5, m2, b2,
       h("p", { class: "muted small" }, "Kullanıcı adı panelden değiştirilemez: panel, otomatik giriş, Samba ve Docker yolları bu ada bağlıdır. Güvenli adımlar için Yardım > Hesap yönetimi bölümüne bakın.")),
+    smbCard,
     card("Oturumlar", row("Açık oturum sayısı", String(info.sessions ?? "-")), ...sessionRows(info.session_list || []), h("p", { class: "muted small" }, "Oturumlar 12 saat sonra kendiliğinden kapanır. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve panel parolasını değiştirin."), rev),
     window.totpCard ? await window.totpCard() : null,
     await certCard(),
@@ -475,6 +496,7 @@ PAGES.settings = async () => {
 const SET_SUB = () => Object.fromEntries(Object.entries({
   "Panel parolası": T("Panele giriş parolanızı değiştirin", "Change the password you use to log in to the panel"),
   "Sunucu kullanıcı parolası": T("SSH, Uzak Masaüstü ve Cockpit girişi", "SSH, Remote Desktop and Cockpit login"),
+  "Samba ağ paylaşımı": T("Kullanıcı adı ve depo diski paylaşımı", "Username and depot disk share"),
   "Oturumlar": T("Panele giren cihazlar; tanımadığınızı kapatın", "Devices logged in to the panel; close any you do not know"),
   "İki faktörlü doğrulama (2FA / TOTP)": T("Authenticator uygulamasıyla 6 haneli ek doğrulama", "6-digit authenticator verification on login"),
   "Cihaza sertifika kur (Android / iPhone)": T("Telefondaki 'bağlantı gizli değil' uyarısını kaldırır", "Removes the 'connection is not private' warning on a phone"),
