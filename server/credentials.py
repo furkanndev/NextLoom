@@ -154,6 +154,24 @@ def register(app, core):
         F.save_settings(core, s)
         return web.json_response({"ok": True})
 
+    # ---- diger sayfalardaki kartlarin sirasi (sayfa basina anahtar listesi)
+    pages = ("stats", "overview", "monitors", "network", "system", "servers")
+
+    async def cards_get(request):
+        return web.json_response({"orders": F.settings(core).get("card_order", {})})
+
+    async def cards_set(request):
+        b = await request.json()
+        page, order = (b.get("page"), b.get("order")) if isinstance(b, dict) else (None, None)
+        if page not in pages or not isinstance(order, list) or len(order) > 200 or not all(isinstance(x, str) and 0 < len(x) <= 120 for x in order):
+            return F.bad("Geçersiz sıralama.")
+        s = F.settings(core)
+        s["card_order"] = {**s.get("card_order", {}), page: order}
+        F.save_settings(core, s)
+        return web.json_response({"ok": True})
+
+    r.add_get("/api/cardorder", cards_get)
+    r.add_post("/api/cardorder", cards_set)
     r.add_get("/api/svcorder", order_get)
     r.add_post("/api/svcorder", order_set)
     r.add_get("/ca.crt", ca_download)

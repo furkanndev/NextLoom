@@ -189,7 +189,7 @@ function updateStats(list) {
     let e = statEls.get(k);
     if (!e) {
       const val = h("span", { class: "num" }), subEl = h("small", {}), bar = h("i", {});
-      const root = h("div", { class: "stat", style: `--i:${i}` }, h("div", { class: "k" }, k), h("div", { class: "v" }, val, subEl), h("div", { class: "bar" }, bar));
+      const root = h("div", { class: "stat", style: `--i:${i}`, "data-ord": k }, h("div", { class: "k" }, k), h("div", { class: "v" }, val, subEl), h("div", { class: "bar" }, bar));
       e = { root, val, subEl, bar, last: null }; statEls.set(k, e); box.append(root);
     }
     tweenText(e, v);
@@ -197,6 +197,7 @@ function updateStats(list) {
     e.bar.parentElement.hidden = pct == null;
     if (pct != null) { e.bar.style.width = Math.min(100, pct) + "%"; e.bar.className = pct > 90 ? "bad" : pct > 75 ? "warn" : ""; }
   });
+  cardOrder.apply(box);
 }
 // liste ilk cizildiginde kartlar sirayla belirir; sonraki yenilemelerde animasyon tekrarlanmaz
 function markSeen(el) {
@@ -206,7 +207,7 @@ function markSeen(el) {
   setTimeout(() => el.classList.remove("enter"), 1600);
 }
 let bbEvents = [];
-function showOverview() { every(loadOverview, 5000); every(loadSummary, 10000); every(() => PAGES.loadAlerts && PAGES.loadAlerts(), 15000); every(loadBbBanner, 60000); }
+function showOverview() { cardOrder.apply($("#ovCards")); every(loadOverview, 5000); every(loadSummary, 10000); every(() => PAGES.loadAlerts && PAGES.loadAlerts(), 15000); every(loadBbBanner, 60000); }
 async function loadBbBanner() {
   const el = $("#bbBanner"); if (!el) return;
   let seen = Math.floor(Date.now() / 1000) - 86400;

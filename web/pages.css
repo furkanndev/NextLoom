@@ -71,6 +71,13 @@ code.fp { display: block; font: 11px/1.5 ui-monospace, Consolas, monospace; word
 .pwtoggle:hover { color: var(--text); }
 #svcGrid > .svc[draggable="true"] { cursor: grab; }
 #svcGrid > .svc.dragging { opacity: .45; outline: 2px dashed var(--accent); }
+/* surukle-birak ile siralanan kartlar: satirlar her sirada bosluksuz dolar */
+.reorder { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
+.reorder > * { flex: 1 1 340px; min-width: min(340px, 100%); max-width: 100%; margin: 0; }
+.reorder > .wide { flex-basis: 100%; }
+.reorder > * > .card { height: 100%; margin: 0; }
+[data-reorder] > .stat, [data-reorder] > [data-ord] :is(h3, .sect-head, .svc-top) { cursor: grab; }
+[data-reorder] > .dragging { opacity: .45; outline: 2px dashed var(--accent); }
 
 .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; margin-bottom: 6px; background: var(--panel2); border-radius: 10px; }
 .tab { font: inherit; display: grid; gap: 1px; text-align: center; padding: 7px 6px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; }

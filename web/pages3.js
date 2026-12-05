@@ -21,7 +21,7 @@ async function srvLoad() {
         srvLoad();
       } }, "Yenile"))) : null;
 
-  const me = h("div", { class: "card srv", style: "--i:0" },
+  const me = h("div", { class: "card srv", style: "--i:0", "data-ord": "local" },
     h("div", { class: "svc-top" }, h("div", { class: "ava", style: "background:#2563eb" }, iconSvg("servers", 20)),
       h("div", { class: "grow" }, h("b", { class: "ell" }, document.createTextNode(SERVER.hostname || "-")), h("span", { class: "muted ell" }, [SERVER.os, SERVER.ip].filter(Boolean).join(" · "))),
       h("span", { class: "state" }, h("span", { class: "dot on" }), "Bu sunucu")),
@@ -49,7 +49,7 @@ async function srvLoad() {
       sum.temp != null ? h("span", {}, `${Math.round(sum.temp)} °C`) : null,
       sum.containers_total != null ? h("span", {}, `${sum.containers_running}/${sum.containers_total} Docker`) : null,
       sum.alerts_count ? h("span", { class: "warn-t" }, `${sum.alerts_count} uyarı`) : null) : null;
-    return h("div", { class: "card srv", style: `--i:${i + 1}` },
+    return h("div", { class: "card srv", style: `--i:${i + 1}`, "data-ord": s.id },
       h("div", { class: "svc-top" }, h("div", { class: "ava", style: `background:${s.ok ? "#16a34a" : "#dc2626"}` }, iconSvg("servers", 20)),
         h("div", { class: "grow", title: s.url }, h("b", { class: "ell" }, document.createTextNode(s.name)), h("span", { class: "muted ell" }, s.url)),
         h("span", { class: "state" }, h("span", { class: "dot " + (s.ok ? "on" : "bad") }), s.ok ? "çevrimiçi" : "yanıt yok")),
@@ -63,9 +63,11 @@ async function srvLoad() {
   });
 
   $("#srvMeta").textContent = `${j.servers.filter((s) => s.ok).length + 1} / ${j.servers.length + 1} çevrimiçi`;
+  if (cardOrder.busy()) return;   // surukleme sirasinda liste yenilenmesin
   $("#srvBody").replaceChildren(
     h("div", { class: "callout note" }, h("b", {}, "Bilgi"), h("span", {}, "Her sunucu kendi panelini çalıştırır (Yardım > Başka bir sunucuya kurulum). Buraya diğer panellerin adresini eklersiniz; panel yalnızca ayakta olup olmadığını (ve durum anahtarı verilirse temel sağlık özetini) yoklar.")),
-    h("div", { class: "cards" }, me, ...others));
+    h("div", { class: "cards", "data-reorder": "servers" }, me, ...others));
+  await cardOrder.apply($("#srvBody .cards"));
   markSeen($("#srvBody .cards"));
 }
 $("#srvAdd").onclick = async () => {

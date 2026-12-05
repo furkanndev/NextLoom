@@ -210,7 +210,12 @@ async function netLoad() {
   const lanCard = window.lanDevicesCard ? await window.lanDevicesCard() : null;
   const direct = window.directLinkCard ? await window.directLinkCard() : null;
   const power = window.wifiPowerCard ? await window.wifiPowerCard() : null;
-  $("#netBody").replaceChildren(...[h("div", { class: "grid2" }, ...[...cards.slice(0, 2), power, ...cards.slice(2), direct].filter(Boolean)), lanCard].filter(Boolean));
+  const keyed = [[cards[0], "health"], [cards[1], "wifi"], [power, "wifipower"], [cards[2], "events"], [cards[3], "ifaces"], [cards[4], "tailscale"], [direct, "direct"], [lanCard, "lan"]].filter(([node]) => node);
+  for (const [node, key] of keyed) node.dataset.ord = key;
+  if (lanCard) lanCard.classList.add("wide");
+  const grid = h("div", { class: "reorder", "data-reorder": "network" }, ...keyed.map(([node]) => node));
+  $("#netBody").replaceChildren(grid);
+  await cardOrder.apply(grid);
 }
 
 /* ---------- Yedekler ---------- */

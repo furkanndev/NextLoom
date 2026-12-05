@@ -201,29 +201,28 @@ async function sysLoad() {
   };
   const hwCardNode = window.hwPowerCard ? await window.hwPowerCard(() => sysLoad()) : null;
   const journalNode = window.journalExplorerCard ? window.journalExplorerCard() : null;
+  const ord = (key, node, wide) => { if (node) { node.dataset.ord = key; if (wide) node.classList.add("wide"); } return node; };
+  let grid;
   $("#sysBody").replaceChildren(
     s.failed.length ? h("div", { class: "alert bad" }, h("span", { class: "dot bad" }), h("b", {}, "Başarısız systemd servisleri"), h("span", { class: "muted" }, s.failed.join(", "))) : null,
     s.reboot_required ? h("div", { class: "alert warn" }, h("span", { class: "dot bad" }), h("b", {}, "Yeniden başlatma gerekli"), h("span", { class: "muted" }, "Güncellemeler için sunucunun yeniden başlatılması gerekiyor.")) : null,
-    h("div", { class: "grid2" },
-      card("Sistem servisleri", ...s.units.map(unitRow)),
-      hwCardNode || card("Güç ve batarya",
+    grid = h("div", { class: "reorder", "data-reorder": "system" }, ...[
+      ord("units", card("Sistem servisleri", ...s.units.map(unitRow))),
+      ord("power", hwCardNode || card("Güç ve batarya",
         ac ? row("Şebeke (AC)", ac.online ? "Bağlı" : "Bağlı değil", ac.online ? "ok" : "warn") : null,
         bat ? row("Pil", `%${bat.pct} · ${({ Charging: "Şarj oluyor", Discharging: "Boşalıyor", Full: "Dolu" })[bat.status] || bat.status}`, bat.status === "Discharging" ? "warn" : "ok") : null,
         !ac && !bat ? h("p", { class: "muted" }, "Güç bilgisi okunamadı.") : null,
         s.scheduled ? h("p", { class: "muted small" }, "Zamanlanmış işlem var: ayrıntı Ayarlar > Güç bölümünde.") : null,
-        h("p", { class: "muted small" }, "Sunucu dizüstü bilgisayar olduğu için elektrik kesilirse pille çalışmaya devam eder; pil boşalırken uyarı için Çalışma Durumu'na bir izleme ekleyebilirsiniz.")),
-      card("Dinlenen portlar", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Port", "Adres", "Süreç adı", ""].map((x) => h("th", {}, x)))),
+        h("p", { class: "muted small" }, "Sunucu dizüstü bilgisayar olduğu için elektrik kesilirse pille çalışmaya devam eder; pil boşalırken uyarı için Çalışma Durumu'na bir izleme ekleyebilirsiniz."))),
+      ord("ports", card("Dinlenen portlar", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Port", "Adres", "Süreç adı", ""].map((x) => h("th", {}, x)))),
         h("tbody", {}, ...ports.map((p) => h("tr", {}, h("td", {}, p.port), h("td", {}, p.host), h("td", {}, p.proc || "-"), h("td", {}, badge(p.public ? "warn" : "ok", p.public ? "Dışa açık" : "Yalnız bu makine"))))))),
-        h("p", { class: "muted small" }, "'Dışa açık' olanlar ağdaki diğer cihazlardan görülebilir. Beklemediğiniz bir port görürseniz Güvenlik sayfasına bakın.")),
-      null),
-    h("div", { class: "grid2" },
-      card("En çok kaynak kullananlar", h("p", { class: "muted" }, "Canlı işlem listesi, servis gruplaması ve geçmiş yavaşlama kayıtları Görevler sayfasına taşındı."),
-        h("a", { class: "btn small", href: "#tasks" }, "Tüm işlemler için Görevler →"))),
-    h("div", { class: "grid2" },
-      card("Diskler", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Bağlantı noktası", "Tür", "Boyut", "Kullanılan", "Doluluk"].map((x) => h("th", {}, x)))),
+        h("p", { class: "muted small" }, "'Dışa açık' olanlar ağdaki diğer cihazlardan görülebilir. Beklemediğiniz bir port görürseniz Güvenlik sayfasına bakın."))),
+      ord("top", card("En çok kaynak kullananlar", h("p", { class: "muted" }, "Canlı işlem listesi, servis gruplaması ve geçmiş yavaşlama kayıtları Görevler sayfasına taşındı."),
+        h("a", { class: "btn small", href: "#tasks" }, "Tüm işlemler için Görevler →")), true),
+      ord("disks", card("Diskler", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Bağlantı noktası", "Tür", "Boyut", "Kullanılan", "Doluluk"].map((x) => h("th", {}, x)))),
         h("tbody", {}, ...s.disks.map((d) => h("tr", {}, h("td", {}, d.mount), h("td", {}, d.type), h("td", {}, d.size), h("td", {}, d.used), h("td", {}, d.pct)))))),
-        h("p", { class: "muted small" }, "Fiziksel sürücüler: " + (s.drives.map((d) => `${d.name} ${d.size} ${d.rota ? "(mekanik)" : "(SSD)"} ${d.model}`).join("; ") || "-"))),
-      card("Disk sağlığı (SMART)", sm.installed
+        h("p", { class: "muted small" }, "Fiziksel sürücüler: " + (s.drives.map((d) => `${d.name} ${d.size} ${d.rota ? "(mekanik)" : "(SSD)"} ${d.model}`).join("; ") || "-")))),
+      ord("smart", card("Disk sağlığı (SMART)", sm.installed
         ? (sm.drives.length ? sm.drives.map((d) => h("div", { class: "check" },
             h("div", { class: "grow" },
               h("b", {}, "/dev/" + d.name), " ",
@@ -241,11 +240,11 @@ async function sysLoad() {
               h("button", { class: "btn small ghost", onclick: () => runSmartTest(d.name, "long") }, "Uzun test")))) : h("p", { class: "muted" }, "Sürücü bulunamadı."))
         : [h("p", { class: "muted" }, "SMART araçları kurulu değil. Mekanik disk ömrünü izlemek için kurmanız önerilir."), h("button", { class: "btn small", onclick: () => { window.__termPrefill = "sudo apt install -y smartmontools"; location.hash = "#terminal"; } }, "Kurulum komutunu terminale yaz")],
         h("p", { class: "muted small" }, "Mekanik disklerde 'yeniden eşlenen sektör' sayısı artıyorsa disk ölüyor demektir; hemen yedek alın."))),
-    journalNode,
-    card("Son açılış/kapanışlar", h("pre", { class: "log small" }, s.boots.join("\n") || "-")),
-    h("div", { class: "grid2" },
-      h("div", { id: "sysDiskBox" }, card("Yer kaplayanlar", h("p", { class: "muted" }, "Yükleniyor..."))),
-      h("div", { id: "sysTimersBox" }, card("Zamanlanmış görevler", h("p", { class: "muted" }, "Yükleniyor...")))));
+      ord("journal", journalNode, true),
+      ord("boots", card("Son açılış/kapanışlar", h("pre", { class: "log small" }, s.boots.join("\n") || "-")), true),
+      ord("usage", h("div", { id: "sysDiskBox" }, card("Yer kaplayanlar", h("p", { class: "muted" }, "Yükleniyor...")))),
+      ord("timers", h("div", { id: "sysTimersBox" }, card("Zamanlanmış görevler", h("p", { class: "muted" }, "Yükleniyor..."))))].filter(Boolean)));
+  await cardOrder.apply(grid);
   loadDiskUsage("/", false, true);
   loadTimers();
 }
@@ -340,13 +339,15 @@ $("#sysRefresh").onclick = () => sysLoad();
 PAGES.monitors = () => { every(monLoad, 8000); };
 async function monLoad() {
   const m = await getJson("/api/monitors"); if (!m) return;
-  $("#monBody").replaceChildren(...m.map((x, i) => h("div", { class: "card mon", style: `--i:${i}` },
+  if (cardOrder.busy()) return;   // surukleme sirasinda liste yenilenmesin
+  $("#monBody").replaceChildren(...m.map((x, i) => h("div", { class: "card mon", style: `--i:${i}`, "data-ord": x.id },
     h("div", { class: "svc-top" }, h("div", { class: "ava", style: `background:${x.ok === false ? "#dc2626" : x.ok ? "#16a34a" : "#64748b"}` }, iconSvg("monitors", 20)),
       h("div", { class: "grow", title: x.type.toUpperCase() + " " + x.target }, h("b", { class: "ell" }, ["router", "internet", "dns"].includes(x.id) ? tr(x.name) : document.createTextNode(x.name)), h("span", { class: "muted ell" }, x.type.toUpperCase() + " " + x.target)),
       h("span", { class: "state" }, h("span", { class: "dot " + (x.paused ? "off" : x.ok ? "on" : x.ok === false ? "bad" : "off") }), x.paused ? "duraklatıldı" : x.ok ? "çevrimiçi" : x.ok === false ? "yanıt yok" : "bekleniyor")),
     h("div", { class: "bars" }, ...x.bars.map((b) => h("i", { class: b ? "up" : "down" }))),
     h("div", { class: "res" }, h("span", {}, x.ms != null ? Math.round(x.ms) + " ms" : "-"), h("span", {}, x.uptime != null ? "%" + x.uptime + " erişilebilir" : ""), x.avg ? h("span", {}, "ort. " + Math.round(x.avg) + " ms") : null),
     h("div", { class: "acts" }, h("button", { class: "btn small", onclick: () => monForm(x) }, "Düzenle"), h("button", { class: "btn small", onclick: async () => { await postJson("/api/monitors/pause", { id: x.id, paused: !x.paused }); monLoad(); } }, x.paused ? "Sürdür" : "Duraklat"), h("button", { class: "btn small danger", onclick: async () => { if (await confirmBox(x.name + " silinsin mi?", "İzleme geçmişi de silinir.", "Sil")) { await postJson("/api/monitors/delete", { id: x.id }); monLoad(); } } }, "Sil")))));
+  await cardOrder.apply($("#monBody"));
   markSeen($("#monBody"));
 }
 $("#monAdd").onclick = () => monForm(null);

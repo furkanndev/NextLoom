@@ -1352,32 +1352,14 @@
   let activeTrigger = null;
   let activeCard = null;
   let activeKey = null;
-  let pinned = false;
-  let hideTimer = null;
-
-  const isCoarsePointer = () => {
-    try { return window.matchMedia("(pointer: coarse)").matches; } catch { return false; }
-  };
-
-  function clearHideTimer() {
-    if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
-  }
-
-  function scheduleHide() {
-    if (pinned) return;
-    clearHideTimer();
-    hideTimer = setTimeout(() => { if (!pinned) closePanel(); }, 210);
-  }
 
   function closePanel() {
-    clearHideTimer();
     if (popEl) { popEl.remove(); popEl = null; }
     if (activeTrigger) activeTrigger.setAttribute("aria-expanded", "false");
     if (activeCard) activeCard.classList.remove("card-info-on");
     activeTrigger = null;
     activeCard = null;
     activeKey = null;
-    pinned = false;
   }
 
   function positionPanel() {
@@ -1449,30 +1431,22 @@
     const guideBtn = info.guide ? h("button", { type: "button", class: "btn small primary card-pop-guide", onclick: () => { closePanel(); helpGo(info.guide); } },
       _c("Nasıl kullanılır? (Yardım)", "How to use (Help)")) : null;
 
-    const foot = h("div", { class: "card-pop-ft" },
-      pinned
-        ? _c("Sabitlendi · kapatmak için × veya dışarı tıklayın", "Pinned · click × or outside to close")
-        : _c("Sabitlemek için düğmeye tıklayın", "Click the info button to pin"));
-
     const el = h("aside", {
       class: "card-pop",
       role: "dialog",
       "aria-label": info.title,
-      onmouseenter: clearHideTimer,
-      onmouseleave: scheduleHide,
       onclick: (e) => e.stopPropagation(),
-    }, head, whatSec, guideBtn, prosSec, tipSec, foot);
+    }, head, whatSec, prosSec, tipSec, guideBtn);
 
     return el;
   }
 
-  function openPanel(cardEl, triggerEl, shouldPin) {
-    clearHideTimer();
+  function openPanel(cardEl, triggerEl) {
     const info = resolveCardInfo(cardEl);
     const app = cardEl.classList.contains("appc") ? (cardEl.querySelector(".svc-top b")?.textContent || "").trim().toLowerCase() : "";
     const svc = app || (cardEl.classList.contains("svc") ? cardEl.getAttribute("data-name") : "");
     info.guide = svc && typeof helpFor === "function" ? helpFor(svc) : null;
-    if (info.guide && svcTip(info.guide)) info.tip = svcTip(info.guide) + " " + (isEn() ? "Step by step: the blue button above." : "Adım adım anlatım: yukarıdaki mavi düğme.");
+    if (info.guide && svcTip(info.guide)) info.tip = svcTip(info.guide) + " " + (isEn() ? "Step by step: the blue button below." : "Adım adım anlatım: aşağıdaki mavi düğme.");
     if (!cardEl.getAttribute("data-card-key")) cardEl.setAttribute("data-card-key", info.key);
 
     if (activeTrigger && activeTrigger !== triggerEl) activeTrigger.setAttribute("aria-expanded", "false");
@@ -1482,7 +1456,6 @@
     activeCard = cardEl;
     activeTrigger = triggerEl;
     activeKey = info.key;
-    pinned = !!shouldPin;
 
     activeTrigger.setAttribute("aria-expanded", "true");
     activeCard.classList.add("card-info-on");
@@ -1512,25 +1485,13 @@
     btn.addEventListener("pointerdown", stopOnly);
     btn.addEventListener("dragstart", (e) => { e.preventDefault(); e.stopPropagation(); });
 
-    btn.addEventListener("mouseenter", () => {
-      if (isCoarsePointer() || (pinned && activeTrigger !== btn)) return;
-      const card = btn.closest(".card");
-      if (card) openPanel(card, btn, pinned && activeTrigger === btn);
-    });
-    btn.addEventListener("mouseleave", scheduleHide);
-    btn.addEventListener("focus", () => {
-      if (!pinned && !isCoarsePointer()) {
-        const card = btn.closest(".card");
-        if (card) openPanel(card, btn, false);
-      }
-    });
     btn.addEventListener("click", (e) => {
       e.preventDefault();
       e.stopPropagation();
       const card = btn.closest(".card");
       if (!card) return;
-      if (pinned && activeTrigger === btn) closePanel();
-      else openPanel(card, btn, true);
+      if (popEl && activeTrigger === btn) closePanel();
+      else openPanel(card, btn);
     });
 
     return btn;
@@ -1575,10 +1536,10 @@
     const info = resolveCardInfo(cardEl);
     cardEl.setAttribute("data-card-key", info.key);
 
-    /* Arka plan yenilemesinde acik/sabit panelin ayni kart uzerinde kalmasini sagla */
-    if (pinned && activeKey && activeKey === info.key && (!activeCard || !activeCard.isConnected)) {
+    /* Arka plan yenilemesinde acik panelin ayni kart uzerinde kalmasini sagla */
+    if (popEl && activeKey && activeKey === info.key && (!activeCard || !activeCard.isConnected)) {
       const btn = cardEl.querySelector(".card-q");
-      if (btn) openPanel(cardEl, btn, true);
+      if (btn) openPanel(cardEl, btn);
     }
   }
 
@@ -1615,6 +1576,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && popEl) closePanel();
     });
+    document.addEventListener("dragstart", closePanel);
     window.addEventListener("hashchange", closePanel);
     window.addEventListener("resize", () => { if (popEl) positionPanel(); });
     window.addEventListener("scroll", () => { if (popEl) positionPanel(); }, true);

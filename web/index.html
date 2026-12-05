@@ -59,12 +59,12 @@
       <header class="head"><h1>Genel Bakış</h1><span id="ovMeta" class="muted"></span></header>
       <div id="bbBanner" class="bb-banner" hidden></div>
       <div id="alerts" class="alerts"></div>
-      <div class="stats" id="stats"></div>
-      <div class="grid2">
-        <div class="card"><h3>CPU ve bellek <span class="muted">son 1 saat</span></h3><canvas id="chCpu"></canvas></div>
-        <div class="card"><h3>Ağ trafiği <span class="muted">indirme / yükleme</span></h3><canvas id="chNet"></canvas></div>
+      <div class="stats" id="stats" data-reorder="stats"></div>
+      <div class="reorder" id="ovCards" data-reorder="overview">
+        <div class="card" data-ord="cpu"><h3>CPU ve bellek <span class="muted">son 1 saat</span></h3><canvas id="chCpu"></canvas></div>
+        <div class="card" data-ord="net"><h3>Ağ trafiği <span class="muted">indirme / yükleme</span></h3><canvas id="chNet"></canvas></div>
+        <div class="card wide" data-ord="services"><h3>Servis özeti</h3><div id="svcSummary" class="chips"></div></div>
       </div>
-      <div class="card"><h3>Servis özeti</h3><div id="svcSummary" class="chips"></div></div>
     </section>
 
     <section id="v-services" class="view" hidden>
@@ -124,7 +124,7 @@
 
     <section id="v-monitors" class="view" hidden>
       <header class="head"><h1>Çalışma Durumu</h1><span class="muted">her 30 sn kontrol edilir</span><button class="btn primary small" id="monAdd">İzleme ekle</button></header>
-      <div id="monBody" class="cards"></div>
+      <div id="monBody" class="cards" data-reorder="monitors"></div>
     </section>
 
     <section id="v-system" class="view" hidden>
@@ -197,6 +197,7 @@
 <script src="/i18n5.js"></script>
 <script src="/icons.js"></script>
 <script src="/app.js"></script>
+<script src="/card_order.js"></script>
 <script src="/term_tabs.js"></script>
 <script src="/files_ui.js"></script>
 <script src="/pages.js"></script>
