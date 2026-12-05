@@ -2,3 +2,4 @@ Bu klasordeki logolar homarr-labs/dashboard-icons deposundan alinmistir (Apache-
 https://github.com/homarr-labs/dashboard-icons - commit a3b1928ca23eb004d33577c7473474aeb0d58bef
 Dosya adlari panelin simge anahtarlarina gore degistirilmistir.
 Logolar ve urun adlari ilgili sahiplerinin markalaridir; NextLoom onlarla bagli degildir.
+chartfools.svg, stashnode.png ve vault-sync.png bu depodan degildir (Apache-2.0 kapsami disinda): panel sahibinin kendi projelerinin simgeleridir.

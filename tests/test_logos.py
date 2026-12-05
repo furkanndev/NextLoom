@@ -24,8 +24,9 @@ class Logos(unittest.TestCase):
         for key, name in logo_map().items():
             self.assertRegex(paths, rf'\n  "?{re.escape(key)}"?: "')
             self.assertEqual(Path(name).stem, key)
-        for key in ("database", "chartfools", "stashnode", "vault-sync"):
-            self.assertNotIn(key, logo_map())
+        self.assertNotIn("database", logo_map())
+        for key in ("chartfools", "stashnode", "vault-sync"):
+            self.assertIn(key, logo_map())
 
     def test_svg_has_no_active_or_external_content(self):
         for f in (WEB / "logos").glob("*.svg"):

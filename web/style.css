@@ -67,9 +67,11 @@ canvas { width: 100%; height: 170px; display: block; }
 .svc { display: grid; gap: 10px; }
 .svc-top { display: flex; align-items: center; gap: 10px; }
 .ava { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; color: #fff; flex: none; }
-.ava.logo { background: #f8fafc; box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .1); }
-.ava.logo img { width: 26px; height: 26px; object-fit: contain; }
-.ava.logo img[src$="uptime-kuma.svg"] { width: 32px; height: 32px; } /* logonun kendi genis soluk halkasi var */
+.ava.logo { background: none; }
+.ava.logo img { width: 32px; height: 32px; object-fit: contain; }
+/* tek renk koyu logolar koyu temada ters cevrilir (renk tonu korunur) */
+:root[data-theme="dark"] .ava.logo img:is([src$="/heimdall.svg"], [src$="/memos.svg"], [src$="/open-webui.svg"], [src$="/portainer.svg"], [src$="/tailscale.svg"], [src$="/vaultwarden.svg"]) { filter: invert(1) hue-rotate(180deg); }
+:root[data-theme="dark"] .ava.logo img[src$="/it-tools.svg"] { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
 .svc-top b { display: block; } .svc-top .muted { font-size: 12px; }
 .svc-top .state { margin-left: auto; font-size: 12px; display: flex; align-items: center; gap: 6px; }
 .svc .res { font-size: 12px; color: var(--muted); display: flex; gap: 14px; min-height: 18px; flex-wrap: wrap; }
