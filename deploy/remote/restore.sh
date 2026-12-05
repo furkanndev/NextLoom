@@ -43,7 +43,7 @@ PHOTOS="$MYHOME/nextloom/files/photos"; [ -d "$ROOT/depo" ] && PHOTOS="/depo/pho
 NL="$H/nextloom"
 
 # Birimler hedefteki ~/nextloom altina gore: config/<dosya>, services/<ad>, services/apps/<id> ...
-mapfile -t UNITS < <(sed -n "s|^home/$OLD/ev-sunucusu/|services/|p; s|^home/$OLD/\.nextloom/|config/|p; s|^home/$OLD/\.homelab-panel/|config/|p; s|^home/$OLD/nextloom/\(services\|config\)/|\1/|p" "$LIST" | awk -F/ '
+mapfile -t UNITS < <(sed -n "s|^home/$OLD/ev-sunucusu/|services/|p; s|^home/$OLD/\.nextloom/|config/|p; s|^home/$OLD/\.homelab-panel/|config/|p; s|^home/$OLD/nextloom/services/|services/|p; s|^home/$OLD/nextloom/config/|config/|p" "$LIST" | awk -F/ '
   $1=="config" && $2!="" { print $1"/"$2; next }
   $1=="services" && ($2=="apps"||$2=="sources"||$2=="syncthing-data") && $3!="" { print $1"/"$2"/"$3; next }
   $1=="services" && $2!="" && $2!="apps" && $2!="sources" && $2!="syncthing-data" && $2!="downloads" && $2!="photos" { print $1"/"$2 }

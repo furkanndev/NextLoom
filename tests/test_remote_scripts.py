@@ -109,6 +109,20 @@ class Remote(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("docker rm -f caddy", self.calls())
 
+    def test_new_layout_backup_keeps_existing_files_aside(self):
+        arc = self.t / "n.tar"
+        with tarfile.open(arc, "w") as tf:
+            info = tarfile.TarInfo("home/eski/nextloom/config/apps.json")
+            info.size = 2
+            tf.addfile(info, io.BytesIO(b"{}"))
+        cfg = self.home / "nextloom" / "config"
+        cfg.mkdir(parents=True)
+        (cfg / "apps.json").write_text("ESKI-ICERIK")
+        r = self.run_sh("restore.sh", str(arc), "--apply", "--services", "-")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        kept = [p.read_text() for p in self.home.glob("nextloom/old/tasima-oncesi-*/config/apps.json")]
+        self.assertEqual(kept, ["ESKI-ICERIK"])
+
     def test_rerun_leaves_unselected_existing_service_alone(self):
         self.stub("docker", 'echo "docker $*" >> "$LOG"; case "$*" in "ps -a --format {{.Names}}") echo caddy; echo samba; echo hlapp-gitea;; esac')
         data = self.home / "nextloom/services/apps/gitea/data"
