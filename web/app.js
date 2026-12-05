@@ -420,7 +420,9 @@ let svcOrder = null, svcDragging = null;
 }
 function svcCard(x, i) {
   const on = x.state === "running", busy = svcBusy.has(x.name), missing = x.state === "missing";
-  const url = x.port && /^https?$/.test(x.scheme) ? `${x.scheme}://${location.hostname}:${x.port}${x.path || ""}` : null;
+  // Stremio'nun sertifikasi kendi adina; ev agindaysak o adla acilir (uyari cikmaz)
+  const host = x.host && x.host.startsWith(location.hostname.replace(/\./g, "-") + ".") ? x.host : location.hostname;
+  const url = x.port && /^https?$/.test(x.scheme) ? `${x.scheme}://${host}:${x.port}${x.path || ""}` : null;
   const act = (a, label, kind) => h("button", { class: "btn small " + (kind || ""), disabled: busy || missing, onclick: () => svcAction(x, a) }, label);
   if (x.state === "removed") return h("div", { class: "card svc removed", style: `--i:${i}`, draggable: "true", "data-name": x.name },
     h("div", { class: "svc-top" }, svcTile(x.name, x.label),
@@ -442,6 +444,7 @@ function svcCard(x, i) {
       on ? act("restart", "Yeniden başlat") : act("start", "Başlat", "primary"),
       on ? act("stop", "Durdur", "danger") : null),
     h("div", { class: "acts sub" },
+      typeof helpFor === "function" && helpFor(x.name) ? h("button", { class: "btn small", onclick: () => helpGo(helpFor(x.name)) }, "Nasıl kullanılır?") : null,
       x.name === "samba" ? h("button", { class: "btn small primary", disabled: busy, onclick: () => sambaDialog() }, "Samba ayarları") : null,
       x.name === "samba" ? h("button", { class: "btn small", onclick: () => sambaGuide() }, "Windows'a bağla") : null,
       h("button", { class: "btn small ghost", disabled: missing, onclick: () => showLogs(x) }, "Loglar"),

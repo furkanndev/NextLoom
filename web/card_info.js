@@ -1446,6 +1446,9 @@
       h("b", {}, _c("İpucu: ", "Tip: ")),
       h("span", {}, info.tip)) : null;
 
+    const guideBtn = info.guide ? h("button", { type: "button", class: "btn small primary card-pop-guide", onclick: () => { closePanel(); helpGo(info.guide); } },
+      _c("Nasıl kullanılır? (Yardım)", "How to use (Help)")) : null;
+
     const foot = h("div", { class: "card-pop-ft" },
       pinned
         ? _c("Sabitlendi · kapatmak için × veya dışarı tıklayın", "Pinned · click × or outside to close")
@@ -1458,7 +1461,7 @@
       onmouseenter: clearHideTimer,
       onmouseleave: scheduleHide,
       onclick: (e) => e.stopPropagation(),
-    }, head, whatSec, prosSec, tipSec, foot);
+    }, head, whatSec, guideBtn, prosSec, tipSec, foot);
 
     return el;
   }
@@ -1466,6 +1469,9 @@
   function openPanel(cardEl, triggerEl, shouldPin) {
     clearHideTimer();
     const info = resolveCardInfo(cardEl);
+    const app = cardEl.classList.contains("appc") ? (cardEl.querySelector(".svc-top b")?.textContent || "").trim().toLowerCase() : "";
+    const svc = app || (cardEl.classList.contains("svc") ? cardEl.getAttribute("data-name") : "");
+    info.guide = svc && typeof helpFor === "function" ? helpFor(svc) : null;
     if (!cardEl.getAttribute("data-card-key")) cardEl.setAttribute("data-card-key", info.key);
 
     if (activeTrigger && activeTrigger !== triggerEl) activeTrigger.setAttribute("aria-expanded", "false");

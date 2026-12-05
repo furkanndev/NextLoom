@@ -570,6 +570,7 @@ async def api_services(request):
     gone = [n for n in svcmanage.forget_returned(sys.modules[__name__], by) if n in SERVICES]
     names = [n for n in SERVICES if n in by or n in gone] + sorted(n for n in by if n not in SERVICES)
     out = []
+    stremio = layout.stremio_domain(LAYOUT.services)
     for name in names:
         c = by.get(name) or {"State": "removed"}
         meta = SERVICES.get(name) or discovered_meta(c)
@@ -586,6 +587,7 @@ async def api_services(request):
             "net_io": st.get("NetIO"), "block_io": st.get("BlockIO"), "pids": st.get("PIDs"),
             "update": SVC_UPDATES.get(name, {}).get("state"),
             **svcmanage.flags(c),
+            **({"host": stremio} if name == "stremio-server" and stremio else {}),
         })
     return web.json_response(out)
 
@@ -668,6 +670,7 @@ async def api_info(request):
     }
     return web.json_response({
         "hostname": socket.gethostname(), "version": VERSION, "build": BUILD, "kernel": kernel.release, "vnc": vnc, "os": osname, "ip": lan, "user": os.environ.get("USER") or Path.home().name,
+        "stremio": layout.stremio_domain(LAYOUT.services),
         "containers": len(ps), "running": sum(1 for c in ps if c.get("State") == "running"), "caps": caps,
     })
 

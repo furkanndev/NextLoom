@@ -5,8 +5,8 @@
 function fillTok(s) {
   if (typeof s !== "string" || s.indexOf("{") < 0) return s;
   const ip = SERVER.ip && SERVER.ip !== "-" ? SERVER.ip : location.hostname;
-  const v = { ip, user: SERVER.user || "kullanici", host: SERVER.hostname || "sunucu", subnet: ip.replace(/\.\d+$/, ".0/24") };
-  return s.replace(/\{(ip|user|host|subnet)\}/g, (_, k) => v[k]);
+  const v = { ip, stremio: SERVER.stremio || ip, user: SERVER.user || "kullanici", host: SERVER.hostname || "sunucu", subnet: ip.replace(/\.\d+$/, ".0/24") };
+  return s.replace(/\{(ip|stremio|user|host|subnet)\}/g, (_, k) => v[k]);
 }
 
 /* ---------- cizim yardimcilari ---------- */
@@ -198,19 +198,6 @@ const GUIDES = [
       HH("Bağlanamıyorsanız"),
       L(["Sürücüyü LAN adresiyle ({ip}) bağlayın. Hızlı aktarım için doğrudan kablo adresini kullanırsanız sürücü yalnızca kablo takılıyken açılır; 169.254 ile başlayan geçici adresleri kullanmayın.", "net use * /delete /y komutuyla eski oturumları temizleyip yeniden bağlanın.", "Servisler sayfasında Samba'nın çalıştığından emin olun.", "Parolayı 'Samba ayarları' penceresinden değiştirdiyseniz sürücüyü yeni parolayla yeniden bağlayın.", "Güvenlik ayarları sıkıdır (SMB3, şifreleme zorunlu). Çok eski cihazlar (eski TV/telefon uygulamaları) bağlanamayabilir."]),
     ] },
-  { id: "adguard", title: "AdGuard Home kurulumu ve ağa dağıtım", tags: "adguard dns reklam engelleme router quad9 cloudflare",
-    blocks: [
-      P("AdGuard Home, ağdaki tüm cihazların DNS sorgularını süzerek reklam ve izleyicileri engeller. Yönetim arayüzü https://{ip}:18080 adresindedir."),
-      IMG("dns", "Cihazlar DNS sorgusunu AdGuard'a sorar; temiz olanlar şifreli DNS ile çözülür."),
-      HH("İlk kurulum"),
-      S(["İlk açılışta kurulum sihirbazı yalnızca sunucuda (127.0.0.1:3000) açılır. Bilgisayarınızdan bir SSH tüneliyle erişin.", "Tarayıcıda http://localhost:3000 adresine gidin, yönetici kullanıcı adı ve parolası belirleyin.", "Sihirbazda web arayüzü portunu 80, DNS portunu 53 bırakın."]),
-      C("ssh -L 3000:127.0.0.1:3000 {user}@{ip}"),
-      HH("Önerilen ayarlar"),
-      L(["DNS ayarları > Üst sunucular: https://dns.quad9.net/dns-query ve https://dns.cloudflare.com/dns-query; mod 'Paralel istekler'.", "Yedek (fallback) DNS: 9.9.9.9 ve 1.1.1.1.", "Hız sınırı (rate limit): 0 (kapalı). Router tek IP olarak görünürse sınırlama internetinizi yavaşlatır.", "İstemci erişimi: yalnızca 192.168.1.0/24 ve Tailscale (100.64.0.0/10).", "Önbellek: 64 MB ve 'iyimser önbellek' açık.", "Filtreler: AdGuard DNS filter + bir tane daha (HaGeZi Pro veya OISD). Fazla liste yavaşlatır.", "Sorgu günlüğü 7-30 gün (disk yazımını azaltır)."]),
-      HH("Tüm ağa dağıtmak"),
-      S(["Router yönetim sayfasında DHCP/DNS ayarlarında birincil DNS olarak {ip} girin (bazı operatör router'ları buna izin vermez).", "İzin vermiyorsa her cihazın Wi-Fi ayarında DNS'i elle {ip} yapın.", "Test: nslookup doubleclick.net {ip} komutu engellendiğini gösterir."]),
-      W("Sunucu kapanırsa DNS'e bağlı tüm cihazlarda internet çözümleme durur. Router'a ikinci DNS olarak 1.1.1.1 eklemek bunu önler, ama o durumda reklam engelleme zaman zaman atlanır. Önce sunucunun Wi-Fi/kablo kararlılığını sağlayın."),
-    ] },
   { id: "tailscale", title: "Tailscale ile evin dışından erişim", tags: "tailscale vpn uzaktan dışarıdan erişim wireguard",
     blocks: [
       P("Tailscale, cihazlarınızı şifreli bir özel ağda birleştirir. Router'da port açmadan paneline telefonunuzdan ya da başka bir şehirden ulaşabilirsiniz."),
@@ -330,7 +317,7 @@ const GUIDES = [
 const PAGE_NAMES = [["overview", "Genel Bakış", "Overview"], ["monitors", "Çalışma Durumu", "Uptime"], ["network", "Ağ", "Network"], ["system", "Sistem", "System"], ["tasks", "Görevler", "Tasks"], ["security", "Güvenlik", "Security"],
   ["audit", "Etkinlik", "Activity"], ["servers", "Sunucular", "Servers"], ["services", "Servisler", "Services"], ["apps", "Uygulamalar", "Apps"], ["updates", "Güncellemeler", "Updates"],
   ["terminal", "Terminal", "Terminal"], ["screen", "Uzak Ekran", "Remote Screen"], ["files", "Dosyalar", "Files"], ["backups", "Yedekler", "Backups"], ["settings", "Ayarlar", "Settings"]];
-const WORD = "[\wçğıöşüÇĞİÖŞÜ]*";
+const WORD = "[\\wçğıöşüÇĞİÖŞÜ]*";
 const AUTO_LINKS = [
   ...PAGE_NAMES.map(([id, trn, en]) => [new RegExp(`${trn} sayfa${WORD}|${en} page`), "#" + id]),
   [/Sertifika güveni|Sertifika rehberi\w*|Certificate trust/, "sertifika"], [/Yedekleme ve geri yükleme|Backup and restore/, "yedekleme"], [/Tailscale rehberi|Tailscale guide/, "tailscale"],
@@ -391,7 +378,8 @@ function renderBlock(b) {
     case "note": return h("div", { class: "callout note" }, h("b", {}, "Not"), h("span", {}, ...richText(b.text)));
     case "warn": return h("div", { class: "callout warn" }, h("b", {}, "Dikkat"), h("span", {}, ...richText(b.text)));
     case "img": return h("figure", { class: "fig" }, DIAGRAMS[b.fn](), h("figcaption", {}, fillTok(b.cap)));
-    case "svc": return h("div", { class: "svc-help" }, svcTile(b.id, b.name), h("div", {}, h("b", {}, b.name), h("div", { class: "muted" }, ...richText(b.text))));
+    case "svc": return h("div", { class: "svc-help" }, svcTile(b.id, b.name), h("div", {}, h("b", {}, b.name), h("div", { class: "muted" }, ...richText(b.text)),
+      typeof helpFor === "function" && helpFor(b.id) ? linkNode(helpFor(b.id), T("Nasıl kullanılır?", "How to use")) : null));
     default: return null;
   }
 }

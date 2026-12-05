@@ -8,6 +8,7 @@ Komut satiri (betikler icin):
   python3 layout.py rewrite <eski-kullanici> <yeni-ana-dizin> <foto-klasoru> <dosya...>   metin dosyalarindaki yollar
   python3 layout.py photos                                                    foto klasoru
 """
+import json
 import os
 import re
 import sys
@@ -25,6 +26,15 @@ class Paths(NamedTuple):
     downloads: Path
     photos: Path
     backups: Path
+
+
+def stremio_domain(services: Path) -> str:
+    """Stremio'nun kendi sertifikasindaki ad (dosyada ozel anahtar da var: yalnizca ad alinir). Yoksa ""."""
+    try:
+        name = json.loads((services / "stremio-cache" / "httpsCert.json").read_text(encoding="utf-8")).get("domain", "")
+    except (OSError, ValueError, AttributeError):
+        return ""
+    return name if isinstance(name, str) and re.fullmatch(r"[a-z0-9-]+\.[a-z0-9]+\.stremio\.rocks", name) else ""
 
 
 def paths(home: Path | None = None, depo: Path = DEPO, env=None) -> Paths:

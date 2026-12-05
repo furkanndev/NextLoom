@@ -113,16 +113,6 @@ const GUIDE_EN = {
     ["iPhone/iPad: in the Files app use the ... menu > Connect to Server and enter smb://{ip}/NextLoom-Downloads.", "Linux (file manager): Other Locations > type smb://{ip}/NextLoom-Downloads in Connect to Server.", "If it will not connect, check that the port is open from a Mac/Linux terminal with nc -vz {ip} 445."],
     "If you cannot connect",
     ["Map the drive with the LAN address ({ip}). If you use the direct-cable address for speed, the drive opens only while the cable is plugged in; do not use temporary addresses starting with 169.254.", "Clean up old sessions with the net use * /delete /y command and map again.", "Make sure Samba is running on the Services page.", "If you changed the password in the 'Samba settings' window, map the drive again with the new password.", "The security settings are strict (SMB3, encryption required). Very old devices (old TV/phone apps) may not be able to connect."]] },
-  adguard: { title: "AdGuard Home setup and rolling it out to the network", tags: "adguard dns ad blocking router quad9 cloudflare", tx: [
-    "AdGuard Home filters the DNS queries of every device on the network and blocks ads and trackers. The admin interface is at https://{ip}:18080.",
-    "Devices ask AdGuard for DNS; clean ones are resolved with encrypted DNS.",
-    "First setup",
-    ["On first start the setup wizard opens only on the server (127.0.0.1:3000). Reach it from your computer with an SSH tunnel.", "Go to http://localhost:3000 in the browser and set an admin username and password.", "In the wizard leave the web interface port at 80 and the DNS port at 53."],
-    "Recommended settings",
-    ["DNS settings > Upstream servers: https://dns.quad9.net/dns-query and https://dns.cloudflare.com/dns-query; mode 'Parallel requests'.", "Fallback DNS: 9.9.9.9 and 1.1.1.1.", "Rate limit: 0 (off). If the router appears as a single IP, limiting would slow your internet.", "Client access: only your home subnet and Tailscale (100.64.0.0/10).", "Cache: 64 MB with 'optimistic caching' on.", "Filters: AdGuard DNS filter plus one more (HaGeZi Pro or OISD). Too many lists slow it down.", "Query log 7-30 days (reduces disk writes)."],
-    "Rolling it out to the whole network",
-    ["In the router's DHCP/DNS settings enter {ip} as the primary DNS (some operator routers do not allow this).", "If it does not allow it, set the DNS by hand to {ip} in each device's Wi-Fi settings.", "Test: the command nslookup doubleclick.net {ip} shows it is blocked."],
-    "If the server shuts down, name resolution stops on every device that depends on it. Adding 1.1.1.1 to the router as a second DNS prevents that, but then ad blocking is sometimes bypassed. First make sure the server's Wi-Fi/cable is stable."] },
   tailscale: { title: "Access from outside your home with Tailscale", tags: "tailscale vpn remote outside access wireguard", tx: [
     "Tailscale joins your devices into an encrypted private network. Without opening any port on the router you can reach your panel from your phone or from another city.",
     "Devices connect to the server through the Tailscale network.",
