@@ -60,14 +60,18 @@ async function sambaDialog() {
 async function sambaGuide() {
   const [s, direct] = await Promise.all([getJson("/api/settings/samba"), getJson("/api/network/direct")]);
   const guide = GUIDES.find((g) => g.id === "samba");
-  const ip = fillTok("{ip}"), shares = ["NextLoom-Downloads", ...(s && s.depo ? ["Depo"] : [])];
-  const addresses = (title, host) => h("div", { class: "addr-list" }, h("span", { class: "small" }, title), ...shares.map((share) => h("code", {}, `\\\\${host}\\${share}`)));
+  const user = (s && s.user) || "KULLANICI", shares = ["NextLoom-Downloads", ...(s && s.depo ? ["Depo"] : [])];
+  const code = (text) => renderBlock({ t: "code", text });
+  const group = (title, host, letters) => h("div", { class: "dlg-codes" }, h("b", {}, title), ...shares.flatMap((share, i) => [
+    h("span", { class: "muted small" }, `${share}: adres`), code(`\\\\${host}\\${share}`),
+    h("span", { class: "muted small" }, `${share}: ${letters[i]}: sürücüsü komutu`), code(`net use ${letters[i]}: \\\\${host}\\${share} * /user:${user} /persistent:yes`),
+  ]));
   const v = await modal("Windows'ta Samba'ya bağlanma", [
-    h("div", { class: "dlg-sect" },
-      addresses("Ev ağından (Wi-Fi)", ip),
-      direct && direct.on ? addresses("Kabloyla (yalnız kabloya bağlı bilgisayardan; adımlardaki adres yerine bunu yazın)", direct.ip) : null,
-      s && s.user ? h("div", { class: "addr-list" }, h("span", { class: "small" }, "Kullanıcı adı"), h("code", {}, s.user)) : null),
-    h("div", { class: "dlg-doc" }, ...guide.blocks.filter((b) => b.win).map((b) => renderBlock(b.t === "code" && s && s.user ? { ...b, text: b.text.replace("KULLANICI", s.user) } : b))),
+    h("p", { class: "muted small" }, "Adresi aşağıdaki adımlarda kullanın ya da komutu Komut İstemi'ne yapıştırın (her seferinde tek komut; parola yazarken görünmez)."),
+    group("Ev ağından (Wi-Fi)", fillTok("{ip}"), ["T", "U"]),
+    direct && direct.on ? group("LAN kablosuyla (yalnız kabloya bağlı bilgisayardan)", direct.ip, ["V", "W"]) : null,
+    s && !s.depo ? h("p", { class: "muted small" }, "Depo diski paylaşıma kapalı; 'Samba ayarları' penceresinden açabilirsiniz.") : null,
+    h("div", { class: "dlg-doc" }, ...guide.blocks.filter((b) => b.win).map(renderBlock)),
   ], [{ label: "Tüm rehber", value: "help" }, { label: "Kapat", value: "x", kind: "primary" }]);
   if (v === "help") helpGo("samba");
 }
