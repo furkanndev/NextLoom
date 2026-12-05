@@ -88,9 +88,14 @@ if [ "$DO_CADDY" = 1 ]; then
   if docker ps -a --format '{{.Names}}' | grep -qx caddy; then
     echo "Zaten bir 'caddy' konteyneri var; --caddyfile YOL ile blogu ekleyin."
   else
-    say "Caddy konteyneri kuruluyor ($APP/caddy)"
-    mkdir -p "$APP/caddy"; block > "$APP/caddy/Caddyfile"
-    sudo docker run -d --name caddy --restart unless-stopped --network host -v "$APP/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$APP/caddy/data:/data" caddy:2 >/dev/null
+    # Panel Caddy ayarini ve kok sertifikayi services/caddy'de arar (Uygulamalar buraya adres ekler, yedek buradan alir)
+    CADDY_DIR="$(HOME="$RUN_HOME" python3 -c 'import sys; sys.path.insert(0, sys.argv[1]); import layout; print(layout.paths().services)' "$APP/server")/caddy"
+    say "Caddy konteyneri kuruluyor ($CADDY_DIR)"
+    mkdir -p "$CADDY_DIR/data" "$CADDY_DIR/config"
+    # var olan Caddyfile'daki uygulama adresleri korunur; yalnizca panel blogu yoksa eklenir
+    grep -q "^$LAN_IP:$PUBPORT" "$CADDY_DIR/Caddyfile" 2>/dev/null || { echo; block; } >> "$CADDY_DIR/Caddyfile"
+    sudo docker run -d --name caddy --restart unless-stopped --network host --user "$(id -u "$RUN_USER" 2>/dev/null || id -u):$(id -g "$RUN_USER" 2>/dev/null || id -g)" \
+      -v "$CADDY_DIR/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$CADDY_DIR/data:/data" -v "$CADDY_DIR/config:/config" caddy:2 >/dev/null
   fi
 fi
 if [ -n "$CADDYFILE" ]; then

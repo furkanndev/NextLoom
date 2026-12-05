@@ -191,6 +191,12 @@ if selected adguardhome && ss -lnu 2>/dev/null | grep -q '127\.0\.0\.53[^ ]*:53 
   sleep 3
 fi
 
+# Yedek caddy dosyalarini getirip compose servisi getirmiyorsa panelin 'caddy'si eski (kenara tasinan) dosyalarda kalmasin
+if printf '%s\n' "${UNITS[@]}" | grep -qx services/caddy && ! printf '%s\n' "${MAIN[@]}" | grep -qx caddy && grep -qx caddy <<< "$EXIST"; then
+  say "Caddy yeni ayarlarla yeniden baslatiliyor"
+  "${D[@]}" restart caddy >/dev/null || echo "  caddy yeniden baslatilamadi: docker restart caddy"
+fi
+
 FAILED=()
 up() { local i; for i in 1 2 3; do "${D[@]}" compose "$@" && return 0; echo "  yeniden deneniyor ($i/3)..."; sleep 5; done; return 1; }
 # panelden kaldirilmis servisler geri yuklemede kendiliginden gelmez

@@ -109,6 +109,19 @@ class Remote(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("docker rm -f caddy", self.calls())
 
+    def test_panel_caddy_restarts_when_backup_replaces_its_files(self):
+        """Yigini olmayan sunucudan alinan yedek: caddy dosyalari gelir ama compose servisi yoktur; panelin caddy'si yeniden okumali."""
+        arc = self.t / "c.tar"
+        with tarfile.open(arc, "w") as tf:
+            data = b"192.168.1.10:18000 {\n}\n"
+            info = tarfile.TarInfo("home/eski/nextloom/services/caddy/Caddyfile")
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+        r = self.run_sh("restore.sh", str(arc), "--apply", "--services", "-")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("docker restart caddy", self.calls())
+        self.assertNotIn("docker rm -f caddy", self.calls())
+
     def test_new_layout_backup_keeps_existing_files_aside(self):
         arc = self.t / "n.tar"
         with tarfile.open(arc, "w") as tf:
@@ -122,6 +135,28 @@ class Remote(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         kept = [p.read_text() for p in self.home.glob("nextloom/old/tasima-oncesi-*/config/apps.json")]
         self.assertEqual(kept, ["ESKI-ICERIK"])
+
+    def test_fresh_panel_caddy_gives_way_to_the_backup_stack(self):
+        """Gercek yeni sunucu yolu: panelin kurdugu caddy + kendi caddy servisini getiren yeni duzen yedek."""
+        svc = "home/eski/nextloom/services/"
+        arc = self.t / "s.tar"
+        with tarfile.open(arc, "w") as tf:
+            for name, data in ((svc + "docker-compose.yml", b"services:\n  caddy:\n    image: c\n"), (svc + "caddy/Caddyfile", b"YEDEK\n")):
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tf.addfile(info, io.BytesIO(data))
+        panel = self.home / "nextloom" / "services" / "caddy"
+        panel.mkdir(parents=True)
+        (panel / "Caddyfile").write_text("PANEL")
+        r = self.run_sh("restore.sh", str(arc), "--apply", "--services", "caddy")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual((panel / "Caddyfile").read_text(), "YEDEK\n")
+        kept = [p.read_text() for p in self.home.glob("nextloom/old/tasima-oncesi-*/services/caddy/Caddyfile")]
+        self.assertEqual(kept, ["PANEL"])
+        calls = self.calls()
+        up = next(ln for ln in calls.splitlines() if ln.startswith("docker compose") and ln.endswith("up -d caddy"))
+        self.assertLess(calls.index("docker rm -f caddy"), calls.index(up))
+        self.assertNotIn("docker restart caddy", calls)
 
     def test_rerun_leaves_unselected_existing_service_alone(self):
         self.stub("docker", 'echo "docker $*" >> "$LOG"; case "$*" in "ps -a --format {{.Names}}") echo caddy; echo samba; echo hlapp-gitea;; esac')
