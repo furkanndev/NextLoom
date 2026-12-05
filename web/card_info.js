@@ -1472,6 +1472,7 @@
     const app = cardEl.classList.contains("appc") ? (cardEl.querySelector(".svc-top b")?.textContent || "").trim().toLowerCase() : "";
     const svc = app || (cardEl.classList.contains("svc") ? cardEl.getAttribute("data-name") : "");
     info.guide = svc && typeof helpFor === "function" ? helpFor(svc) : null;
+    if (info.guide && svcTip(info.guide)) info.tip = svcTip(info.guide) + " " + (isEn() ? "Step by step: the blue button above." : "Adım adım anlatım: yukarıdaki mavi düğme.");
     if (!cardEl.getAttribute("data-card-key")) cardEl.setAttribute("data-card-key", info.key);
 
     if (activeTrigger && activeTrigger !== triggerEl) activeTrigger.setAttribute("aria-expanded", "false");

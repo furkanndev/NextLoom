@@ -375,6 +375,7 @@ def register(app, core) -> None:
             c = next((x for x in ps if x.get("Names") == proj or f"com.docker.compose.project={proj}" in (x.get("Labels") or "")), None)
             if c:
                 item["version"] = extract_container_version(c)
+            item["running"] = bool(c and c.get("State") == "running")
             apps.append(item)
         return web.json_response({"apps": apps})
 

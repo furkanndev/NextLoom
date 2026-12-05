@@ -72,8 +72,9 @@ async function autologin(enable) {
 
 /* ---------- Uygulamalar (katalog) ---------- */
 const CAT_COLOR = { "Araçlar": "#2563eb", "Ağ": "#0d9488", "Verimlilik": "#7c3aed", "Medya": "#db2777", "Ev ve Yaşam": "#ea580c", "Geliştirme": "#4f46e5", "Bildirim": "#0891b2" };
-const market = { q: "", cat: "", onlyInstalled: false, data: null };
-PAGES.apps = () => { every(loadApps, 4000); };
+const market = { q: "", cat: "", state: "all", data: null };
+const APP_STATE = { all: () => true, on: (a) => a.installed !== false && a.running, off: (a) => a.installed !== false && !a.running, installed: (a) => a.installed !== false };   // ozel uygulamada "installed" alani yoktur: hep kurulu
+PAGES.apps = () => { if ($("#customAppsBox") && window.renderCustomAppsBlock) window.renderCustomAppsBlock($("#customAppsBox")); every(loadApps, 4000); };
 async function loadApps() {
   const c = await getJson("/api/catalog"); if (!c) return;
   market.data = c;
@@ -82,6 +83,7 @@ async function loadApps() {
     const q = h("input", { type: "search", class: "market-q", placeholder: "Uygulama ara...", "aria-label": "Uygulama ara", oninput: (e) => { market.q = e.target.value; renderMarket(); } });
     $("#appBody").replaceChildren(
       h("div", { class: "callout note" }, h("b", {}, "Bilgi"), h("span", {}, "Uygulamalar Docker ile kendi klasörlerinde çalışır ve HTTPS ile erişime açılır. Kurulum sırasında Caddy birkaç saniye yeniden başlar. Sunucunuzun belleği sınırlıdır; her kartta tahmini bellek ihtiyacı yazar.")),
+      h("div", { class: "chips filter-bar", id: "marketState" }),
       h("div", { class: "market-bar" }, q, h("div", { class: "chips", id: "marketCats" })),
       h("div", { class: "cards", id: "marketGrid" }),
       h("div", { id: "customAppsBox" }));
@@ -92,15 +94,29 @@ async function loadApps() {
 function renderMarket() {
   const c = market.data; if (!c) return;
   const cats = [...new Set(c.apps.map((a) => a.category))].sort((x, y) => x.localeCompare(y, LANG));
-  const chip = (label, val, count) => h("button", { type: "button", class: "chip pick" + (market.cat === val && !market.onlyInstalled ? " on" : ""), onclick: () => { market.cat = val; market.onlyInstalled = false; renderMarket(); } }, `${label} (${count})`);
-  $("#marketCats").replaceChildren(chip("Tümü", "", c.apps.length), ...cats.map((k) => chip(k, k, c.apps.filter((a) => a.category === k).length)),
-    h("button", { type: "button", class: "chip pick" + (market.onlyInstalled ? " on" : ""), onclick: () => { market.onlyInstalled = !market.onlyInstalled; renderMarket(); } }, `Kurulu (${c.apps.filter((a) => a.installed).length})`));
+  const chip = (label, val, count) => h("button", { type: "button", class: "chip pick" + (market.cat === val ? " on" : ""), onclick: () => { market.cat = val; renderMarket(); } }, `${tr(label)} (${count})`);
+  $("#marketCats").replaceChildren(chip("Tüm kategoriler", "", c.apps.length), ...cats.map((k) => chip(k, k, c.apps.filter((a) => a.category === k).length)));
+  const all = [...c.apps, ...(window.CUSTOM_APPS || [])];
+  const count = (key) => all.filter(APP_STATE[key]).length;
+  $("#marketState").replaceChildren(...filterChips([["all", "Tümü", all.length], ["on", "Açık olanlar", count("on")], ["off", "Kapalı olanlar", count("off")], ["installed", "Kurulu", count("installed")]],
+    market.state, (v) => { market.state = v; renderMarket(); }));
+  filterCustomApps();
   const q = market.q.trim().toLocaleLowerCase(LANG);
-  const list = c.apps.filter((a) => (!market.cat || a.category === market.cat) && (!market.onlyInstalled || a.installed) && (!q || (a.name + " " + a.category + " " + a.desc).toLocaleLowerCase(LANG).includes(q)))
+  const list = c.apps.filter((a) => (!market.cat || a.category === market.cat) && APP_STATE[market.state](a) && (!q || (a.name + " " + a.category + " " + a.desc).toLocaleLowerCase(LANG).includes(q)))
     .sort((x, y) => (y.installed - x.installed) || x.name.localeCompare(y.name, LANG));
   const busy = c.apps.some((a) => a.job === "running");
   $("#marketGrid").replaceChildren(...(list.length ? list.map((a, i) => appCard(a, c.free_ram, busy, i)) : [h("p", { class: "muted" }, "Eşleşen uygulama yok.")]));
   markSeen($("#marketGrid"));
+}
+/* Ozel uygulamalar ayri blokta cizilir; ayni suzgec onlara da uygulanir */
+function filterCustomApps() {
+  const cards = [...document.querySelectorAll("#customAppsBox .card[data-id]")];
+  for (const card of cards) {
+    const a = (window.CUSTOM_APPS || []).find((x) => x.id === card.dataset.id);
+    card.hidden = !!a && !APP_STATE[market.state](a);
+  }
+  const empty = $("#customEmpty");
+  if (empty) empty.hidden = !cards.length || cards.some((card) => !card.hidden);
 }
 function appCard(a, free, busy, i) {
   const heavy = free != null && a.ram > free * 0.6;

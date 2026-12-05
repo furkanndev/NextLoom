@@ -306,12 +306,11 @@ def register(app, core) -> None:
                 if dst.exists():
                     return F.bad(f"Hedefte zaten var: {src.name}", 409)
                 if op == "move":
-                    shutil.move(str(src), str(dst))
+                    await asyncio.to_thread(shutil.move, str(src), str(dst))   # diskler arasi buyuk dosya paneli dondurmasin
+                elif src.is_dir():
+                    await asyncio.to_thread(shutil.copytree, src, dst, symlinks=False)
                 else:
-                    if src.is_dir():
-                        shutil.copytree(src, dst, symlinks=False)
-                    else:
-                        shutil.copy2(src, dst)
+                    await asyncio.to_thread(shutil.copy2, src, dst)
                 moved += 1
             core.audit(request, f"dosya.{op}", f"{moved} öğe -> {dest_rel or '/'}")
             return web.json_response({"ok": True, "count": moved})

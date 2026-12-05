@@ -2,7 +2,27 @@
 /* Servis kullanim rehberleri ("kurdum, simdi nasil kullanacagim"). Servis kartindaki "Nasil kullanilir?" buraya gelir.
    {ip} sunucunun adresi, {stremio} Stremio'nun sertifikali adi (yoksa {ip}). Turkce/Ingilizce yan yana: T(tr, en). */
 const SVC_HELP_ID = { adguardhome: "adguard", "stremio-server": "stremio", samba: "samba", tailscale: "tailscale", caddy: "sertifika", jellyfin: "jellyfin", qbittorrent: "qbittorrent",
-  syncthing: "syncthing", vaultwarden: "vaultwarden", portainer: "portainer", "uptime-kuma": "uptime-kuma", "open-webui": "open-webui", immich: "immich", gitea: "gitea" };
+  syncthing: "syncthing", vaultwarden: "vaultwarden", portainer: "portainer", "uptime-kuma": "uptime-kuma", "open-webui": "open-webui", immich: "immich", gitea: "gitea", chartfools: "chartfools", stashnode: "stashnode" };
+/* Kartin bilgi penceresindeki "Ipucu": tek cumlede nasil kullanilir. */
+const SVC_TIP = {
+  adguard: ["Modemde ya da cihazda DNS adresi olarak {ip} yazın; kurmak tek başına yetmez.", "Set {ip} as the DNS server on your router or device; installing alone is not enough."],
+  stremio: ["Tarayıcıda 'Aç', sonra Settings > Streaming > Add URL ile https://{stremio}:12470 ekleyip seçin.", "Press 'Open', then Settings > Streaming > Add URL: https://{stremio}:12470 and select it."],
+  samba: ["Bilgisayarda sürücü olarak bağlayın: karttaki 'Windows'a bağla'.", "Map it as a drive on your PC: 'Connect from Windows' on the card."],
+  tailscale: ["Başlatın, loglardaki giriş bağlantısını onaylayın, telefona Tailscale kurun.", "Start it, approve the sign-in link from the logs, install Tailscale on your phone."],
+  sertifika: ["Elle kullanılmaz; yalnızca cihazlarınıza sertifikayı kurun.", "Nothing to operate; just install the certificate on your devices."],
+  jellyfin: ["'Aç' ile hesap oluşturun, kütüphane olarak /data/media altını ekleyin.", "Press 'Open', create the account, add a library under /data/media."],
+  qbittorrent: ["'Aç' ile girin (ilk parola 'Loglar'da), bağlantı ya da torrent ekleyin.", "Press 'Open' (first password is in 'Logs'), add a link or torrent."],
+  syncthing: ["'Aç' ile parola koyun, telefona Syncthing kurup cihaz kimliğini ekleyin.", "Press 'Open', set a password, install Syncthing on your phone and add its ID."],
+  vaultwarden: ["Bitwarden uygulamasında 'Kendi barındırdığım' sunucu olarak https://{ip}:18086 yazın.", "In the Bitwarden app choose self-hosted and enter https://{ip}:18086."],
+  portainer: ["'Aç' ile hemen yönetici hesabı oluşturun; günlük iş için gerekmez.", "Press 'Open' and create the admin right away; not needed for daily use."],
+  "uptime-kuma": ["'Aç' ile hesap oluşturup 'Yeni izleyici ekle' deyin.", "Press 'Open', create an account and add a monitor."],
+  "open-webui": ["'Aç' ile hesap oluşturun, Bağlantılar'dan bir model ekleyin.", "Press 'Open', create an account and add a model connection."],
+  immich: ["'Aç' ile hesap oluşturun, telefona Immich kurup otomatik yedeklemeyi açın.", "Press 'Open', create the account, install Immich on your phone and enable backup."],
+  gitea: ["'Aç' ile hesap oluşturup yeni depo açın.", "Press 'Open', register and create a repository."],
+  chartfools: ["'Aç' ile açın, yatırımlarınızı girin; parola sormaz, yalnız ev ağında kullanın.", "Press 'Open' and enter your holdings; it has no password, use it on your home network only."],
+  stashnode: ["iPhone Kestirmeler'e uygulamanın adresini yazın; inenler 'StashNode' klasöründe.", "Put the app address into an iPhone Shortcut; downloads go to the 'StashNode' folder."],
+};
+const svcTip = (id) => (SVC_TIP[id] ? fillTok(T(...SVC_TIP[id])) : "");
 function helpFor(name) {
   const id = SVC_HELP_ID[typeof svcKey === "function" ? svcKey(name) : name];
   return id && GUIDES.some((g) => g.id === id) ? id : null;
@@ -145,6 +165,22 @@ function helpFor(name) {
       T("Telefona sertifikayı kurun (Sertifika rehberi), sonra Immich uygulamasını yükleyin.", "Install the certificate on the phone (Certificate trust guide), then install the Immich app."),
       T("Uygulamada sunucu adresini yazıp giriş yapın, yedeklenecek albümleri seçip otomatik yedeklemeyi açın.", "Enter the server address, sign in, choose albums and enable automatic backup.")]),
     W(T("Fotoğraflar panel yedeğine girmez; ayrıca kopyalayın.", "Photos are not in panel backups; copy them separately.")),
+  ]);
+
+  add("chartfools", T("ChartFools: yatırım takibi", "ChartFools: portfolio tracking"), "chartfools portfoy yatirim kripto doviz altin borsa", [
+    P(T("Kripto, döviz, altın, BIST ve ABD borsası için maliyet ve kâr/zarar takibi yapar.", "Tracks cost and profit/loss for crypto, FX, gold, BIST and US stocks.")),
+    P(T("Adres için karttaki 'Aç' düğmesine basın.", "Press 'Open' on the card for the address.")),
+    S([T("Telefon ya da bilgisayardan evdeki ağda açın.", "Open it on your phone or PC while on the home network."),
+      T("Varlıklarınızı alış fiyatı ve miktarıyla ekleyin.", "Add your holdings with buy price and amount.")]),
+    W(T("Giriş ve parola yoktur: yalnızca ev ağında kullanın.", "There is no login: use it on your home network only.")),
+  ]);
+
+  add("stashnode", T("StashNode: bağlantıyla indirme", "StashNode: download from a link"), "stashnode instagram x tiktok indirme iphone kestirme", [
+    P(T("Instagram, X ve TikTok paylaşımlarını bağlantısından kendi diskinize indirir.", "Downloads Instagram, X and TikTok posts to your own disk from a link.")),
+    P(T("Adres için karttaki 'Aç' düğmesine basın.", "Press 'Open' on the card for the address.")),
+    S([T("Sayfaya paylaşımın bağlantısını yapıştırın.", "Paste the post link on the page."),
+      T("iPhone'dan paylaşmak için Kestirmeler'e uygulamanın HTTPS adresini yazın.", "To share from an iPhone, put the app's HTTPS address into a Shortcut."),
+      T("İnen dosyalar Dosyalar sayfasında ve Samba sürücüsünde 'StashNode' klasöründedir.", "Files land in the 'StashNode' folder on the Files page and the Samba drive.")]),
   ]);
 
   add("gitea", T("Gitea: kendi kod deponuz", "Gitea: your own Git server"), "gitea git kod depo", [

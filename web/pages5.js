@@ -330,12 +330,13 @@
   window.renderCustomAppsBlock = async function (container) {
     const res = await getJson("/api/apps/custom");
     const list = (res && res.apps) || [];
+    window.CUSTOM_APPS = list;
     const wrap = h("div", { style: "margin-top:16px" },
       h("div", { class: "row-gap wrap", style: "margin-bottom:8px;align-items:center" },
         h("h3", { class: "grow" }, "Özel uygulamalar"),
         h("button", { class: "btn small primary", onclick: () => uploadProject(null) }, "+ Projemi ekle"),
         h("button", { class: "btn small ghost", onclick: openCustomAppWizard }, "+ Compose ile ekle")),
-      list.length ? h("div", { class: "cards" }, ...list.map((a) => h("div", { class: "card svc" },
+      list.length ? h("div", { class: "cards" }, ...list.map((a) => h("div", { class: "card svc", "data-id": a.id },
         h("div", { class: "svc-top" }, h("div", {}, h("b", {}, a.name), h("span", { class: "muted small" }, "hlapp-custom-" + a.id + (a.version ? " · " + a.version : "")))),
         h("div", { class: "acts" },
           a.pubport ? h("a", { class: "btn small primary", href: `https://${location.hostname}:${a.pubport}`, target: "_blank", rel: "noopener" }, "Aç") : null,
@@ -349,8 +350,10 @@
             const r = await postJson(`/api/apps/custom/${encodeURIComponent(a.id)}/remove`, { password: pw, wipe: wipe.checked });
             toast(r.ok ? "Kaldırıldı" : (r.error || "Başarısız"));
             if (r.ok && $("#customAppsBox")) window.renderCustomAppsBlock($("#customAppsBox"));
-          } }, "Kaldır"))))) : h("p", { class: "muted small" }, "Henüz özel uygulama eklenmedi."));
+          } }, "Kaldır"))))) : h("p", { class: "muted small" }, "Henüz özel uygulama eklenmedi."),
+      h("p", { class: "muted small", id: "customEmpty", hidden: true }, "Eşleşen uygulama yok."));
     container.replaceChildren(wrap);
+    renderMarket();   // sayaclar ve suzgec ozel uygulamalari da kapsasin
   };
 
   /* ---------- Wi-Fi guc tasarrufu ---------- */

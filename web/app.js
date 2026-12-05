@@ -400,7 +400,28 @@ async function loadServices() {
   const rank = (n) => { const i = svcOrder.indexOf(n); return i < 0 ? 1e6 : i; };
   s.sort((a, b) => rank(a.name) - rank(b.name));
   $("#svcGrid").replaceChildren(...s.map((x, i) => svcCard(x, i)));
+  applySvcFilter();
   markSeen($("#svcGrid"));
+}
+/* Tumu / acik / kapali suzgeci dugmeleri (Servisler ve Uygulamalar ortak) */
+function filterChips(items, current, onPick) {
+  return items.map(([val, label, n]) => h("button", { type: "button", class: "chip pick" + (val === current ? " on" : ""), "aria-pressed": val === current ? "true" : "false", onclick: () => onPick(val) }, `${tr(label)} (${n})`));
+}
+let svcFilter = "all";
+/* Kartlar silinmez, yalnizca gizlenir: boylece suruklenip kaydedilen sirada hepsi kalir. Kaldirilmis servis yalnizca "Tumu"nde. */
+function applySvcFilter() {
+  const s = window.LAST_SERVICES || [];
+  const match = { all: () => true, on: (x) => x.state === "running", off: (x) => x.state !== "running" && x.state !== "removed" };
+  const byName = new Map(s.map((x) => [x.name, x]));
+  let shown = 0;
+  for (const card of $("#svcGrid").children) {
+    const x = byName.get(card.dataset.name); if (!x) continue;
+    card.hidden = !match[svcFilter](x);
+    if (!card.hidden) shown++;
+  }
+  $("#svFilter").replaceChildren(...filterChips([["all", "Tümü", s.length], ["on", "Açık olanlar", s.filter(match.on).length], ["off", "Kapalı olanlar", s.filter(match.off).length]],
+    svcFilter, (v) => { svcFilter = v; applySvcFilter(); }));
+  $("#svEmpty").hidden = shown > 0 || !s.length;
 }
 /* Servis kartlarini fare ile surukleyip siralama; sira sunucuda saklanir */
 let svcOrder = null, svcDragging = null;

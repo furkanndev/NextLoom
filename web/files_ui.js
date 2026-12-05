@@ -245,6 +245,7 @@
     $("#fMeta").textContent = (atDisk ? tr(DISK_KIND[kinds.get(parts[0])] || "Disk") + " · " : "") + `${fmtBytes(j.free)} ${tr("boş")} / ${fmtBytes(j.total)}`;
     curItems = (j.items || []).map((it) => ({ ...it, _full: (curPath ? curPath + "/" : "") + it.name }));
     renderRows(curItems, false);
+    renderClip();
   }
 
   async function openPreview(full, name, ext) {
@@ -314,17 +315,53 @@
     location.assign("/api/files/zip?token=" + encodeURIComponent(r.token));
   }
 
-  async function batchMoveCopy(op) {
-    const paths = [...selected];
-    const dest = h("input", { type: "text", value: curPath, placeholder: "Hedef klasör (boş = downloads kökü)" });
-    const v = await modal(op === "move" ? "Seçilenleri taşı" : "Seçilenleri kopyala", [
-      h("p", { class: "muted small" }, `${paths.length} öğe için downloads içindeki hedef klasör yolunu yazın (örn. movies/arsiv).`),
-      dest,
-    ], [{ label: "Vazgeç", value: "no" }, { label: op === "move" ? "Taşı" : "Kopyala", value: "ok", kind: "primary" }]);
-    if (v !== "ok") return;
-    const r = await postJson("/api/files/batch", { op, paths, dest_dir: dest.value.trim() });
-    toast(r.ok ? `${r.count} öğe işlendi` : (r.error || "Başarısız"));
-    loadFilesUpgraded(curPath);
+  /* Tasi / kopyala: yol yazilmaz. Secilenler "pano"ya alinir, istenen klasore gidilip "Buraya tasi" denir. */
+  let clip = null;   // { op, paths, from }
+  function batchMoveCopy(op) {
+    clip = { op, paths: [...selected], from: curPath };
+    selected.clear();
+    renderRows(curItems);
+    renderClip();
+  }
+
+  function renderClip() {
+    let bar = $("#fClipBar");
+    if (!bar) {
+      if (!clip || !$("#fExtraBar")) return;
+      bar = h("div", { id: "fClipBar", class: "f-clip" });
+      $("#fExtraBar").after(bar);
+    }
+    bar.hidden = !clip;
+    if (!clip) { bar.replaceChildren(); return; }
+    const move = clip.op === "move";
+    const names = clip.paths.map((p) => p.split("/").pop());
+    const inside = clip.paths.some((p) => curPath === p || curPath.startsWith(p + "/"));
+    const why = clip.busy ? "İşleniyor..."
+      : curPath === clip.from ? "Başka bir klasöre gidin (disk kutuları ve klasör adlarıyla)."
+      : inside ? "Bir klasör kendi içine taşınamaz." : "";
+    bar.replaceChildren(
+      h("div", { class: "grow" },
+        h("b", {}, `${clip.paths.length} ${tr(move ? "öğe taşınacak" : "öğe kopyalanacak")}`),
+        h("div", { class: "muted small ell" }, document.createTextNode(names.slice(0, 4).join(", ") + (names.length > 4 ? " …" : ""))),
+        h("div", { class: "muted small" }, why || "İstediğiniz klasöre geldiğinizde yapıştırın.")),
+      h("button", { type: "button", class: "btn small primary", disabled: !!why, onclick: pasteClip }, move ? "Buraya taşı" : "Buraya kopyala"),
+      h("button", { type: "button", class: "btn small ghost", disabled: !!clip.busy, onclick: () => { clip = null; renderClip(); } }, "Vazgeç"));
+  }
+
+  async function pasteClip() {
+    const job = clip;
+    if (!job || job.busy) return;
+    job.busy = true;
+    renderClip();
+    toast("İşleniyor...");
+    try {
+      const r = await postJson("/api/files/batch", { op: job.op, paths: job.paths, dest_dir: curPath });
+      toast(r.ok ? `${r.count} öğe işlendi` : (r.error || "Başarısız"));
+      if (r.ok && clip === job) clip = null;
+    } finally {
+      job.busy = false;
+      loadFilesUpgraded(curPath);
+    }
   }
 
   async function batchDelete() {

@@ -58,6 +58,7 @@ input[type=search]::placeholder, input[type=text]::placeholder, input[type=passw
 .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 12px; margin-bottom: 14px; }
 canvas { width: 100%; height: 170px; display: block; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.filter-bar { margin-bottom: 12px; }
 .chip { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 99px; background: var(--panel2); border: 1px solid var(--line); font-size: 13px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; flex: none; }
 .dot.on { background: var(--ok); } .dot.off { background: var(--muted); } .dot.bad { background: var(--bad); }
@@ -85,6 +86,7 @@ canvas { width: 100%; height: 170px; display: block; }
 .f-disk { display: grid; gap: 6px; text-align: left; font: inherit; color: inherit; cursor: pointer; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); } .f-disk:hover { border-color: var(--accent); }
 .f-disk.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
 .f-disk-top { display: flex; align-items: center; gap: 8px; min-width: 0; } .f-disk-top svg { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; }
+.f-clip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; padding: 10px 14px; border: 1px solid var(--accent); border-radius: 12px; background: color-mix(in srgb, var(--accent) 10%, var(--panel)); position: sticky; top: 8px; z-index: 5; } .f-clip[hidden] { display: none; } .f-clip .grow { min-width: 0; }
 .addr-groups { display: grid; gap: 12px; }
 .addr-list { display: grid; gap: 4px; justify-items: start; } .addr-list code { user-select: all; overflow-wrap: anywhere; }
 #dlgBody { display: grid; gap: 12px; } #dlgBody > p { margin: 0; }

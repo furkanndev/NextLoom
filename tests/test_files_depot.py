@@ -68,6 +68,11 @@ class DepotFiles(unittest.TestCase):
                 moved = await c.post("/api/files/batch", json={"op": "move", "paths": ["Depo/photos/n.txt"], "dest_dir": ""})
                 self.assertEqual((await moved.json())["count"], 1)
                 self.assertEqual((main / "n.txt").read_text(), "x")
+                for op in ("copy", "move"):   # disk kutusuna girip "Buraya ..." demek
+                    body = {"op": op, "paths": ["n.txt"], "dest_dir": "Depo" if op == "copy" else "Depo/photos"}
+                    self.assertEqual((await (await c.post("/api/files/batch", json=body)).json())["count"], 1, op)
+                self.assertEqual(((depo / "n.txt").read_text(), (depo / "photos" / "n.txt").read_text()), ("x", "x"))
+                self.assertEqual((await c.post("/api/files/batch", json={"op": "copy", "paths": ["Depo/n.txt"], "dest_dir": "Depo/photos"})).status, 409)
 
                 for body in ({"op": "delete", "path": "Depo"}, {"op": "delete", "path": "Depo/photos/.."},
                              {"op": "rename", "path": "Depo", "to": "baska"}):
