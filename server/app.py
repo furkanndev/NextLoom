@@ -895,18 +895,43 @@ async def api_download(request):
 
 
 async def api_upload(request):
+    import files_ext
     d = safe(request.query.get("path", ""))
     if not d.is_dir():
         raise web.HTTPNotFound()
+    rel = files_ext.clean_relpath(request.query.get("rel", ""))
+    if rel is None:
+        return web.json_response({"error": "Geçersiz klasör yolu."}, status=400)
+    mode = request.query.get("on_conflict", "overwrite")
+    if mode not in ("overwrite", "skip", "rename"):
+        return web.json_response({"error": "Geçersiz çakışma seçeneği."}, status=400)
+    if rel:
+        cur = d
+        for part in rel.split("/"):   # her basamak guvenlik denetiminden gecer
+            cur = cur / part
+            safe(ROOTS.rel(cur), parent_only=True)
+            if cur.exists() and not cur.is_dir():
+                return web.json_response({"error": f"Yolda aynı adlı dosya var: {part}"}, status=409)
+            cur.mkdir(exist_ok=True)
+        d = cur
+        safe(ROOTS.rel(d))
     reader = await request.multipart()
-    saved = []
+    saved, skipped = [], []
     async for part in reader:
         if part.filename:
-            name = os.path.basename(part.filename)
+            name = os.path.basename(part.filename.replace("\\", "/"))
             if not name or name in (".", ".."):
                 continue
             dest = d / name
             safe(ROOTS.rel(dest), parent_only=True)
+            if dest.is_dir() or (dest.exists() and mode == "skip"):   # klasorun uzerine asla yazilmaz
+                while await part.read_chunk(1 << 20):
+                    pass
+                skipped.append(name)
+                continue
+            if dest.exists() and mode == "rename":
+                name = files_ext.unique_name(d, name)
+                dest = d / name
             tmp = dest.with_name(dest.name + ".part")
             with open(tmp, "wb") as f:
                 while chunk := await part.read_chunk(1 << 20):
@@ -914,7 +939,7 @@ async def api_upload(request):
             tmp.replace(dest)
             saved.append(name)
             audit(request, "dosya.yukle", ROOTS.rel(dest))
-    return web.json_response({"ok": True, "saved": saved})
+    return web.json_response({"ok": True, "saved": saved, "skipped": skipped})
 
 
 async def api_file_op(request):

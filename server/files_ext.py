@@ -55,6 +55,40 @@ _TEXT_EXTS = {
 }
 
 
+def clean_relpath(rel) -> str | None:
+    """Yukleme icin goreli alt klasor yolunu temizler. Guvensizse None doner."""
+    if rel is None:
+        return ""
+    if not isinstance(rel, str) or "\x00" in rel or "\\" in rel or rel.startswith("/"):
+        return None
+    rel = rel.rstrip("/")
+    if not rel:
+        return ""
+    parts = rel.split("/")
+    if len(parts) > 32:
+        return None
+    for part in parts:
+        if part in ("", ".", "..") or len(part.encode("utf-8", "surrogatepass")) > 255:
+            return None
+    return "/".join(parts)
+
+
+def unique_name(directory: Path, name: str) -> str:
+    """Hedefte yoksa name; varsa 'ad (1).uzanti', 'ad (2).uzanti' ... (.tar.gz tek uzanti)."""
+    if not (directory / name).exists():
+        return name
+    low = name.lower()
+    if low.endswith(".tar.gz") and len(name) > 7:
+        stem, ext = name[:-7], name[-7:]
+    else:
+        i = name.rfind(".")
+        stem, ext = (name[:i], name[i:]) if i > 0 else (name, "")
+    n = 1
+    while (directory / f"{stem} ({n}){ext}").exists():
+        n += 1
+    return f"{stem} ({n}){ext}"
+
+
 def validate_zip_members(names: list[str]) -> tuple[list[str], list[str]]:
     """Reject path traversal / absolute paths in zip member names."""
     ok: list[str] = []
@@ -288,32 +322,75 @@ def register(app, core) -> None:
         if op in ("move", "copy"):
             raw_paths = b.get("paths") or []
             dest_rel = str(b.get("dest_dir", ""))
+            mode = str(b.get("on_conflict") or "fail")
+            if mode not in ("fail", "skip", "rename", "overwrite"):
+                return F.bad("Geçersiz çakışma seçeneği.")
             if not isinstance(raw_paths, list) or not raw_paths:
                 return F.bad("Hiç öğe seçilmedi.")
+            if len(raw_paths) > 200:
+                return F.bad("En fazla 200 öğe.")
             dest = core.safe(dest_rel)
             if not dest.is_dir():
                 return F.bad("Hedef klasör bulunamadı.", 404)
-            moved = 0
-            for rel in raw_paths[:200]:
+            # 1. gecis: hicbir sey degismeden once her ogeyi denetle
+            plan: list[tuple[Path, Path]] = []
+            conflicts: list[str] = []
+            seen: set[str] = set()
+            sources: set[Path] = set()
+            for rel in raw_paths:
                 src = core.safe(str(rel))
                 if not src.exists() or core.ROOTS.is_root(src):
                     continue
+                if src in sources:
+                    continue
+                sources.add(src)
                 dst = dest / src.name
                 if src == dst:
                     continue
                 if src.is_dir() and (dest == src or src in dest.parents):
                     return F.bad("Bir klasör kendi içine taşınamaz/kopyalanamaz.")
-                if dst.exists():
-                    return F.bad(f"Hedefte zaten var: {src.name}", 409)
-                if op == "move":
-                    await asyncio.to_thread(shutil.move, str(src), str(dst))   # diskler arasi buyuk dosya paneli dondurmasin
-                elif src.is_dir():
-                    await asyncio.to_thread(shutil.copytree, src, dst, symlinks=False)
-                else:
-                    await asyncio.to_thread(shutil.copy2, src, dst)
+                if src.name in seen or dst.exists() or dst.is_symlink():   # ayni adli iki kaynak da cakismadir
+                    conflicts.append(src.name)
+                seen.add(src.name)
+                plan.append((src, dst))
+            if conflicts and mode == "fail":
+                return web.json_response({"error": "Hedefte aynı adlı öğeler var.", "conflicts": conflicts}, status=409)
+            # 2. gecis: islem
+            moved = 0
+            skipped: list[str] = []
+            placed: set[Path] = set()   # bu istekte yazilanlarin uzerine yazilmaz
+            for src, dst in plan:
+                replacing = False
+                if dst.exists() or dst.is_symlink():
+                    if mode in ("skip", "fail"):   # fail: denetimden sonra beliren hedef
+                        skipped.append(src.name)
+                        continue
+                    if mode == "rename":
+                        dst = dest / unique_name(dest, src.name)
+                    elif mode == "overwrite":
+                        if src.is_dir() or dst.is_dir() or dst in placed:
+                            skipped.append(src.name)
+                            continue
+                        replacing = True
+                # uzerine yazarken once gecici ada: islem yarida kalirsa eski dosya kaybolmaz
+                out = dest / f".nextloom-{secrets.token_hex(6)}.tmp" if replacing else dst
+                try:
+                    if op == "move":
+                        await asyncio.to_thread(shutil.move, str(src), str(out))   # diskler arasi buyuk dosya paneli dondurmasin
+                    elif src.is_dir():
+                        await asyncio.to_thread(shutil.copytree, src, out, symlinks=False)
+                    else:
+                        await asyncio.to_thread(shutil.copy2, src, out)
+                    if replacing:
+                        os.replace(out, dst)
+                except OSError:
+                    if replacing and src.exists():
+                        out.unlink(missing_ok=True)
+                    raise
+                placed.add(dst)
                 moved += 1
             core.audit(request, f"dosya.{op}", f"{moved} öğe -> {dest_rel or '/'}")
-            return web.json_response({"ok": True, "count": moved})
+            return web.json_response({"ok": True, "count": moved, "skipped": skipped})
 
         if op == "delete":
             raw_paths = b.get("paths") or []

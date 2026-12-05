@@ -851,21 +851,6 @@ $("#fMkdir").onclick = async () => {
   const inp = h("input", { type: "text", placeholder: "Klasör adi" });
   if (await modal("Yeni klasör", inp, [{ label: "Vazgeç", value: "no" }, { label: "Oluştur", value: "ok", kind: "primary" }]) === "ok" && inp.value && !/[\/\\]/.test(inp.value)) fOp({ op: "mkdir", path: (fpath ? fpath + "/" : "") + inp.value });
 };
-function upload(files) {
-  [...files].reduce((p, f) => p.then(() => new Promise((ok) => {
-    const x = new XMLHttpRequest(), fd = new FormData(); fd.append("file", f, f.name);
-    x.open("POST", "/api/files/upload?path=" + encodeURIComponent(fpath));
-    x.upload.onprogress = (e) => { $("#fProg").textContent = `${f.name}: %${Math.round(100 * e.loaded / e.total)}`; };
-    x.onloadend = () => { $("#fProg").textContent = x.status === 200 ? "" : f.name + ": yüklenemedi"; ok(); };
-    x.send(fd);
-  })), Promise.resolve()).then(() => { toast("Yükleme bitti"); loadFiles(fpath); });
-}
-$("#fUpload").onchange = (e) => { upload(e.target.files); e.target.value = ""; };
-const drop = $("#fDrop");
-["dragenter", "dragover"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add("drag"); }));
-["dragleave", "drop"].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove("drag"); }));
-drop.addEventListener("drop", (e) => { if (e.dataTransfer.files.length) upload(e.dataTransfer.files); });
-
 /* ---------- guc ---------- */
 async function powerDialog() {
   const inp = h("input", { type: "password", placeholder: "Panel parolası", autocomplete: "off" });
