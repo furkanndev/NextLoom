@@ -384,7 +384,7 @@
   window.directLinkCard = async function () {
     const d = await getJson("/api/network/direct");
     if (!d || !d.iface) return null;
-    const cmd = (t) => h("pre", {}, t);
+    const cmd = (t) => renderBlock({ t: "code", text: t });   // satir kayar, kopyalama dugmesi var
     const toggle = h("button", { class: "btn small" + (d.on ? "" : " primary"), onclick: async () => {
       const pw = await askPassword(d.on ? "Kablo ayarı kaldırılsın mı?" : "Doğrudan kablo ayarlansın mı?",
         d.on ? "Kablolu aygıt yeniden otomatik adres alır." : `Kablolu aygıta ${d.ip} verilir; internet bağlantısı değişmez.`);
