@@ -25,7 +25,7 @@ async function sambaDialog() {
   const depo = h("input", { type: "checkbox", checked: s.depo });
   const nw = h("input", { type: "password", autocomplete: "new-password", placeholder: "Boş bırakırsanız değişmez" });
   const addr = h("div", { class: "addr-groups" });
-  const shares = () => ["NextLoom-Downloads", ...(depo.checked ? ["Depo"] : [])];
+  const shares = () => ["NextLoom-Downloads", ...(depo.checked ? ["Depo"] : []), ...(s.disks || [])];
   const group = (title, ip) => h("div", { class: "addr-list" }, h("span", { class: "small" }, title), ...shares().map((share) => h("code", {}, `smb://${ip}/${share}`)), h("span", { class: "muted small" }, `Windows: \\\\${ip}`));
   const showAddr = () => addr.replaceChildren(...[lan && group("Ev ağından (Wi-Fi, telefon)", lan), cable && group("Kabloyla (yalnız kabloya bağlı bilgisayardan)", cable)].filter(Boolean));
   depo.onchange = showAddr; showAddr();
@@ -60,16 +60,21 @@ async function sambaDialog() {
 async function sambaGuide() {
   const [s, direct] = await Promise.all([getJson("/api/settings/samba"), getJson("/api/network/direct")]);
   const guide = GUIDES.find((g) => g.id === "samba");
-  const user = (s && s.user) || "KULLANICI", shares = ["NextLoom-Downloads", ...(s && s.depo ? ["Depo"] : [])];
+  const user = (s && s.user) || "KULLANICI", shares = ["NextLoom-Downloads", ...(s && s.depo ? ["Depo"] : []), ...((s && s.disks) || [])];
   const code = (text) => renderBlock({ t: "code", text });
-  const group = (title, host, letters) => h("div", { class: "dlg-codes" }, h("b", {}, title), ...shares.flatMap((share, i) => [
-    h("span", { class: "muted small" }, `${share}: adres`), code(`\\\\${host}\\${share}`),
-    h("span", { class: "muted small" }, `${share}: ${letters[i]}: sürücüsü komutu`), code(`net use ${letters[i]}: \\\\${host}\\${share} * /user:${user} /persistent:yes`),
-  ]));
+  // Indirilenler ve Depo harfleri sabit (yardim sayfasi da bunlari yazar); eklenen diskler sonraki harfleri alir
+  const group = (title, host, fixed, extra) => h("div", { class: "dlg-codes" }, h("b", {}, title), ...shares.flatMap((share) => {
+    const disks = (s && s.disks) || [];
+    const letter = share === "NextLoom-Downloads" ? fixed[0] : share === "Depo" ? fixed[1] : extra[disks.indexOf(share) % extra.length];
+    return [
+      h("span", { class: "muted small" }, `${share}: ${tr("adres")}`), code(`\\\\${host}\\${share}`),
+      h("span", { class: "muted small" }, `${share}: ${tr("sürücü komutu")} (${letter}:)`), code(`net use ${letter}: \\\\${host}\\${share} * /user:${user} /persistent:yes`),
+    ];
+  }));
   const v = await modal("Windows'ta Samba'ya bağlanma", [
     h("p", { class: "muted small" }, "Adresi aşağıdaki adımlarda kullanın ya da komutu Komut İstemi'ne yapıştırın (her seferinde tek komut; parola yazarken görünmez)."),
-    group("Ev ağından (Wi-Fi)", fillTok("{ip}"), ["T", "U"]),
-    direct && direct.on ? group("LAN kablosuyla (yalnız kabloya bağlı bilgisayardan)", direct.ip, ["V", "W"]) : null,
+    group("Ev ağından (Wi-Fi)", fillTok("{ip}"), "TU", "XZSPNLJ"),
+    direct && direct.on ? group("LAN kablosuyla (yalnız kabloya bağlı bilgisayardan)", direct.ip, "VW", "YRQOMKI") : null,
     s && !s.depo ? h("p", { class: "muted small" }, "Depo diski paylaşıma kapalı; 'Samba ayarları' penceresinden açabilirsiniz.") : null,
     h("div", { class: "dlg-doc" }, ...guide.blocks.filter((b) => b.win).map(renderBlock)),
   ], [{ label: "Tüm rehber", value: "help" }, { label: "Kapat", value: "x", kind: "primary" }]);

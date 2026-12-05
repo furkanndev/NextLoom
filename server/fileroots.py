@@ -34,6 +34,21 @@ def mounted() -> list[str]:
         return []
 
 
+def disk_kind(path: str, mounts_text: str, syspath=lambda name: os.path.realpath(f"/sys/class/block/{name}")) -> str:
+    """Baglama noktasindaki diskin ne oldugu: "system" (Linux'un diskinin baska bolumu), "usb", "internal"; bagli degilse ""."""
+    sources = {}
+    for line in mounts_text.splitlines():
+        c = line.split()
+        if len(c) >= 2 and c[0].startswith("/dev/"):
+            sources[re.sub(r"\\([0-7]{3})", lambda x: chr(int(x.group(1), 8)), c[1])] = c[0]
+    if path not in sources:
+        return ""
+    device, system = (syspath(os.path.basename(os.path.realpath(d))) if d else "" for d in (sources[path], sources.get("/")))
+    if "/usb" in device:
+        return "usb"
+    return "system" if device and system and os.path.dirname(device) == os.path.dirname(system) else "internal"
+
+
 def name_error(name: str, taken: list[str]) -> str | None:
     n = (name or "").strip()
     if not n or len(n) > 30 or n.startswith(".") or "/" in n or "\\" in n or not n.isprintable():

@@ -65,7 +65,7 @@ class SambaApi(unittest.TestCase):
         return [a for a in rows if a[-1] == "samba" and "--force-recreate" in a]
 
     def test_get_reports_current(self):
-        self.assertEqual(self.call("GET"), (200, {"available": True, "user": "homeuser", "depo": False, "depo_available": True}))
+        self.assertEqual(self.call("GET"), (200, {"available": True, "user": "homeuser", "depo": False, "depo_available": True, "disks": []}))
 
     def test_post_writes_both_files_and_recreates(self):
         status, _ = self.call("POST", {"panel_password": "dogru", "user": "homeuser-server", "depo": True})

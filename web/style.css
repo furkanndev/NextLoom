@@ -79,6 +79,12 @@ canvas { width: 100%; height: 170px; display: block; }
 .dlg-doc h3 { margin: 14px 0 6px; font-size: 15px; } .dlg-doc ol, .dlg-doc ul { margin: 0; }
 .dlg-codes { display: grid; gap: 4px; min-width: 0; } .dlg-codes pre.code { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 48px; margin: 0; }
 .card .codewrap pre.code { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 48px; }
+.disk-add { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; } .disk-add input[type=text] { width: 16em; }
+ .f-sect { margin: 6px 0 8px; font-size: 14px; color: var(--muted); }
+.f-disks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.f-disk { display: grid; gap: 6px; text-align: left; font: inherit; color: inherit; cursor: pointer; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: var(--shadow); } .f-disk:hover { border-color: var(--accent); }
+.f-disk.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.f-disk-top { display: flex; align-items: center; gap: 8px; min-width: 0; } .f-disk-top svg { width: 22px; height: 22px; flex: none; fill: none; stroke: var(--accent); stroke-width: 1.8; stroke-linecap: round; }
 .addr-groups { display: grid; gap: 12px; }
 .addr-list { display: grid; gap: 4px; justify-items: start; } .addr-list code { user-select: all; overflow-wrap: anywhere; }
 #dlgBody { display: grid; gap: 12px; } #dlgBody > p { margin: 0; }

@@ -4,11 +4,15 @@ Yalnizca NextLoom'un bildigi bicim desteklenir; taninmayan bicimde hicbir sey ta
 """
 import re
 
+import disks
+
 USER_RE = re.compile(r"[a-z_][a-z0-9_-]{0,31}")
 # konteynerin icinde zaten var olan hesaplar: Samba bu adla kullanici olusturamaz
 RESERVED = {"root", "daemon", "bin", "sys", "sync", "nobody", "smb", "sshd", "mail", "ftp", "games", "adm", "lp", "shutdown", "halt", "operator", "cron", "guest"}
 DEPO_VOLUME = "/depo:/depo"
 MAIN_SHARE = "NextLoom-Downloads"
+# panelden baglanan diskler: klasorun tamami bir kez verilir; rslave sayesinde sonradan baglanan disk konteynerde de gorunur
+DISKS_VOLUME = "/mnt/nextloom:/disks:rslave"
 SHARE_KEYS = ("browseable", "read only", "guest ok", "valid users", "force user", "force group", "create mask", "directory mask")
 BAD_COMPOSE = "docker-compose.yml içindeki samba servisi tanınan biçimde değil; elle düzenleyin."
 
@@ -103,4 +107,56 @@ def apply(compose: str, conf: str, user: str, depo: bool) -> tuple[str, str]:
         keep = [re.sub(r"^((?:valid users|force user)\s*=\s*).*", lambda m: m[1] + user, ln) for ln in keep]
         body = ["[Depo]", "path = /depo", "comment = Depo diski", *keep, "veto files = /lost+found/"]
         out = out.rstrip("\n") + "\n\n" + "\n    ".join(body) + "\n"
+    return "\n".join(lines), out
+
+
+def _volume_item(line: str) -> str:
+    return line.strip()[2:].strip("\"'")
+
+
+def _share_body(name: str, path: str, comment: str, main: str, user: str, *extra: str) -> str:
+    keep = [ln.strip() for ln in main.splitlines() if ln.split("=")[0].strip().lower() in SHARE_KEYS]
+    keep = [re.sub(r"^((?:valid users|force user)\s*=\s*).*", lambda m: m[1] + user, ln) for ln in keep]
+    return "\n    ".join([f"[{name}]", f"path = {path}", f"comment = {comment}", *keep, *extra]) + "\n"
+
+
+def disk_shares(conf: str) -> list[str]:
+    """smb.conf'ta panelden baglanan disklere ait paylasim adlari."""
+    out = []
+    for section in _sections(conf):
+        m = re.match(r"\[([^\]\r\n]+)\]", section)
+        if m and re.search(rf"(?m)^\s*path\s*=\s*/disks/{re.escape(m[1])}\s*$", section):
+            out.append(m[1])
+    return out
+
+
+def set_disk_share(compose: str, conf: str, name: str, on: bool) -> tuple[str, str]:
+    if disks.name_error(name, []):
+        raise ValueError("Bu ad disk paylaşımı için kullanılamaz.")
+    lines = compose.split("\n")
+    items, indent = _volumes(lines)
+    sections = _sections(conf)
+    at = next((n for n, s in enumerate(sections) if _is(s, name)), None)
+    mine = at is not None and name in disk_shares(conf)
+    if at is not None and not mine:
+        raise ValueError(f"smb.conf içinde [{name}] adlı başka bir paylaşım var.")
+    if on == mine:
+        return compose, conf
+    mounts = [n for n in items if _volume_item(lines[n]) == DISKS_VOLUME]
+    if on:
+        main = next((s for s in sections if _is(s, MAIN_SHARE)), None)
+        if main is None:
+            raise ValueError(f"smb.conf içinde [{MAIN_SHARE}] paylaşımı bulunamadı; elle düzenleyin.")
+        body = _share_body(name, f"/disks/{name}", f"{name} diski", main, _user_line(lines)[1][2], "veto files = /lost+found/")
+        out = "".join(sections).rstrip("\n") + "\n\n" + body
+        if not mounts:
+            lines.insert(items[-1] + 1, f"{indent}- {DISKS_VOLUME}" + ("\r" if lines[items[-1]].endswith("\r") else ""))
+    else:
+        del sections[at]
+        if at == len(sections):   # sondaydi: eklerken konan bos satir da gider
+            sections[-1] = sections[-1].rstrip("\n") + "\n"
+        out = "".join(sections)
+        if not disk_shares(out):
+            for n in reversed(mounts):
+                del lines[n]
     return "\n".join(lines), out

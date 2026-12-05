@@ -92,9 +92,28 @@
     renderRows(items, true);
   }
 
+  /* Diskler klasor gibi listelenmez: tablonun ustunde, turu ve dolulugu yazan kutular. */
+  const DISK_KIND = { main: "Linux'un bölümü, indirmeler burada", system: "Sunucunun diskinde ayrı bölüm", usb: "Harici USB disk", internal: "Ayrı disk" };
+  const DISK_ICON = "M4 5h16v14H4zM4 13h16M8 16h.01M12 16h.01";
+  function renderDisks(disks, current) {
+    let box = $("#fDiskCards");
+    if (!box) { box = h("div", { id: "fDiskCards" }); $("#crumbs").before(box); }
+    if (!disks.length) { box.replaceChildren(); return; }
+    box.replaceChildren(
+      h("h3", { class: "f-sect" }, "Diskler"),
+      h("div", { class: "f-disks" }, ...disks.map((d) => {
+        const used = d.total ? Math.round(100 * (d.total - d.free) / d.total) : 0, on = d.name === current;
+        return h("button", { type: "button", class: "f-disk" + (on ? " sel" : ""), "aria-pressed": String(on), onclick: () => { searchMode = false; if ($("#fSearch")) $("#fSearch").value = ""; loadFilesUpgraded(d.name); } },
+          h("div", { class: "f-disk-top" }, svgIcon(DISK_ICON), h("b", { class: "ell" }, document.createTextNode(d.name || tr("Ana bölüm")))),
+          h("span", { class: "muted small" }, DISK_KIND[d.kind] || "Disk"),
+          h("div", { class: "bar" }, h("i", { class: used >= 90 ? "bad" : used >= 75 ? "warn" : "", style: `width:${used}%` })),
+          h("span", { class: "muted small" }, d.total ? `${fmtBytes(d.free)} ${tr("boş")} / ${fmtBytes(d.total)}` : ""));
+      })));
+  }
+
   function renderRows(items, isSearch = false) {
     updateBatchBar();
-    const rows = items.map((it) => {
+    const rows = items.filter((it) => isSearch || !it.root).map((it) => {
       const full = it._full;
       const ext = extOf(it.name);
       const isImg = !it.dir && IMG_EXT.has(ext);
@@ -143,35 +162,64 @@
     $("#fBody").replaceChildren(...(rows.length ? rows : [h("tr", {}, h("td", { colspan: 5, class: "muted" }, isSearch ? "Eşleşen dosya yok." : "Bu klasör boş."))]));
   }
 
-  let diskNames = new Set();   // en ustte gorunen disk klasorleri
-  /* Disk ekle: sunucuda bagli diskler listelenir, yol yazilmaz. */
+  /* Disk ekle: yol yazilmaz. Bagli olmayan diski panel baglar; bagli olani yalnizca listeye ekler. */
+  const SAMBA_DROP = "Samba yeniden başlar; açık ağ bağlantıları kısa süre kopar.";
   async function disksDialog() {
-    const d = await getJson("/api/files/folders");
+    const [d, sys] = await Promise.all([getJson("/api/files/folders"), getJson("/api/disks")]);
     if (!d) { toast("Disk listesi alınamadı."); return; }
+    const managed = new Map(((sys && sys.managed) || []).map((m) => [m.name, m]));
     let chosen = null;
-    // type=button: ad kutusunda Enter'a basmak ilk "Ekle/Kaldir" dugmesini tetiklemesin
-    const act = (value, run) => h("button", { type: "button", class: "btn small" + (value.op === "add" ? " primary" : " danger"), onclick: () => { chosen = run(); $("#dlg").close(); } },
-      value.op === "add" ? "Ekle" : "Kaldır");
+    // type=button: ad kutusunda Enter'a basmak ilk dugmeyi tetiklemesin
+    const btn = (label, kind, run) => h("button", { type: "button", class: "btn small " + kind, onclick: () => { chosen = run(); $("#dlg").close(); } }, label);
+    const files = (body, title, text) => ({ url: "/api/files/folders", body, title, text });
+    const disk = (body, title, text) => ({ url: "/api/disks", body, title, text });
     const rows = [h("h3", {}, "Görünen diskler")];
     if (!d.added.length) rows.push(h("p", { class: "muted small" }, "Henüz disk eklenmedi."));
-    d.added.forEach((x) => rows.push(h("div", { class: "row-gap wrap" },
-      h("span", { class: "grow" }, `${x.name} — ${x.path}` + (x.mounted ? "" : " (takılı değil)")),
-      x.auto ? h("span", { class: "muted small" }, "kendiliğinden") : act({ op: "remove" }, () => ({ op: "remove", name: x.name })))));
-    rows.push(h("h3", {}, "Eklenebilecek diskler"));
-    if (!d.candidates.length) rows.push(h("p", { class: "muted small" }, "Eklenebilecek başka disk yok. Diskin sunucuya takılı ve bağlanmış olması gerekir."));
+    d.added.forEach((x) => {
+      const m = managed.get(x.name);
+      const acts = x.auto ? [h("span", { class: "muted small" }, "kendiliğinden")]
+        : !m ? [btn("Kaldır", "danger", () => files({ op: "remove", name: x.name }, "Disk listeden kaldırılsın mı?", x.name))]
+        : [
+          m.mounted ? null : btn("Yeniden bağla", "primary", () => disk({ op: "remount", name: x.name }, "Disk yeniden bağlansın mı?", x.name)),
+          m.shared ? btn("Paylaşımı kapat", "", () => disk({ op: "share", name: x.name, on: false }, "Samba paylaşımı kapatılsın mı?", SAMBA_DROP))
+            : m.mounted ? btn("Samba'da paylaş", "", () => disk({ op: "share", name: x.name, on: true }, "Disk Samba'da paylaşılsın mı?", SAMBA_DROP)) : null,
+          btn("Ayır", "danger", () => disk({ op: "detach", name: x.name }, "Disk ayrılsın mı?", "Disk çözülür ve listeden çıkar; içindeki dosyalar silinmez. Paylaşılıyorsa Samba yeniden başlar.")),
+        ];
+      rows.push(h("div", { class: "row-gap wrap" },
+        h("span", { class: "grow" }, `${x.name} — ${x.path}` + (x.mounted ? "" : ` (${tr("takılı değil")})`)),
+        m && m.shared ? h("span", { class: "muted small" }, "Samba'da paylaşılıyor") : null, ...acts));
+    });
+
+    rows.push(h("h3", {}, "Takılı ama bağlı olmayan diskler"));
+    const loose = (sys && sys.candidates) || [];
+    if (!loose.length) rows.push(h("p", { class: "muted small" }, "Bağlanmayı bekleyen disk yok. Diski taktıktan sonra bu pencereyi yeniden açın."));
+    loose.forEach((c) => {
+      const title = [c.label || c.model || c.device, fmtBytes(c.size), c.fstype].filter(Boolean).join(" · ");
+      if (!c.usable) { rows.push(h("div", { class: "row-gap wrap" }, h("span", { class: "grow" }, title), h("span", { class: "muted small" }, c.reason))); return; }
+      const name = h("input", { type: "text", maxlength: "30", value: (c.label || "Disk").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 30) || "Disk", "aria-label": "Disk adı" });
+      const share = h("input", { type: "checkbox" }), own = h("input", { type: "checkbox" });
+      rows.push(h("div", { class: "disk-add" },
+        h("b", {}, title),
+        h("div", { class: "row-gap wrap" }, name, h("label", { class: "inline" }, share, " Samba'da paylaş"),
+          c.fstype === "ext4" ? h("label", { class: "inline" }, own, " Yazılabilir yap (yalnız en üst klasörün sahibi değişir)") : null,
+          btn("Bağla", "primary", () => disk({ op: "attach", uuid: c.uuid, name: name.value.trim(), share: share.checked, own: own.checked },
+            "Disk bağlansın mı?", share.checked ? SAMBA_DROP : "Disk biçimlendirilmez; içindeki dosyalara dokunulmaz.")))));
+    });
+
+    if (d.candidates.length) rows.push(h("h3", {}, "Başka yoldan bağlanmış diskler"));
     d.candidates.forEach((c) => {
       const name = h("input", { type: "text", maxlength: "30", value: c.path.split("/").pop(), "aria-label": "Klasör adı" });
       rows.push(h("div", { class: "row-gap wrap" },
-        h("span", { class: "grow" }, `${c.path} — ${fmtBytes(c.free)} boş / ${fmtBytes(c.total)}` + (c.writable ? "" : " (yalnızca okunabilir)")),
-        name, act({ op: "add" }, () => ({ op: "add", path: c.path, name: name.value }))));
+        h("span", { class: "grow" }, `${c.path} — ${fmtBytes(c.free)} / ${fmtBytes(c.total)}` + (c.writable ? "" : ` (${tr("yalnızca okunabilir")})`)),
+        name, btn("Ekle", "primary", () => files({ op: "add", path: c.path, name: name.value }, "Disk eklensin mi?", name.value))));
     });
-    rows.push(h("p", { class: "muted small" }, "Kaldırmak yalnızca listeden çıkarır; diskteki dosyalar silinmez."));
     await modal("Disk ekle", rows, [{ label: "Kapat", value: "no" }]);
     if (!chosen) return;
-    const pw = await askPassword(chosen.op === "add" ? "Disk eklensin mi?" : "Disk listeden kaldırılsın mı?", chosen.name);
+    const pw = await askPassword(chosen.title, chosen.text);
     if (!pw) return;
-    const r = await postJson("/api/files/folders", { ...chosen, password: pw });
-    toast(r.ok ? "Kaydedildi" : (r.error || "Başarısız"));
+    toast("İşleniyor...");
+    const r = await postJson(chosen.url, { ...chosen.body, password: pw });
+    toast(r.ok ? r.warning || "Kaydedildi" : r.error || "Başarısız");
     loadFilesUpgraded("");
   }
   if ($("#fDisks")) $("#fDisks").onclick = disksDialog;   // eski onbellekteki sayfada dugme olmayabilir
@@ -186,13 +234,15 @@
     fpath = curPath;
     selected.clear();
     const parts = curPath ? curPath.split("/") : [];
-    if (!curPath) diskNames = new Set((j.items || []).filter((it) => it.root).map((it) => it.name));
-    const atDisk = diskNames.has(parts[0]) || parts[0] === "Depo";
+    const disks = j.disks || [];
+    const kinds = new Map(disks.filter((d) => d.name).map((d) => [d.name, d.kind]));
+    const atDisk = kinds.has(parts[0]);
+    renderDisks(disks, atDisk ? parts[0] : "");
     $("#crumbs").replaceChildren(
       h("a", { onclick: () => { searchMode = false; loadFilesUpgraded(""); } }, atDisk ? "Dosyalar" : "downloads"),
       ...parts.flatMap((x, i) => [" / ", h("a", { onclick: () => { searchMode = false; loadFilesUpgraded(parts.slice(0, i + 1).join("/")); } }, document.createTextNode(x))]),
     );
-    $("#fMeta").textContent = `${fmtBytes(j.free)} boş / ${fmtBytes(j.total)}`;
+    $("#fMeta").textContent = (atDisk ? tr(DISK_KIND[kinds.get(parts[0])] || "Disk") + " · " : "") + `${fmtBytes(j.free)} ${tr("boş")} / ${fmtBytes(j.total)}`;
     curItems = (j.items || []).map((it) => ({ ...it, _full: (curPath ? curPath + "/" : "") + it.name }));
     renderRows(curItems, false);
   }

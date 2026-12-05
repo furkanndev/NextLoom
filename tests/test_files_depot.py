@@ -55,6 +55,10 @@ class DepotFiles(unittest.TestCase):
                 self.assertEqual(root["path"], "")
                 inside = await (await c.get("/api/files", params={"path": "Depo"})).json()
                 self.assertEqual(([i["name"] for i in inside["items"]], inside["path"]), (["photos"], "Depo"))
+                # disk kutulari her klasorde gelir; ilki indirmelerin durdugu ana bolum
+                for got in (root, inside):
+                    self.assertEqual([(d["name"], d["total"] > 0) for d in got["disks"]], [("", True), ("Depo", True)])
+                    self.assertEqual(got["disks"][0]["kind"], "main")
 
                 self.assertEqual((await c.post("/api/files/text", json={"path": "Depo/photos/n.txt", "content": "x"})).status, 200)
                 got = await (await c.get("/api/files/text", params={"path": "Depo/photos/n.txt"})).json()
@@ -83,6 +87,7 @@ class DepotFiles(unittest.TestCase):
                 self.assertEqual(await folders(op="add", path=str(usb), name="USB", password="dogru"), 200)
                 root = await (await c.get("/api/files")).json()
                 self.assertEqual([i["name"] for i in root["items"] if i.get("root")], ["Depo", "USB"])
+                self.assertEqual([d["name"] for d in root["disks"]], ["", "Depo", "USB"])
                 listed = await (await c.get("/api/files/folders")).json()
                 self.assertEqual((listed["candidates"], [(x["name"], x["auto"]) for x in listed["added"]]), ([], [("Depo", True), ("USB", False)]))
                 self.assertEqual(await folders(op="remove", name="Depo", password="dogru"), 400)

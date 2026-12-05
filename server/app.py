@@ -788,6 +788,16 @@ def safe(rel: str, *, parent_only=False) -> Path:
     return p
 
 
+def disk_info(path: Path) -> dict:
+    """Dosyalar sayfasindaki disk kutusu: tur ve doluluk."""
+    try:
+        mounts = Path("/proc/mounts").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        mounts = ""
+    du = shutil.disk_usage(path)
+    return {"kind": fileroots.disk_kind(str(path), mounts), "free": du.free, "total": du.total}
+
+
 async def api_files(request):
     p = safe(request.query.get("path", ""))
     if not p.is_dir():
@@ -810,8 +820,10 @@ async def api_files(request):
     items.sort(key=lambda x: (not x["dir"], x["name"].lower()))
     if p == FILES_ROOT:
         items[:0] = [{"name": n, "dir": True, "size": 0, "mtime": int(r.stat().st_mtime), "root": True} for n, r in entries]
+    # disk kutulari her klasorde gelir (hizli gecis); ilki indirmelerin durdugu ana bolum
+    disks = [{"name": "", **disk_info(FILES_ROOT), "kind": "main"}] + [{"name": n, **disk_info(r)} for n, r in entries] if entries else []
     du = shutil.disk_usage(ROOTS.base(p))
-    return web.json_response({"path": ROOTS.rel(p), "items": items,
+    return web.json_response({"path": ROOTS.rel(p), "items": items, "disks": disks,
                               "free": du.free, "total": du.total})
 
 
@@ -820,7 +832,8 @@ async def api_folders(request):
     added = {x["name"]: x["path"] for x in added_folders()}
     auto = ROOTS.depot()
     shown = [{"name": fileroots.NAME, "path": str(auto), "auto": True, "mounted": True}] if auto else []
-    shown += [{"name": n, "path": p, "auto": False, "mounted": any(n == e for e, _ in entries)} for n, p in added.items()]
+    managed = {x["name"] for x in added_folders() if x.get("disk")}   # panelin bagladiklari "Ayir" ile cikarilir
+    shown += [{"name": n, "path": p, "auto": False, "managed": n in managed, "mounted": any(n == e for e, _ in entries)} for n, p in added.items()]
     taken = {x["path"] for x in shown}
     candidates = []
     for m in fileroots.mounted():
@@ -856,6 +869,8 @@ async def api_folders_set(request):
     elif op == "remove":
         if name not in [x["name"] for x in added]:
             return F.bad("Bu klasör kaldırılamaz.")
+        if any(x["name"] == name and x.get("disk") for x in added):
+            return F.bad("Bu diski panel bağladı; 'Disk ekle' penceresinde 'Ayır' deyin.")
         added = [x for x in added if x["name"] != name]
     else:
         return F.bad("Geçersiz istek.")

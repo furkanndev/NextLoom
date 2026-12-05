@@ -80,5 +80,19 @@ class FileRoots(unittest.TestCase):
         self.assertEqual(fileroots.disk_candidates(mounts), ["/depo", "/mnt/arsiv", "/media/u/USB BELLEK", "/run/media/u/disk", "/srv/veri"])
 
 
+class DiskKind(unittest.TestCase):
+    """Dosyalar sayfasi diskin ne oldugunu soyler: sistem diskinin bolumu, USB ya da ek disk."""
+    MOUNTS = ("/dev/sda2 / ext4 rw 0 0\n/dev/sda3 /depo ext4 rw 0 0\n"
+              "/dev/sdb1 /mnt/nextloom/USB fuseblk rw 0 0\n/dev/sdc1 /mnt/veri ext4 rw 0 0\n")
+    SYS = {"sda2": "/sys/devices/pci/ata1/host0/block/sda/sda2", "sda3": "/sys/devices/pci/ata1/host0/block/sda/sda3",
+           "sdb1": "/sys/devices/pci/usb2/2-1/host4/block/sdb/sdb1", "sdc1": "/sys/devices/pci/ata2/host1/block/sdc/sdc1"}
+
+    def kind(self, path):
+        return fileroots.disk_kind(path, self.MOUNTS, lambda name: self.SYS.get(name, ""))
+
+    def test_kinds(self):
+        self.assertEqual([self.kind(p) for p in ("/depo", "/mnt/nextloom/USB", "/mnt/veri", "/yok")], ["system", "usb", "internal", ""])
+
+
 if __name__ == "__main__":
     unittest.main()

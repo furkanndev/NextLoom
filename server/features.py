@@ -123,6 +123,22 @@ async def samba_running() -> bool:
     return rc == 0 and out.split() == ["true", "0"]
 
 
+async def samba_write(old, new) -> tuple[bool, str]:
+    """compose + smb.conf yazilir, Samba yeniden olusturulur; acilmazsa ikisi de eski haline doner."""
+    try:
+        for path, text in zip(samba_paths(), new):
+            write_keeping_mode(path, text)
+        rc, out = await recreate_samba()
+        ok = rc == 0 and await samba_running()
+    except OSError as e:
+        ok, out = False, str(e)
+    if not ok:
+        for path, text in zip(samba_paths(), old):
+            write_keeping_mode(path, text)
+        await recreate_samba()
+    return ok, out
+
+
 # ---------------------------------------------------------------- yardimcilar
 async def sh(*cmd, timeout=20, stdin: str | None = None, sudo=False, mut=False):
     """Komut calistirir. DRYRUN'da yalnizca kaydeder (testler icin)."""
@@ -303,7 +319,8 @@ def register(app, core):
             current = sambacfg.state(*samba_texts())
         except (OSError, ValueError):
             current = None
-        return web.json_response({"available": current is not None, **(current or {"user": "", "depo": False}), "depo_available": DEPO.is_dir()})
+        shared = sambacfg.disk_shares(samba_texts()[1]) if current is not None else []
+        return web.json_response({"available": current is not None, **(current or {"user": "", "depo": False}), "depo_available": DEPO.is_dir(), "disks": shared})
 
     async def set_samba(request):
         b = await request.json()
@@ -321,17 +338,7 @@ def register(app, core):
                 return bad("Samba ayar dosyaları okunamadı.")
             except ValueError as e:
                 return bad(str(e))
-            try:
-                for path, text in zip(samba_paths(), new):
-                    write_keeping_mode(path, text)
-                rc, out = await recreate_samba()
-                ok = rc == 0 and await samba_running()
-            except OSError as e:
-                ok, out = False, str(e)
-            if not ok:
-                for path, text in zip(samba_paths(), old):
-                    write_keeping_mode(path, text)
-                await recreate_samba()
+            ok, out = await samba_write(old, new)
         audit(request, "ayar.samba", f"kullanıcı {user}, depo {'açık' if depo else 'kapalı'}: {'tamam' if ok else 'hata'}")
         if not ok:
             return bad("Samba yeni ayarla açılmadı; eski ayarlar geri yüklendi. " + out.strip()[-200:], 500)
@@ -369,6 +376,8 @@ def register(app, core):
     r.add_post("/api/settings/samba-password", set_samba_password)
     r.add_get("/api/settings/samba", samba_info)
     r.add_post("/api/settings/samba", set_samba)
+    import diskapi   # gec ithal: diskapi bu modulu ithal eder
+    diskapi.register(app, core, samba_lock)
     r.add_post("/api/settings/revoke-sessions", revoke_sessions)
 
     # ------------------------------------------------------------ olay gunlugu
