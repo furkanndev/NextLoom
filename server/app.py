@@ -206,6 +206,8 @@ async def guard(request: web.Request, handler):
         "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self'; connect-src 'self' wss: ws:; frame-ancestors 'none'",
     )
+    if path.startswith("/logos/") and resp.status == 200:
+        resp.headers["Cache-Control"] = "max-age=86400"   # kartlar birkac saniyede bir yeniden cizilir; logo her seferinde sorulmasin
     if api:
         resp.headers["Cache-Control"] = "no-store"
     else:

@@ -82,6 +82,8 @@ const SVC_COLORS = {
   adguardhome: "#16a34a", caddy: "#0d9488", samba: "#7c3aed", "stremio-server": "#7c4dff", jellyfin: "#6d5bd0", qbittorrent: "#2563eb",
   "open-webui": "#0891b2", vaultwarden: "#1d4ed8", "vault-sync": "#4f46e5", syncthing: "#0e7490", portainer: "#0284c7", "uptime-kuma": "#059669", tailscale: "#475569",
 };
+/* Gercek logolar (web/logos, kaynak: NOTICE.txt). Listede olmayanlar cizgi simgeyle gosterilir. */
+const LOGOS = {"actual": "actual.svg", "adguardhome": "adguardhome.svg", "audiobookshelf": "audiobookshelf.svg", "caddy": "caddy.svg", "changedetection": "changedetection.svg", "drawio": "drawio.svg", "excalidraw": "excalidraw.svg", "filebrowser": "filebrowser.svg", "freshrss": "freshrss.svg", "gitea": "gitea.svg", "grocy": "grocy.svg", "heimdall": "heimdall.svg", "homebox": "homebox.svg", "homer": "homer.svg", "immich": "immich.svg", "it-tools": "it-tools.svg", "jellyfin": "jellyfin.svg", "kavita": "kavita.svg", "mealie": "mealie.svg", "memos": "memos.svg", "navidrome": "navidrome.svg", "ntfy": "ntfy.svg", "open-webui": "open-webui.svg", "openspeedtest": "openspeedtest.svg", "pairdrop": "pairdrop.png", "portainer": "portainer.svg", "qbittorrent": "qbittorrent.svg", "samba": "samba.svg", "stremio-server": "stremio-server.svg", "syncthing": "syncthing.svg", "tailscale": "tailscale.svg", "uptime-kuma": "uptime-kuma.svg", "vaultwarden": "vaultwarden.svg", "wallos": "wallos.png"};
 /* Konteyner adindan simge anahtari: hlapp-<kimlik> katalog uygulamasi; immich'in yan konteynerleri ve bilinmeyen veritabanlari da eslenir. */
 function svcKey(name) {
   const n = String(name || "").toLowerCase().replace(/^hlapp-/, "");
@@ -93,7 +95,12 @@ function svcKey(name) {
 }
 function svcTile(name, label) {
   const k = svcKey(name);
-  const t = document.createElement("div"); t.className = "ava"; t.style.background = SVC_COLORS[k] || "#2563eb";
+  const t = document.createElement("div"); t.className = "ava";
+  if (LOGOS[k]) {
+    const img = document.createElement("img"); img.src = "/logos/" + LOGOS[k]; img.alt = ""; img.draggable = false;   // surukleme kartin, resmin degil
+    t.classList.add("logo"); t.append(img); return t;
+  }
+  t.style.background = SVC_COLORS[k] || "#2563eb";
   if (ICON_PATHS[k]) t.append(iconSvg(k, 20)); else t.textContent = (label || "?")[0];
   return t;
 }
