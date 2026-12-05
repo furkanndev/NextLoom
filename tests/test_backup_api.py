@@ -9,8 +9,9 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
-SERVER = Path(__file__).resolve().parents[1] / "server"
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "server"))
 
 try:
     import aiohttp
@@ -21,18 +22,29 @@ except ImportError:
 
 @unittest.skipIf(os.name == "nt" or aiohttp is None, "Linux + aiohttp")
 class BackupApi(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.t = Path(tempfile.mkdtemp())
-        os.environ.update(HLP_DATA=str(cls.t / "data"), HLP_BACKUP_DIR=str(cls.t / "backups"), HLP_DRYRUN="1",
-                          HLP_DRYLOG=str(cls.t / "dry.log"), HLP_NO_SUDO="1", HLP_FILES=str(cls.t / "files"))
-        sys.path.insert(0, str(SERVER))
+    def setUp(self):
+        self.t = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.t, True)
+        env = mock.patch.dict(os.environ, HLP_DATA=str(self.t / "data"), HLP_BACKUP_DIR=str(self.t / "backups"), HLP_DRYRUN="1",
+                              HLP_DRYLOG=str(self.t / "dry.log"), HLP_NO_SUDO="1", HLP_FILES=str(self.t / "files"))
+        env.start()
+        self.addCleanup(env.stop)
         import app
-        cls.app = app
+        import features
+        self.app = app
+        real_sh = features.sh
 
-    @classmethod
-    def tearDownClass(cls):
-        shutil.rmtree(cls.t, True)
+        async def sh(*cmd, **kw):   # bu makinede xrdp kurulu olsa da testte "kurulu degil" sayilir
+            return (1, "") if cmd[:2] == ("systemctl", "cat") else await real_sh(*cmd, **kw)
+
+        # features baska bir test modulu tarafindan once ithal edilmis olabilir; ortam degiskenleri o zaman etkisiz kalir.
+        # Yamalanmazsa testler gercek yedek klasorune yazar ve komutlari gercekten calistirir.
+        for p in (mock.patch.object(features, "BACKUP_DIR", self.t / "backups"), mock.patch.object(features, "DRYRUN", True),
+                  mock.patch.object(features, "sh", sh), mock.patch.object(app, "DATA", self.t / "data"),
+                  mock.patch.object(app, "check_password", lambda pw: pw == "dogru")):
+            p.start()
+            self.addCleanup(p.stop)
+        app.FAILS.clear()
 
     def archive(self, gz=False):
         buf = io.BytesIO()
@@ -76,8 +88,7 @@ class BackupApi(unittest.TestCase):
         async def go(c):
             (self.t / "backups").mkdir(exist_ok=True)
             (self.t / "backups" / "nextloom-20260101-000000.tar.gz").write_bytes(gz)
-            self.app.check_password = lambda pw: True
-            tok = await (await c.post("/api/backups/token", json={"name": "nextloom-20260101-000000.tar.gz", "password": "x"})).json()
+            tok = await (await c.post("/api/backups/token", json={"name": "nextloom-20260101-000000.tar.gz", "password": "dogru"})).json()
             r = await c.get("/api/backups/download?token=" + tok["token"])
             self.assertEqual(r.status, 200)
             self.assertNotIn("Content-Encoding", r.headers)
@@ -89,7 +100,6 @@ class BackupApi(unittest.TestCase):
             r = await c.post("/api/system/unit", json={"unit": "xrdp", "action": "start"})
             self.assertEqual(r.status, 400)
             self.assertIn("kurulu değil", (await r.json())["error"])
-            self.app.check_password = lambda pw: pw == "dogru"
             r = await c.post("/api/system/unit", json={"unit": "xrdp", "action": "install", "password": "yanlis"})
             self.assertEqual(r.status, 401)
             r = await c.post("/api/system/unit", json={"unit": "xrdp", "action": "install", "password": "dogru"})
