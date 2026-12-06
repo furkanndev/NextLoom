@@ -90,7 +90,9 @@ async function updLoad() {
     const pw = await askPassword("Güncellemeler kurulsun mu?", "Bekleyen tüm paketler kurulur. Birkaç dakika sürebilir; işlem sunucuda arka planda çalışır, bu sayfayı kapatabilirsiniz."); if (!pw) return;
     const r = await postJson("/api/updates/upgrade", { password: pw }); toast(r.ok ? "Güncelleme başladı" : r.error || "Başlatılamadı"); updLoad();
   };
+  const sec = await getJson("/api/secupdates");
   $("#updBody").replaceChildren(
+    secUpdCard(sec, updLoad),
     j.reboot_required ? h("div", { class: "alert warn" }, h("span", { class: "dot bad" }), h("b", {}, "Yeniden başlatma gerekli"), h("span", { class: "muted" }, "Güncellemeler için sunucunun yeniden başlatılması gerekiyor.")) : null,
     h("div", { class: "grid2" },
       card("Bekleyen paketler", j.count ? h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Paket", "Sürüm", ""].map((x) => h("th", {}, x)))),
@@ -100,6 +102,29 @@ async function updLoad() {
           h("button", { class: "btn", disabled: running, onclick: async () => { const r = await postJson("/api/updates/check", {}); toast(r.ok ? "Denetleniyor" : r.error || "Başarısız"); updLoad(); } }, "Yeniden denetle"))),
       card("Son işlem günlüğü", h("pre", { class: "log small" }, j.log || "Henüz bir işlem yok."),
         h("p", { class: "muted small" }, running ? "İşlem sürüyor..." : j.job.state === "error" ? "Son işlem hata ile bitti; günlüğe bakın." : j.job.state === "done" ? "Son işlem tamamlandı." : ""))));
+}
+/* Otomatik guvenlik guncellemeleri (unattended-upgrades) */
+function secUpdCard(s, reload) {
+  if (!s || !s.has_apt) return null;
+  const busy = s.job.state === "running";
+  const toggle = async (on) => {
+    const pw = await askPassword(on ? "Otomatik güvenlik güncellemeleri açılsın mı?" : "Otomatik güvenlik güncellemeleri kapatılsın mı?",
+      on ? "Gerekirse 'unattended-upgrades' paketi kurulur. Bundan sonra yalnızca güvenlik yamaları her gün kendiliğinden kurulur; sunucu yeniden başlatılmaz." : "Güvenlik yamaları artık kendiliğinden kurulmaz; elle güncellemeniz gerekir.");
+    if (!pw) return;
+    const r = await postJson("/api/secupdates", { enabled: on, password: pw });
+    toast(r.ok ? "Uygulanıyor" : r.error || "Başarısız"); reload();
+  };
+  const state = s.enabled ? badge("ok", "açık") : badge("warn", "kapalı");
+  return card("Otomatik güvenlik güncellemeleri",
+    h("p", { class: "muted small" }, "Yalnızca güvenlik yamaları her gün arka planda kendiliğinden kurulur (Debian/Ubuntu'nun kendi unattended-upgrades aracıyla). Diğer güncellemelere ve servislere dokunulmaz, sunucu kendiliğinden yeniden başlatılmaz. Yeniden başlatma gerekirse bu sayfa uyarır; 'Otomatik yeniden başlatma' ayarı bunu uygun bir saate bırakabilir."),
+    h("div", { class: "row-gap wrap" }, h("span", {}, "Durum: "), state,
+      !s.supported ? h("span", { class: "muted small" }, "Bu dağıtım tanınmadı, açılamaz.") : null,
+      s.enabled && !s.timers ? h("span", { class: "muted small" }, "Sistem zamanlayıcıları kapalı; kapatıp yeniden açın.") : null),
+    s.job.state !== "idle" ? h("p", { class: s.job.state === "error" ? "err small" : "muted small" }, (busy ? "Sürüyor: " : "Son işlem: ") + s.job.msg) : null,
+    s.log && s.log.length ? h("pre", { class: "log small" }, s.log.join("\n")) : null,
+    h("div", { class: "row-gap" },
+      s.enabled ? h("button", { class: "btn", disabled: busy, onclick: () => toggle(false) }, "Kapat")
+        : h("button", { class: "btn primary", disabled: busy || !s.supported, onclick: () => toggle(true) }, s.installed ? "Aç" : "Kur ve aç")));
 }
 $("#updRefresh").onclick = async () => { const r = await postJson("/api/updates/check", {}); toast(r.ok ? "Denetleniyor" : r.error || "Başarısız"); updLoad(); };
 

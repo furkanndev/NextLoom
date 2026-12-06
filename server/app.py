@@ -1013,6 +1013,7 @@ def make_app():
     import servers
     import notify
     import updates
+    import secupdates
     import autoreboot
     import backups_ext
     import credentials
@@ -1032,6 +1033,7 @@ def make_app():
     servers.register(app, sys.modules[__name__])
     notify.register(app, sys.modules[__name__])
     updates.register(app, sys.modules[__name__])
+    secupdates.register(app, sys.modules[__name__])
     autoreboot.register(app, sys.modules[__name__])
     credentials.register(app, sys.modules[__name__])
     procs.register(app, sys.modules[__name__])

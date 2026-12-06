@@ -154,6 +154,16 @@ Object.assign(EN, {
   "Önce kendi hesabınızı açın. Kapattıktan sonra yeni hesap açılamaz; var olan hesaplar çalışmaya devam eder.": "Create your own account first. After closing, no new accounts can be created; existing accounts keep working.",
   "Üyelik kapatıldı": "Sign-ups closed",
   "Kaydediliyor...": "Saving...",
+  "Otomatik güvenlik güncellemeleri": "Automatic security updates",
+  "Otomatik güvenlik güncellemeleri açılsın mı?": "Turn on automatic security updates?",
+  "Otomatik güvenlik güncellemeleri kapatılsın mı?": "Turn off automatic security updates?",
+  "Gerekirse 'unattended-upgrades' paketi kurulur. Bundan sonra yalnızca güvenlik yamaları her gün kendiliğinden kurulur; sunucu yeniden başlatılmaz.": "The 'unattended-upgrades' package is installed if needed. From now on only security patches are installed automatically every day; the server is not rebooted.",
+  "Güvenlik yamaları artık kendiliğinden kurulmaz; elle güncellemeniz gerekir.": "Security patches will no longer be installed automatically; you will have to update by hand.",
+  "Yalnızca güvenlik yamaları her gün arka planda kendiliğinden kurulur (Debian/Ubuntu'nun kendi unattended-upgrades aracıyla). Diğer güncellemelere ve servislere dokunulmaz, sunucu kendiliğinden yeniden başlatılmaz. Yeniden başlatma gerekirse bu sayfa uyarır; 'Otomatik yeniden başlatma' ayarı bunu uygun bir saate bırakabilir.": "Only security patches are installed automatically in the background every day (using Debian/Ubuntu's own unattended-upgrades). Other updates and services are left alone and the server is never rebooted by it. This page warns you if a reboot is needed; the 'Automatic reboot' setting can do it at a convenient time.",
+  "Durum: ": "Status: ", "açık": "on", "kapalı": "off",
+  "Bu dağıtım tanınmadı, açılamaz.": "This distribution is not recognised, so it cannot be turned on.",
+  "Sistem zamanlayıcıları kapalı; kapatıp yeniden açın.": "The system timers are off; turn it off and on again.",
+  "Kur ve aç": "Install and turn on", "Uygulanıyor": "Applying", "Sürüyor: ": "In progress: ", "Son işlem: ": "Last action: ",
 });
 EN_PATTERNS.push([/^(.+) geri kuruldu$/, (m) => `${m[1]} installed again`]);
 EN_PATTERNS.push([/^(.+) kuruldu$/, (m) => `${m[1]} installed`]);
