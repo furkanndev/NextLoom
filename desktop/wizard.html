@@ -136,9 +136,54 @@ function wifiGuide() {
   ];
 }
 
+/* Sifirdan kurulum: bilgisayarda henuz Linux yokken. Kurulum ekranlarinin adlari surume gore degisebilir. */
+function startGuide() {
+  const part = (title, ...kids) => h("details", {}, h("summary", {}, title), ...kids);
+  const list = (tag, ...items) => h(tag, {}, ...items.map((t) => h("li", {}, t)));
+  const note = (text) => h("p", {}, text);
+  return [
+    note("Elinizdeki bilgisayarda henüz Linux yoksa buradan başlayın. Başlıkları sırayla açın. Ekranlardaki yazılar sürüme göre biraz farklı olabilir."),
+    part("1. Gerekenler",
+      list("ul",
+        "Sunucu olacak bilgisayar (eski bir dizüstü olur) ve şarj aleti.",
+        "En az 8 GB'lık bir USB bellek; içindekiler silinir.",
+        "Mümkünse bir ağ kablosu (yoksa 'Wi-Fi rehberi'ne bakın).",
+        "O bilgisayarda saklamak istediğiniz dosya varsa önce başka yere kopyalayın.")),
+    part("2. Linux Mint'i indirin",
+      note("Bu bilgisayarda linuxmint.com adresine girin, 'Download' bölümünden 'Cinnamon' sürümünü indirin. Dosyanın sonu '.iso' olur.")),
+    part("3. USB belleğe yazın",
+      list("ol",
+        "balenaEtcher (etcher.balena.io) ya da Rufus (rufus.ie) programını indirip açın.",
+        "İndirdiğiniz '.iso' dosyasını ve USB belleği seçin. Başka bir diski seçmediğinizden emin olun.",
+        "Yazdırın ve bitmesini bekleyin. Windows 'diski biçimlendirin' derse İptal'e basın.")),
+    part("4. Sunucuyu USB'den açın",
+      list("ol",
+        "USB belleği sunucu olacak bilgisayara takın ve açın.",
+        "Açılır açılmaz açılış menüsü tuşuna art arda basın: markaya göre F12, F9 ya da Esc.",
+        "Listeden USB belleği seçin. Gelen menüde ilk seçenekle devam edin; bir masaüstü açılır.",
+        "USB listede yoksa ya da açılmıyorsa BIOS ayarında 'Secure Boot'u kapatmayı deneyin.")),
+    part("5. Kurun (diski siler)",
+      h("p", { className: "msg" }, "UYARI: 'Diski sil ve Linux Mint kur' o bilgisayardaki HER ŞEYİ siler: Windows, fotoğraflar, belgeler. Saklayacağınız bir şey varsa şimdi durun."),
+      list("ol",
+        "Masaüstündeki 'Install Linux Mint' simgesine çift tıklayın.",
+        "Dil ve klavye düzenini seçin.",
+        "Ağ sorulursa bağlanın.",
+        "Kurulum türünde diski silip kuran seçeneği ('Erase disk and install Linux Mint') seçin. Birden fazla disk varsa doğru diski seçtiğinizden emin olun.",
+        "Kullanıcı adınızı ve parolanızı belirleyin ve bir yere not edin: sihirbaz bunları sorar.",
+        "Bitince bilgisayarı yeniden başlatın ve istendiğinde USB belleği çıkarın.")),
+    part("6. SSH'yi açın ve IP adresini öğrenin",
+      note("Sunucuda Terminal'i açın. Güncelleme Yöneticisi açıksa kapatın, sonra sırayla yazın (parola yazarken görünmez):"),
+      h("pre", { className: "type" }, "sudo apt update\nsudo apt install -y openssh-server\nhostname -I"),
+      note("Son komutun gösterdiği, genellikle 192.168 ile başlayan adresi not edin.")),
+    note("Bunlar bitince 1. adımda adresi ve kullanıcı adını yazın; gerisini sihirbaz yapar."),
+    h("div", { className: "row" }, h("button", { className: "p", onclick: () => show("connect") }, "1. Bağlan'a dön")),
+  ];
+}
+
 async function refresh() {
   st = await api.wiz_state();
   $("nav").replaceChildren(...STEPS.map(([id, label]) => h("button", { className: id === cur ? "cur" : "", disabled: id !== "connect" && !st.done.includes("connect"), onclick: () => show(id) }, (st.done.includes(id) ? "✓ " : "") + label)),
+    h("button", { className: cur === "start" ? "cur" : "", onclick: () => show("start") }, "Sıfırdan başlıyorum"),
     h("button", { className: cur === "wifi" ? "cur" : "", onclick: () => show("wifi") }, "Wi-Fi rehberi"));
 }
 function next() { const i = STEPS.findIndex((s) => s[0] === cur); if (i < STEPS.length - 1) show(STEPS[i + 1][0]); }
@@ -216,7 +261,9 @@ function directLink() {
       act("Ağ sürücüsünü kablodan bağla", () => api.wiz_direct_mount(), "Açılan siyah pencerede Samba parolanızı yazın."))];
 }
 
+const GUIDE_TITLES = { start: "Sıfırdan başlıyorum", wifi: "Wi-Fi rehberi" };   // rehberler numarali adim degildir
 const VIEWS = {
+  start: startGuide,
   wifi: wifiGuide,
   connect() {
     const host = h("input", { value: st.host, placeholder: "192.168.1.10", autocomplete: "off" });
@@ -227,7 +274,7 @@ const VIEWS = {
     } }, "Eski sunucu kaydını sil");
     return [
       h("p", {}, "Sunucu henüz ağa bağlı değilse (Wi-Fi parolası girmeniz gerekiyorsa) önce rehbere bakın."),
-      h("div", { className: "row" }, h("button", { onclick: () => show("wifi") }, "Wi-Fi rehberini aç")),
+      h("div", { className: "row" }, h("button", { onclick: () => show("start") }, "Linux henüz kurulu değil"), h("button", { onclick: () => show("wifi") }, "Wi-Fi rehberini aç")),
       h("p", {}, "Sunucuda Linux kurulu ve SSH açık olmalı. Değilse sunucunun kendi ekranında Terminal açıp sırayla şunları çalıştırın. Güncelleme Yöneticisi açıksa önce kapatın ('Could not get lock' hatası bundan olur)."),
       copyBlock("sudo apt update"),
       copyBlock("sudo apt install -y openssh-server"),
@@ -433,7 +480,7 @@ const VIEWS = {
 async function show(id) {
   cur = id; clearTimeout(timer); say(""); progress(false);
   await refresh();
-  const title = (STEPS.find((s) => s[0] === id) || [id, "Wi-Fi rehberi"])[1];   // rehber numarali adim degildir
+  const title = GUIDE_TITLES[id] || STEPS.find((s) => s[0] === id)[1];
   $("body").replaceChildren(h("h2", {}, title), ...VIEWS[id]());
 }
 async function start() {
