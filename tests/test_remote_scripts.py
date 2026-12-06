@@ -67,6 +67,11 @@ class Remote(unittest.TestCase):
                 tf.addfile(info, io.BytesIO(data))
         return str(p)
 
+    def test_lid_status_reports_laptop(self):
+        self.assertFalse(json.loads(self.run_sh("lid.sh", "status").stdout)["laptop"])
+        (self.root / "sys" / "class" / "power_supply" / "BAT0").mkdir(parents=True)
+        self.assertTrue(json.loads(self.run_sh("lid.sh", "status").stdout)["laptop"])
+
     def test_plan_changes_nothing(self):
         r = self.run_sh("restore.sh", self.archive(), "--plan")
         self.assertEqual(r.returncode, 0, r.stderr)

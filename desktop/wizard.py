@@ -297,6 +297,13 @@ class Wizard:
             pass
 
     # ---------------------------------------------------------------- panel, yedek, kontrol
+    def password_status(self) -> dict:
+        """Panel parolasi belirlenmis mi (yedekten gelen de sayilir)."""
+        code = "import layout; print('YES' if (layout.paths().config / 'auth.json').is_file() else 'NO')"
+        r = self._ssh(["sh", "-c", f'cd {APP}/server && python3 -c "{code}"'], timeout=30)
+        ok = r.returncode == 0 and r.stdout.strip() in ("YES", "NO")
+        return {"ok": ok, "set": ok and r.stdout.strip() == "YES"}
+
     def set_panel_password(self, password: str) -> dict:
         password = str(password or "")
         if len(password) < 10 or "\n" in password or "\r" in password:
@@ -363,7 +370,7 @@ class Wizard:
 
     def lid_status(self) -> dict:
         res = self._json(self._ssh(["bash", f"{REMOTE}/lid.sh", "status"], timeout=30))
-        return {"ok": True, **res} if res else {"ok": False, "on": False}
+        return {"ok": True, **res} if res else {"ok": False, "on": False, "laptop": False}
 
     def lid_set(self, on) -> dict:
         r = self._ssh(["bash", f"{REMOTE}/lid.sh", "on" if on else "off"], timeout=45)

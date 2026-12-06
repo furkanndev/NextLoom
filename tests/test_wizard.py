@@ -23,6 +23,16 @@ class TestWizard(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp())
         self.w = wizard.Wizard(self.dir, bundle=None)
 
+    def test_password_status(self):
+        self.w.target = wizard.Target("h", "u")
+        for res, want in ((done(0, "YES\n"), (True, True)), (done(0, "NO\n"), (True, False)), (done(255, "", "x"), (False, False))):
+            with mock.patch.object(wizard.subprocess, "run", return_value=res) as run:
+                got = self.w.password_status()
+            self.assertEqual((got["ok"], got["set"]), want)
+        remote = run.call_args.args[0][-1]
+        self.assertIn("layout", remote)
+        self.assertNotIn(".nextloom", remote)
+
     def test_target_rejects_shell_text(self):
         for host, user in (("192.168.1.10; rm -rf /", "a"), ("h", "a b"), ("h", "$(x)"), ("-oProxyCommand=x", "a"), ("h", "root")):
             with self.assertRaises(ValueError, msg=(host, user)):
