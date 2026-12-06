@@ -188,6 +188,52 @@ class SvcManage(unittest.TestCase):
         self.assertEqual(args, ["up", "-d", "--no-deps", "caddy", "portainer"])
         self.assertEqual(other, ["up", "-d"])
 
+    def never_installed(self, name):
+        del self.containers[name]
+        (self.data / "removed.json").write_text(json.dumps({name: {"project": "services", "never": True}}))
+
+    def test_a_never_installed_service_is_marked_and_can_be_installed(self):
+        self.never_installed("jellyfin")
+        card = self.card("jellyfin")
+        self.assertEqual((card["state"], card["never"]), ("removed", True))
+        status, body = self.call("jellyfin", "reinstall")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(self.calls[-1], ["docker", "compose", "-p", "services", "--project-directory", str(self.ev), "up", "-d", "--no-deps", "jellyfin"])
+        self.assertEqual(self.card("jellyfin")["never"], False)
+        self.call("jellyfin", "remove")
+        self.assertEqual(self.card("jellyfin")["never"], False)
+
+    def test_first_adguard_install_needs_an_account_and_sets_it_up(self):
+        import basestack
+
+        async def prepare():
+            self.calls.append(["prepare"])
+
+        async def setup(user, password):
+            self.calls.append(["setup", user])
+            return self.setup_error
+
+        self.setup_error = ""
+        self.never_installed("adguardhome")
+        with mock.patch.object(basestack, "prepare_adguard", prepare), mock.patch.object(self.S, "adguard_setup", setup):
+            for body in ({}, {"user": "yonetici", "new": "kisa"}, {"user": "a b", "new": "yeterince-uzun"}):
+                status, _ = self.call("adguardhome", "reinstall", body)
+                self.assertEqual((status, self.calls), (400, []), body)
+            self.setup_error = "olmadi"
+            status, _ = self.call("adguardhome", "reinstall", {"user": "yonetici", "new": "yeterince-uzun"})
+            self.assertEqual(status, 500)
+            self.assertEqual([c[0] if c[0] != "docker" else c[6] for c in self.calls], ["prepare", "up", "setup", "rm"])
+            self.assertEqual(self.card("adguardhome")["never"], True)
+            self.setup_error, self.calls = "", []
+            status, body = self.call("adguardhome", "reinstall", {"user": "yonetici", "new": "yeterince-uzun"})
+            self.assertEqual(status, 200, body)
+            self.assertEqual([c[0] if c[0] != "docker" else c[6] for c in self.calls], ["prepare", "up", "setup"])
+            self.call("adguardhome", "remove")   # kurulmus olan artik bilgisiz geri kurulur
+            self.calls = []
+            status, body = self.call("adguardhome", "reinstall")
+            self.assertEqual(status, 200, body)
+            self.assertEqual([c[6] for c in self.calls], ["up"])
+
     def test_syncthing_reset_moves_only_its_settings_not_the_synced_folder(self):
         (self.ev / "syncthing-data" / "Sync").mkdir()
         (self.ev / "syncthing-data" / "Sync" / "foto.jpg").write_text("x")

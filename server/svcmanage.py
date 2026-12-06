@@ -143,8 +143,8 @@ def register(app, core):
     r = app.router
     lock = asyncio.Lock()
 
-    async def start(project: str, name: str) -> tuple[bool, str]:
-        rc, out = await F.sh(*compose(project, "up", "-d", "--no-deps", name), timeout=900, mut=True)
+    async def start(project: str, name: str, timeout: int = 900) -> tuple[bool, str]:
+        rc, out = await F.sh(*compose(project, "up", "-d", "--no-deps", name), timeout=timeout, mut=True)
         return rc == 0, out.strip()[-300:]
 
     async def remove(name: str, wipe: bool):
@@ -160,13 +160,25 @@ def register(app, core):
             return F.bad(f"Servis kaldırıldı ama veriler taşınamadı. {error}", 500)
         return web.json_response({"ok": True, "moved": moved})
 
-    async def reinstall(name: str):
+    async def reinstall(name: str, user: str, password: str):
         gone = removed(core)
         if name not in gone:
             return F.bad("Bu servis kaldırılmış görünmüyor.", 409)
-        ok, out = await start(gone[name]["project"], name)
-        if not ok:
-            return F.bad("Servis kurulamadı: " + out, 500)
+        never = bool(gone[name].get("never"))   # sihirbazda secilmemis: ilk kez kuruluyor
+        first_adguard = never and name == "adguardhome"
+        if first_adguard:
+            if not (ADGUARD_USER.fullmatch(user) and len(password) >= 8):
+                return F.bad("AdGuard için yeni kullanıcı adı (harf, rakam) ve en az 8 karakterlik parola girin.")
+            import basestack
+            await basestack.prepare_adguard()
+        ok, out = await start(gone[name]["project"], name, 1800 if never else 900)
+        error = "" if ok else out
+        if ok and first_adguard:
+            error = await adguard_setup(user, password)
+        if error:
+            if never:   # yarim konteyner kalirsa kart "kurulu" gorunur
+                await F.sh(*compose(gone[name]["project"], "rm", "-s", "-f", name), timeout=180, mut=True)
+            return F.bad("Servis kurulamadı: " + error, 500)
         save_removed(core, {k: v for k, v in removed(core).items() if k != name})
         return web.json_response({"ok": True})
 
@@ -209,7 +221,7 @@ def register(app, core):
             if op == "remove":
                 res = await remove(name, b.get("wipe") is True)
             elif op == "reinstall":
-                res = await reinstall(name)
+                res = await reinstall(name, str(b.get("user", "")).strip(), str(b.get("new", "")))
             else:
                 res = await reset(name, str(b.get("user", "")).strip(), str(b.get("new", "")))
         core._cache["ps"] = (0.0, core._cache["ps"][1])

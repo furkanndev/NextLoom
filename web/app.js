@@ -449,9 +449,9 @@ function svcCard(x, i) {
   if (x.state === "removed") return h("div", { class: "card svc removed", style: `--i:${i}`, draggable: "true", "data-name": x.name },
     h("div", { class: "svc-top" }, svcTile(x.name, x.label),
       h("div", { class: "grow" }, h("b", { class: "ell" }, x.label), h("span", { class: "muted ell" }, x.desc)),
-      h("span", { class: "state" }, h("span", { class: "dot off" }), busy ? "işleniyor" : "kaldırıldı")),
-    h("p", { class: "muted small" }, "Bu servis kaldırıldı. İstediğiniz zaman geri kurabilirsiniz."),
-    h("div", { class: "acts" }, h("button", { class: "btn small primary", disabled: busy, onclick: () => svcReinstall(x) }, "Geri kur")));
+      h("span", { class: "state" }, h("span", { class: "dot off" }), busy ? "işleniyor" : x.never ? "kurulu değil" : "kaldırıldı")),
+    h("p", { class: "muted small" }, x.never ? "Henüz kurulmadı. İstediğiniz zaman kurabilirsiniz." : "Bu servis kaldırıldı. İstediğiniz zaman geri kurabilirsiniz."),
+    h("div", { class: "acts" }, h("button", { class: "btn small primary", disabled: busy, onclick: () => svcReinstall(x) }, x.never ? "Kur" : "Geri kur")));
   return h("div", { class: "card svc", style: `--i:${i}`, draggable: "true", "data-name": x.name, title: "Sıralamak için sürükleyin" },
     h("div", { class: "svc-top" }, svcTile(x.name, x.label),
       h("div", { class: "grow" }, h("b", { class: "ell" }, x.label), h("span", { class: "muted ell" }, x.desc)),
