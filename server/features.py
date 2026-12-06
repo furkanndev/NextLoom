@@ -1022,6 +1022,9 @@ def register(app, core):
         for n in CRITICAL:
             if n in by and by.get(n) != "running":   # bu sunucuda hic kurulmamis servis icin uyari verilmez
                 add("bad", f"{core.SERVICES[n]['label']} çalışmıyor", core.SERVICES[n]["critical"] or "", "services")
+        import svcmanage
+        if "vaultwarden" in by and svcmanage.signups_open():
+            add("warn", "Vaultwarden üyeliği açık", "Ağınızdaki herkes hesap açabilir. Kendi hesabınızı açtıktan sonra kartından üyeliği kapatın.", "services")
         mons = getattr(core, "MONITORS", None)
         if mons:
             for m in mons.down():

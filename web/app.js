@@ -469,6 +469,7 @@ function svcCard(x, i) {
       typeof helpFor === "function" && helpFor(x.name) ? h("button", { class: "btn small", onclick: () => helpGo(helpFor(x.name)) }, "Nasıl kullanılır?") : null,
       x.name === "samba" ? h("button", { class: "btn small primary", disabled: busy, onclick: () => sambaDialog() }, "Samba ayarları") : null,
       x.name === "samba" ? h("button", { class: "btn small", onclick: () => sambaGuide() }, "Windows'a bağla") : null,
+      x.signups ? h("button", { class: "btn small primary", disabled: busy, onclick: () => svcCloseSignups(x) }, "Üyeliği kapat") : null,
       h("button", { class: "btn small ghost", disabled: missing, onclick: () => showLogs(x) }, "Loglar"),
       on && window.openContainerShell ? h("button", { class: "btn small ghost", disabled: busy, onclick: () => window.openContainerShell(x.name) }, "Kabuk") : null,
       h("button", { class: "btn small ghost", disabled: missing, onclick: () => openSvcDetails(x) }, "Detay / Ayar"),

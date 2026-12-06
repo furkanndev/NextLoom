@@ -55,6 +55,14 @@ def save_removed(core, data: dict):
     tmp.replace(core.DATA / "removed.json")
 
 
+def signups_open() -> bool:
+    """Sihirbaz Vaultwarden'i ilk hesap acilabilsin diye uyelige acik kurar."""
+    try:
+        return "VW_SIGNUPS=true" in F.ENV_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+
+
 def flags(container: dict) -> dict:
     """Servis kartinda hangi dugmeler cikacak."""
     name = container.get("Names")
@@ -206,6 +214,20 @@ def register(app, core):
                 return F.bad(f"AdGuard sıfırlandı ama ilk kurulumu tamamlanamadı: {error}. Eski veriler: {moved}", 500)
         return web.json_response({"ok": True, "moved": moved})
 
+    async def close_signups():
+        project = await project_of("vaultwarden")
+        if not project:
+            return F.bad("Bu servis panelin ana kurulumunda bulunamadı.", 404)
+        if not signups_open():
+            return web.json_response({"ok": True})
+        lines = F.ENV_FILE.read_text(encoding="utf-8").split("\n")
+        F.write_keeping_mode(F.ENV_FILE, "\n".join("VW_SIGNUPS=false" if ln.rstrip("\r") == "VW_SIGNUPS=true" else ln for ln in lines))
+        ok, out = await start(project, "vaultwarden")
+        if not ok:
+            F.write_keeping_mode(F.ENV_FILE, "\n".join(lines))   # uyari kaybolmasin: uyelik hala acik
+            return F.bad("Üyelik kapatılamadı: " + out, 500)
+        return web.json_response({"ok": True})
+
     async def api_manage(request):
         name, op = request.match_info["name"], request.match_info["op"]
         try:
@@ -213,19 +235,22 @@ def register(app, core):
         except ValueError:
             return F.bad("Geçersiz istek.")
         await F.reauth(core, request, str(b.get("password", "")))
-        if name not in DATA_DIRS or op not in ("remove", "reinstall", "reset"):
+        closing = (name, op) == ("vaultwarden", "close-signups")
+        if name not in DATA_DIRS or not (closing or op in ("remove", "reinstall", "reset")):
             return F.bad("Bu servis kaldırılamaz ya da sıfırlanamaz.", 404)
         if lock.locked():
             return F.bad("Başka bir servis işlemi sürüyor; bitmesini bekleyin.", 409)
         async with lock:
-            if op == "remove":
+            if closing:
+                res = await close_signups()
+            elif op == "remove":
                 res = await remove(name, b.get("wipe") is True)
             elif op == "reinstall":
                 res = await reinstall(name, str(b.get("user", "")).strip(), str(b.get("new", "")))
             else:
                 res = await reset(name, str(b.get("user", "")).strip(), str(b.get("new", "")))
         core._cache["ps"] = (0.0, core._cache["ps"][1])
-        action = {"remove": "servis.kaldir", "reinstall": "servis.geri_kur", "reset": "servis.sifirla"}[op]
+        action = {"remove": "servis.kaldir", "reinstall": "servis.geri_kur", "reset": "servis.sifirla", "close-signups": "servis.uyelik_kapat"}[op]
         core.audit(request, action, f"{name}{' (veriler tasindi)' if op == 'remove' and b.get('wipe') is True else ''}: {'tamam' if res.status == 200 else 'hata'}")
         return res
 

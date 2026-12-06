@@ -134,6 +134,13 @@ async function svcReinstall(x) {
   if (ok) toast(x.label + (x.never ? " kuruldu" : " geri kuruldu"));
 }
 
+async function svcCloseSignups(x) {
+  const ok = await formDialog("Üyelik kapatılsın mı?", [
+    h("p", {}, "Önce kendi hesabınızı açın. Kapattıktan sonra yeni hesap açılamaz; var olan hesaplar çalışmaya devam eder."),
+  ], "Üyeliği kapat", "primary", (password) => svcRun(x, "close-signups", { password }, "Kaydediliyor..."));
+  if (ok) toast("Üyelik kapatıldı");
+}
+
 async function svcReset(x) {
   const ag = x.name === "adguardhome";
   const user = h("input", { type: "text", autocomplete: "off", spellcheck: "false" });

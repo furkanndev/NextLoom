@@ -188,6 +188,53 @@ class SvcManage(unittest.TestCase):
         self.assertEqual(args, ["up", "-d", "--no-deps", "caddy", "portainer"])
         self.assertEqual(other, ["up", "-d"])
 
+    def alerts(self):
+        async def go():
+            webapp = self.app.make_app()
+            webapp.on_startup.clear()
+            async with TestClient(TestServer(webapp)) as c:
+                self.app.SESSIONS["tok"] = time.time() + 3600
+                c.session.cookie_jar.update_cookies({"hl_session": "tok"})
+                return [a["title"] for a in await (await c.get("/api/alerts")).json()]
+        return asyncio.run(go())
+
+    def env_file(self, text):
+        env = self.ev / ".env"
+        env.write_text(text)
+        env.chmod(0o600)
+        p = mock.patch.object(self.F, "ENV_FILE", env)
+        p.start()
+        self.addCleanup(p.stop)
+        return env
+
+    def test_open_vaultwarden_signups_warn_until_closed(self):
+        env = self.env_file("SMB_PASSWORD='a $b'\nVW_SIGNUPS=true\nOZEL=1\n")
+        self.assertIn("Vaultwarden üyeliği açık", self.alerts())
+        self.assertEqual(self.card("vaultwarden")["signups"], True)
+        self.assertEqual(self.card("jellyfin")["signups"], False)
+        status, _ = self.call("vaultwarden", "close-signups", {"password": "yanlis"})
+        self.assertEqual((status, self.calls), (401, []))
+        self.assertIn("VW_SIGNUPS=true", env.read_text())
+        status, body = self.call("vaultwarden", "close-signups")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(env.read_text(), "SMB_PASSWORD='a $b'\nVW_SIGNUPS=false\nOZEL=1\n")
+        self.assertEqual(env.stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.calls, [["docker", "compose", "-p", "services", "--project-directory", str(self.ev), "up", "-d", "--no-deps", "vaultwarden"]])
+        self.assertNotIn("Vaultwarden üyeliği açık", self.alerts())
+        self.assertEqual(self.card("vaultwarden")["signups"], False)
+
+    def test_no_signup_warning_without_the_setting_or_the_service(self):
+        env = self.env_file("SMB_PASSWORD='x'\n")
+        self.assertNotIn("Vaultwarden üyeliği açık", self.alerts())
+        env.write_text("VW_SIGNUPS=true\n")
+        del self.containers["vaultwarden"]
+        self.assertNotIn("Vaultwarden üyeliği açık", self.alerts())
+        status, _ = self.call("vaultwarden", "close-signups")
+        self.assertEqual((status, self.calls), (404, []))
+        status, _ = self.call("jellyfin", "close-signups")
+        self.assertEqual((status, self.calls), (404, []))
+        self.assertEqual(env.read_text(), "VW_SIGNUPS=true\n")
+
     def never_installed(self, name):
         del self.containers[name]
         (self.data / "removed.json").write_text(json.dumps({name: {"project": "services", "never": True}}))
