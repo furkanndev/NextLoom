@@ -179,6 +179,12 @@ class Remote(unittest.TestCase):
         r = self.run_sh("run.sh", "start", "docker", "x.sh", NL_JOBS=str(self.t / "jobs"))
         self.assertEqual(r.returncode, 5)
 
+    def test_services_job_and_restore_lock_each_other(self):
+        for busy, wanted in (("restore", "services"), ("services", "restore")):
+            self.stub("systemctl", f'case "$*" in "is-active --quiet nl-{busy}") exit 0;; *) exit 3;; esac')
+            r = self.run_sh("run.sh", "start", wanted, "x.sh", NL_JOBS=str(self.t / "jobs"))
+            self.assertEqual(r.returncode, 5, wanted)
+
     def test_stopped_services_are_created_but_not_started(self):
         r = self.run_sh("restore.sh", self.archive(), "--apply", "--services", "samba", "--stopped", "jellyfin,hlapp-gitea")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
