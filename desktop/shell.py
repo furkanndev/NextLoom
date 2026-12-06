@@ -204,6 +204,12 @@ class Api:
     def wiz_password_status(self):
         return self._w().password_status()
 
+    def wiz_services_status(self):
+        return self._w().services_status()
+
+    def wiz_services_start(self, req):
+        return self._w().services_start(req)
+
     def wiz_pick_backup(self):
         try:
             kind = getattr(webview, "FileDialog", None)

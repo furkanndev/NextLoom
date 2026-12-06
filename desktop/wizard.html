@@ -53,7 +53,7 @@ const h = (tag, attrs = {}, ...kids) => {
   return e;
 };
 let api, st = { done: [], host: "", user: "", backup: "" }, cur = "connect", timer = null, busy = false;
-const STEPS = [["connect", "1. Bağlan"], ["update", "2. Güncelle"], ["docker", "3. Docker"], ["ip", "4. Sabit IP"], ["panel", "5. Panel"], ["restore", "6. Geri yükle"], ["firewall", "7. Güvenlik"], ["verify", "8. Kontrol"]];
+const STEPS = [["connect", "1. Bağlan"], ["update", "2. Güncelle"], ["docker", "3. Docker"], ["ip", "4. Sabit IP"], ["panel", "5. Panel"], ["restore", "6. Geri yükle"], ["services", "7. Servisler"], ["firewall", "8. Güvenlik"], ["verify", "9. Kontrol"]];
 const msg = h("div", { className: "msg", role: "status" });
 const say = (text, ok = false) => { msg.textContent = text || ""; msg.className = "msg" + (ok ? " ok" : ""); };
 /* Ilerleme cubugu: value verilmezse "calisiyor" animasyonu, 0-1 verilirse yuzde. */
@@ -160,8 +160,9 @@ async function guard(btn, fn) {
   try { await fn(); } catch (e) { say("Hata: " + e); } finally { busy = false; progress(false); if (btn) btn.disabled = false; }
 }
 
-/* Sunucuda arka planda calisan adim: baslat, gunlugu izle; sihirbaz kapanip acilsa da suren is gorunur. */
-function job(step, startLabel, params) {
+/* Sunucuda arka planda calisan adim: baslat, gunlugu izle; sihirbaz kapanip acilsa da suren is gorunur.
+   starter: wiz_start yerine baska bir baslatma cagrisi; ended: is bitince (basarili ya da degil). */
+function job(step, startLabel, params, starter = (p) => api.wiz_start(step, p), ended = null) {
   const log = h("pre", { hidden: true });
   const btn = h("button", { className: "p" }, startLabel);
   const poll = async () => {
@@ -176,13 +177,14 @@ function job(step, startLabel, params) {
       btn.disabled = false;
       if (r.state === "done") { say("Tamamlandı.", true); btn.textContent = "Tekrar çalıştır"; await refresh(); }
       else if (r.state === "error") { say("Adım başarısız. Aşağıdaki son satırlara bakıp tekrar deneyin."); btn.textContent = "Tekrar dene"; }
+      if (ended && (r.state === "done" || r.state === "error")) await ended();
     }
   };
   btn.onclick = async () => {
     const p = params ? params() : {};
     if (p === null) return;
     btn.disabled = true; progress(true); say("Başlatılıyor...");
-    const r = await api.wiz_start(step, p);
+    const r = await starter(p);
     if (r.ok || r.running) { clearTimeout(timer); timer = setTimeout(poll, 1000); } else { btn.disabled = false; progress(false); say(r.error); }
   };
   clearTimeout(timer); timer = setTimeout(poll, 100);
@@ -334,6 +336,60 @@ const VIEWS = {
       }), msg, nextRow(true)];
     if (st.backup) setTimeout(() => guard(null, loadPlan), 200);
     return out;
+  },
+  services() {
+    const info = h("p", {}, "Sunucudaki servisler okunuyor...");
+    const list = h("div"), done = h("div");
+    const account = (title, hint) => {
+      const user = h("input", { autocomplete: "off", spellcheck: false });
+      const p1 = h("input", { type: "password", autocomplete: "new-password" }), p2 = h("input", { type: "password", autocomplete: "new-password" });
+      const box = h("div", { hidden: true }, h("h3", {}, title), h("p", {}, hint),
+        h("div", { className: "grid" }, h("label", {}, "Kullanıcı adı", user), h("span"), h("label", {}, "Parola (en az 8 karakter, tek tırnak olmadan)", p1), h("label", {}, "Tekrar", p2)));
+      return { box, user, p1, p2 };
+    };
+    const smb = account("Samba hesabı", "Windows'ta ağ sürücüsüne bağlanırken bu ad ve parola sorulur. Küçük harfle yazın.");
+    const adg = account("AdGuard hesabı", "AdGuard'ın yönetim ekranına bu ad ve parolayla girersiniz.");
+    let items = [];   // [{ s, box }]
+    const picked = () => items.filter((x) => x.box.checked && !x.s.installed).map((x) => x.s.id);
+    const sync = () => { smb.box.hidden = !picked().includes("samba"); adg.box.hidden = !picked().includes("adguardhome"); };
+    const load = async () => {
+      const r = await api.wiz_services_status();
+      if (cur !== "services") return;
+      if (!r.ok) { info.textContent = "Okunamadı. Panel adımının tamamlandığından emin olun."; say(r.error); return; }
+      if (r.state === "existing") {
+        info.textContent = "Servisler zaten kurulu; bu adımı geçin. Yeni servisleri panelin Servisler ya da Uygulamalar sayfasından ekleyebilirsiniz.";
+        form.hidden = true; return;
+      }
+      info.textContent = r.state === "fresh" ? "Hangileri kurulsun? Emin değilseniz yalnız Samba yeterli; kalanları sonra panelden 'Kur' ile eklersiniz."
+        : "İşaretli ve soluk olanlar kurulu. Eklemek istediklerinizi işaretleyin.";
+      items = r.services.map((s) => ({ s, box: h("input", { type: "checkbox", checked: s.installed || (r.state === "fresh" && s.id === "samba"), disabled: s.installed, onchange: sync }) }));
+      list.replaceChildren(...items.map(({ s, box }) => h("label", { className: "ck" }, box, h("span", {}, h("b", {}, s.label), " - " + s.desc))));
+      const ready = r.services.filter((s) => s.installed);
+      done.replaceChildren(...(ready.length ? [h("h3", {}, "Kurulanlar ve sırada yapmanız gerekenler"),
+        h("ul", {}, ...ready.map((s) => h("li", {}, h("b", {}, s.label), s.url ? ` (${s.url})` : "", ": " + s.next)))] : []));
+      sync();
+    };
+    const collect = () => {
+      const services = picked();
+      if (!services.length) { say("Kurulacak yeni bir servis seçin ya da bu adımı atlayın."); return null; }
+      const req = { services };
+      for (const [id, a, key] of [["samba", smb, "samba"], ["adguardhome", adg, "adguard"]]) {
+        if (!services.includes(id)) continue;
+        if (!a.user.value.trim()) { say("Kullanıcı adını yazın."); return null; }
+        if (a.p1.value.length < 8 || a.p1.value.includes("'")) { say("Parola en az 8 karakter olmalı ve tek tırnak (') içermemeli."); return null; }
+        if (a.p1.value !== a.p2.value) { say("Parolalar eşleşmiyor."); return null; }
+        req[key + "_user"] = a.user.value.trim(); req[key + "_pass"] = a.p1.value;
+      }
+      return req;
+    };
+    const start = async (req) => {
+      const r = await api.wiz_services_start(req);
+      if (r.ok) for (const a of [smb, adg]) a.p1.value = a.p2.value = "";
+      return r;
+    };
+    const form = h("div", {}, list, smb.box, adg.box, ...job("services", "Seçilenleri kur", collect, start, load));
+    setTimeout(load, 100);
+    return [info, form, done, msg, nextRow(true)];
   },
   firewall() {
     const rules = h("pre", {}, "Kurallar okunuyor...");

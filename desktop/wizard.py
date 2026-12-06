@@ -24,8 +24,9 @@ REMOTE = f"{APP}/deploy/remote"
 BACKUPS = "nextloom/backups"   # sunucuda, ana dizine gore
 DIRECT_SERVER, DIRECT_PC = "10.10.10.1", "10.10.10.2"   # directlink.sh ile ayni
 DEPO_DRIVE = "P"
-STEPS = ("connect", "update", "docker", "ip", "panel", "restore", "firewall", "verify")
-JOBS = ("update", "docker", "panel", "restore", "firewall")
+BASESTACK = f"{APP}/server/basestack.py"   # temel servisler: status / request / drop-request (apply is olarak calisir)
+STEPS = ("connect", "update", "docker", "ip", "panel", "restore", "services", "firewall", "verify")
+JOBS = ("update", "docker", "panel", "restore", "services", "firewall")
 
 
 def _tool(name: str) -> str:
@@ -207,7 +208,7 @@ class Wizard:
 
     # ---------------------------------------------------------------- arka plan adimlari
     def _job_args(self, step: str, params: dict) -> list[str] | None:
-        if step in ("update", "docker"):
+        if step in ("update", "docker", "services"):
             return [f"{REMOTE}/{step}.sh"]
         if step == "panel":
             return [f"{APP}/deploy/install.sh", "--sudo", "--caddy", "--skip-password"]
@@ -246,6 +247,29 @@ class Wizard:
             return {"state": "unreachable", "log": (r.stderr or "").strip()[-300:]}
         if res.get("state") == "done":
             self.mark(step)
+        return res
+
+    # ---------------------------------------------------------------- temel servisler
+    def services_status(self) -> dict:
+        r = self._ssh(["python3", BASESTACK, "status"], timeout=60)
+        res = self._json(r)
+        return {"ok": True, **res} if res else self._fail(r, "Servis durumu okunamadı.")
+
+    def services_start(self, req) -> dict:
+        """Secimi ve parolalari yalnizca stdin ile gonderir (sunucuda 0600 dosya), sonra kurulum isini baslatir."""
+        if not isinstance(req, dict):
+            return {"ok": False, "running": False, "error": "Geçersiz istek."}
+        state = self.status("services").get("state")
+        if state == "running":   # suren is kendi istegini okur: ustune yazma
+            return {"ok": False, "running": True, "error": "Servis kurulumu zaten sürüyor."}
+        if state == "unreachable":
+            return {"ok": False, "running": False, "error": "Sunucuya ulaşılamadı."}
+        r = self._ssh(["python3", BASESTACK, "request"], stdin=json.dumps(req))
+        if r.returncode != 0:
+            return {**self._fail(r, "Seçim sunucuya gönderilemedi."), "running": False}
+        res = self.start("services")
+        if not res["ok"] and not res["running"]:
+            self._ssh(["python3", BASESTACK, "drop-request"])
         return res
 
     def client_ip(self) -> str:
