@@ -174,6 +174,39 @@ class Remote(unittest.TestCase):
         self.assertNotIn("docker rm -f hlapp-gitea", self.calls())
         self.assertIn("docker rm -f samba", self.calls())
 
+    def wizard_never(self, *names):
+        cfg = self.home / "nextloom" / "config"
+        cfg.mkdir(parents=True, exist_ok=True)
+        (cfg / "removed.json").write_text(json.dumps({n: {"project": "services", "never": True} for n in names}))
+        return cfg / "removed.json"
+
+    def ups(self):
+        return [ln for ln in self.calls().splitlines() if ln.startswith("docker compose") and " up " in ln]
+
+    def test_restore_starts_services_the_wizard_had_not_installed(self):
+        """Sihirbazda secilmemis servis, kaydi olmayan bir yedekten geri yuklenirken atlanmaz."""
+        removed = self.wizard_never("samba", "jellyfin")
+        r = self.run_sh("restore.sh", self.archive(), "--apply", "--services", "samba")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertTrue([ln for ln in self.ups() if ln.endswith("up -d samba")], self.calls())
+        self.assertEqual(list(json.loads(removed.read_text())), ["jellyfin"])
+
+    def test_restore_chosen_to_run_beats_a_never_installed_mark_in_the_backup(self):
+        svc = "home/eski/nextloom/services/"
+        arc = self.t / "n.tar"
+        marks = json.dumps({n: {"project": "services", "never": True} for n in ("samba", "jellyfin")})
+        with tarfile.open(arc, "w") as tf:
+            for name, text in ((svc + "docker-compose.yml", "services:\n  samba:\n    image: s\n  jellyfin:\n    image: j\n"),
+                               ("home/eski/nextloom/config/removed.json", marks)):
+                info = tarfile.TarInfo(name)
+                data = text.encode()
+                info.size = len(data)
+                info.uid = info.gid = 1000
+                tf.addfile(info, io.BytesIO(data))
+        r = self.run_sh("restore.sh", str(arc), "--apply", "--services", "samba", "--stopped", "jellyfin")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual([ln.split(" up ")[1] for ln in self.ups()], ["-d samba"], self.calls())
+
     def test_run_refuses_while_another_job_runs(self):
         self.stub("systemctl", 'case "$*" in "is-active --quiet nl-update") exit 0;; *) exit 3;; esac')
         r = self.run_sh("run.sh", "start", "docker", "x.sh", NL_JOBS=str(self.t / "jobs"))

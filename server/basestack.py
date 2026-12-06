@@ -176,7 +176,8 @@ def caddy_blocks(ip: str, current: str) -> str:
 
 
 def _bad_password(p) -> bool:
-    return not isinstance(p, str) or not 8 <= len(p) <= 128 or any(c in p for c in "'\n\r\x00")
+    # ters egik cizgi: .env'de kapanis tirnagini kacirabilir, o zaman compose projesi hic okunamaz
+    return not isinstance(p, str) or not 8 <= len(p) <= 128 or any(c in p for c in "'\\\n\r\x00")
 
 
 def validate(req, installed: set) -> str:
@@ -189,13 +190,13 @@ def validate(req, installed: set) -> str:
         if not sambacfg.valid_user(req.get("samba_user")):
             return "Samba kullanıcı adı geçersiz: küçük harf, rakam, - ve _ kullanın; root gibi sistem adları olamaz."
         if _bad_password(req.get("samba_pass")):
-            return "Samba parolası en az 8 karakter olmalı ve tek tırnak (') içermemeli."
+            return "Samba parolası en az 8 karakter olmalı; tek tırnak (') ve ters eğik çizgi (\\) içermemeli."
     if "adguardhome" in wanted:
         import re
         if not re.fullmatch(r"[A-Za-z0-9_.-]{1,32}", str(req.get("adguard_user") or "")):   # svcmanage.ADGUARD_USER
             return "AdGuard kullanıcı adında yalnızca harf, rakam, nokta, - ve _ olabilir."
         if _bad_password(req.get("adguard_pass")):
-            return "AdGuard parolası en az 8 karakter olmalı ve tek tırnak (') içermemeli."
+            return "AdGuard parolası en az 8 karakter olmalı; tek tırnak (') ve ters eğik çizgi (\\) içermemeli."
     return ""
 
 
@@ -230,7 +231,7 @@ def _marker() -> tuple[str, set]:
         return "fresh", set()
     try:
         data = json.loads(marker.read_text(encoding="utf-8"))
-        if data["compose_sha"] == _sha(compose):
+        if _sha(compose) in (data["compose_sha"], data.get("next_sha")):
             return "partial", set(data["installed"])
     except (OSError, ValueError, KeyError, TypeError):
         pass
@@ -252,9 +253,32 @@ def _also_installed(containers: list) -> set:
     return here | {sid for sid, e in S.removed(_core()).items() if sid in SERVICES and not (isinstance(e, dict) and e.get("never"))}
 
 
-def _write_marker(installed: set) -> None:
+def _atomic(path: Path, text: str, mode: int = 0o644) -> None:
+    """Yarida kesilirse dosya ya eski ya yeni haliyle kalir, yarim kalmaz."""
+    tmp = path.with_name(path.name + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def _write_marker(installed: set, compose_sha: str = "", next_sha: str = "") -> None:
     compose, _, _, marker = _paths()
-    marker.write_text(json.dumps({"installed": sorted(installed), "compose_sha": _sha(compose)}), encoding="utf-8")
+    data = {"installed": sorted(installed), "compose_sha": compose_sha or _sha(compose)}
+    if next_sha:
+        data["next_sha"] = next_sha
+    _atomic(marker, json.dumps(data))
+
+
+def _write_compose(text: str, installed: set) -> None:
+    """Isaret compose'dan once yeni halini de tanir: araya kesinti girerse kurulum 'baskasinin' sayilmaz."""
+    compose = _paths()[0]
+    new = hashlib.sha256(text.encode()).hexdigest()
+    _write_marker(installed, _sha(compose) if compose.exists() else new, new)
+    _atomic(compose, text)
 
 
 async def status() -> dict:
@@ -300,7 +324,7 @@ async def _check(req) -> tuple[str, set, str]:
     return state, installed, ip
 
 
-def _write_files(state: str, req: dict, new: set, ip: str) -> None:
+def _write_files(state: str, req: dict, new: set, ip: str, installed: set) -> None:
     import features as F
     compose, env, smb, _ = _paths()
     F.DOWNLOADS.mkdir(parents=True, exist_ok=True)   # Docker olusturursa root'a ait olur
@@ -315,22 +339,19 @@ def _write_files(state: str, req: dict, new: set, ip: str) -> None:
         keys = ("SMB_PASSWORD=", "VW_SIGNUPS=")
         old = [ln for ln in env.read_text().splitlines() if not ln.startswith(keys)] if env.exists() else []
         _private(env, "".join(ln + "\n" for ln in old) + env_text(password, True))
-        smb.write_text(smb_conf(user), encoding="utf-8")
-        compose.write_text(compose_text(ip, os.getuid(), os.getgid(), user), encoding="utf-8")
+        _atomic(smb, smb_conf(user))
+        _write_compose(compose_text(ip, os.getuid(), os.getgid(), user), installed)   # compose en son: varsa digerleri de tamdir
     elif samba:   # sonradan eklenen Samba: yalnizca hesap ve parola satiri degisir (panelin Samba ayarlariyla ayni yol)
         old_compose, old_conf = compose.read_text(encoding="utf-8"), smb.read_text(encoding="utf-8")
         new_compose, new_conf = sambacfg.apply(old_compose, old_conf, user, sambacfg.state(old_compose, old_conf)["depo"])
         lines = [ln for ln in env.read_text().splitlines() if not ln.startswith("SMB_PASSWORD=")]
         _private(env, "".join(ln + "\n" for ln in lines) + f"SMB_PASSWORD='{password}'\n")
-        compose.write_text(new_compose, encoding="utf-8")
-        smb.write_text(new_conf, encoding="utf-8")
+        _atomic(smb, new_conf)
+        _write_compose(new_compose, installed)
 
 
 def _private(path: Path, text: str) -> None:
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.chmod(path, 0o600)
+    _atomic(path, text, 0o600)
 
 
 async def _firewall() -> None:
@@ -373,7 +394,7 @@ async def apply(req: dict) -> dict:
     compose = _paths()[0]
 
     print("Ayar dosyaları yazılıyor...", flush=True)
-    _write_files(state, req, new, ip)
+    _write_files(state, req, new, ip, installed)
     _write_marker(installed)
     core = _core()
     gone = S.removed(core)
@@ -408,6 +429,8 @@ async def apply(req: dict) -> dict:
             failed[sid] = error
             print(f"BAŞARISIZ: {label}: {error}", flush=True)
             await F.sh(*base, "rm", "-s", "-f", sid, timeout=180, mut=True)   # yarim konteyner kalmasin: kart 'Kur' olarak durur
+            # panel, konteyner varken 'kurulmadi' kaydini silmis olabilir: geri yazilmazsa kart kaybolur
+            S.save_removed(core, {**S.removed(core), sid: {"project": PROJECT, "never": True}})
             continue
         ok.append(sid)
         installed.add(sid)

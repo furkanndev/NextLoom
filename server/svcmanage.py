@@ -186,6 +186,7 @@ def register(app, core):
         if error:
             if never:   # yarim konteyner kalirsa kart "kurulu" gorunur
                 await F.sh(*compose(gone[name]["project"], "rm", "-s", "-f", name), timeout=180, mut=True)
+                save_removed(core, {**removed(core), name: gone[name]})   # liste yenilenirken silinmis olabilir
             return F.bad("Servis kurulamadı: " + error, 500)
         save_removed(core, {k: v for k, v in removed(core).items() if k != name})
         return web.json_response({"ok": True})

@@ -391,7 +391,7 @@ const VIEWS = {
       const user = h("input", { autocomplete: "off", spellcheck: false });
       const p1 = h("input", { type: "password", autocomplete: "new-password" }), p2 = h("input", { type: "password", autocomplete: "new-password" });
       const box = h("div", { hidden: true }, h("h3", {}, title), h("p", {}, hint),
-        h("div", { className: "grid" }, h("label", {}, "Kullanıcı adı", user), h("span"), h("label", {}, "Parola (en az 8 karakter, tek tırnak olmadan)", p1), h("label", {}, "Tekrar", p2)));
+        h("div", { className: "grid" }, h("label", {}, "Kullanıcı adı", user), h("span"), h("label", {}, "Parola (en az 8 karakter; ' ve \\ olmadan)", p1), h("label", {}, "Tekrar", p2)));
       return { box, user, p1, p2 };
     };
     const smb = account("Samba hesabı", "Windows'ta ağ sürücüsüne bağlanırken bu ad ve parola sorulur. Küçük harfle yazın.");
@@ -423,7 +423,7 @@ const VIEWS = {
       for (const [id, a, key] of [["samba", smb, "samba"], ["adguardhome", adg, "adguard"]]) {
         if (!services.includes(id)) continue;
         if (!a.user.value.trim()) { say("Kullanıcı adını yazın."); return null; }
-        if (a.p1.value.length < 8 || a.p1.value.includes("'")) { say("Parola en az 8 karakter olmalı ve tek tırnak (') içermemeli."); return null; }
+        if (a.p1.value.length < 8 || /['\\]/.test(a.p1.value)) { say("Parola en az 8 karakter olmalı; tek tırnak (') ve ters eğik çizgi (\\) içermemeli."); return null; }
         if (a.p1.value !== a.p2.value) { say("Parolalar eşleşmiyor."); return null; }
         req[key + "_user"] = a.user.value.trim(); req[key + "_pass"] = a.p1.value;
       }

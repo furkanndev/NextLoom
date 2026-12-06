@@ -296,6 +296,69 @@ class Apply(unittest.TestCase):
         self.assertNotIn("adguardhome", self.removed())
         self.assertEqual(self.removed()["jellyfin"], {"project": "services"})
 
+    def forget(self, name):
+        """Panelin servis listesi, konteyneri gorunce 'kurulmadi' kaydini siler."""
+        data = self.removed()
+        data.pop(name, None)
+        (self.data / "removed.json").write_text(json.dumps(data))
+
+    def test_failed_service_keeps_its_card_even_if_the_panel_saw_the_container(self):
+        original = self.fake_sh
+
+        async def sh(*cmd, **kw):
+            if "up" in cmd and cmd[-1] == "jellyfin":
+                self.forget("jellyfin")
+            return await original(*cmd, **kw)
+
+        async def setup(user, password):
+            self.forget("adguardhome")
+            return "olmadi"
+
+        self.fail = {"jellyfin"}
+        with mock.patch.object(self.F, "sh", sh), mock.patch.object(self.S, "adguard_setup", setup):
+            got = self.apply(req("jellyfin", "adguardhome"))
+        self.assertEqual(sorted(got["failed"]), ["adguardhome", "jellyfin"])
+        for sid in ("jellyfin", "adguardhome"):
+            self.assertEqual(self.removed().get(sid), {"project": "services", "never": True}, sid)
+
+    def interrupted(self, request):
+        """Compose yerine yazildigi anda is olur (elektrik kesildi, is durduruldu)."""
+        class Killed(BaseException):
+            pass
+        compose = str(self.ev / "docker-compose.yml")
+        real_replace, real_write = os.replace, Path.write_text
+
+        def replace(src, dst, *a, **kw):
+            real_replace(src, dst, *a, **kw)
+            if str(dst) == compose:
+                raise Killed
+
+        def write_text(path, *a, **kw):
+            real_write(path, *a, **kw)
+            if str(path) == compose:
+                raise Killed
+
+        with mock.patch.object(os, "replace", replace), mock.patch.object(Path, "write_text", write_text), self.assertRaises(Killed):
+            self.apply(request)
+
+    def test_interrupted_first_install_can_be_run_again(self):
+        self.interrupted(req("samba"))
+        self.assertEqual(self.status()["state"], "partial")
+        self.assertEqual(self.apply(req("samba"))["ok"], ["samba"])
+
+    def test_interrupted_samba_addition_can_be_run_again(self):
+        self.apply(req("jellyfin"))
+        self.interrupted(req("samba"))
+        self.assertEqual(self.status()["state"], "partial")
+        self.assertEqual(self.apply(req("samba"))["ok"], ["samba"])
+        compose, conf = (self.ev / "docker-compose.yml").read_text(), (self.ev / "samba" / "smb.conf").read_text()
+        self.assertEqual(sambacfg.state(compose, conf)["user"], "ali")
+
+    def test_backslash_in_a_password_is_refused(self):
+        # compose .env'de ters egik cizgi kapanis tirnagini kacirabilir: butun proje okunamaz olur
+        self.assertTrue(B.validate(req("samba", samba_pass="parola-123\\"), set()))
+        self.assertTrue(B.validate(req("adguardhome", adguard_pass="paro\la-123"), set()))
+
     def test_request_file_is_private_and_removed_by_apply(self):
         with mock.patch.dict(os.environ, HLP_DATA=str(self.data)):
             B.save_request(json.dumps(req("samba")))

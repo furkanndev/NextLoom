@@ -235,6 +235,22 @@ class SvcManage(unittest.TestCase):
         self.assertEqual((status, self.calls), (404, []))
         self.assertEqual(env.read_text(), "VW_SIGNUPS=true\n")
 
+    def test_failed_first_install_keeps_its_card_even_if_the_list_was_refreshed(self):
+        self.never_installed("jellyfin")
+        original = self.fake_sh
+
+        async def sh(*cmd, **kw):
+            if "up" in cmd:
+                (self.data / "removed.json").write_text("{}")   # liste yenilendi: konteyner gorulunce kayit silinir
+                return 1, "olmadi"
+            return await original(*cmd, **kw)
+
+        with mock.patch.object(self.F, "sh", sh):
+            status, _ = self.call("jellyfin", "reinstall")
+        self.assertTrue(status == 500, status)
+        card = self.card("jellyfin")
+        self.assertTrue(card is not None and card["never"], card)
+
     def never_installed(self, name):
         del self.containers[name]
         (self.data / "removed.json").write_text(json.dumps({name: {"project": "services", "never": True}}))
