@@ -2,7 +2,7 @@
 /* Servis kullanim rehberleri ("kurdum, simdi nasil kullanacagim"). Servis kartindaki "Nasil kullanilir?" buraya gelir.
    {ip} sunucunun adresi, {stremio} Stremio'nun sertifikali adi (yoksa {ip}). Turkce/Ingilizce yan yana: T(tr, en). */
 const SVC_HELP_ID = { adguardhome: "adguard", "stremio-server": "stremio", samba: "samba", tailscale: "tailscale", caddy: "sertifika", jellyfin: "jellyfin", qbittorrent: "qbittorrent",
-  syncthing: "syncthing", vaultwarden: "vaultwarden", portainer: "portainer", "uptime-kuma": "uptime-kuma", "open-webui": "open-webui", immich: "immich", gitea: "gitea", chartfools: "chartfools", stashnode: "stashnode" };
+  syncthing: "syncthing", vaultwarden: "vaultwarden", portainer: "portainer", "uptime-kuma": "uptime-kuma", "open-webui": "open-webui", immich: "immich", gitea: "gitea", chartfools: "chartfools", stashnode: "stashnode", "paperless-ngx": "paperless" };
 /* Kartin bilgi penceresindeki "Ipucu": tek cumlede nasil kullanilir. */
 const SVC_TIP = {
   adguard: ["Modemde ya da cihazda DNS adresi olarak {ip} yazın; kurmak tek başına yetmez.", "Set {ip} as the DNS server on your router or device; installing alone is not enough."],
@@ -18,6 +18,7 @@ const SVC_TIP = {
   "uptime-kuma": ["'Aç' ile hesap oluşturup 'Yeni izleyici ekle' deyin.", "Press 'Open', create an account and add a monitor."],
   "open-webui": ["'Aç' ile hesap oluşturun, Bağlantılar'dan bir model ekleyin.", "Press 'Open', create an account and add a model connection."],
   immich: ["'Aç' ile hesap oluşturun, telefona Immich kurup otomatik yedeklemeyi açın.", "Press 'Open', create the account, install Immich on your phone and enable backup."],
+  paperless: ["'Aç' ile yönetici hesabını oluşturup belge yükleyin ya da 'paperless-inbox' klasörüne bırakın.", "Press 'Open', create the admin, then upload documents or drop them into 'paperless-inbox'."],
   gitea: ["'Aç' ile hesap oluşturup yeni depo açın.", "Press 'Open', register and create a repository."],
   chartfools: ["'Aç' ile açın, yatırımlarınızı girin; parola sormaz, yalnız ev ağında kullanın.", "Press 'Open' and enter your holdings; it has no password, use it on your home network only."],
   stashnode: ["iPhone Kestirmeler'e uygulamanın adresini yazın; inenler 'StashNode' klasöründe.", "Put the app address into an iPhone Shortcut; downloads go to the 'StashNode' folder."],
@@ -181,6 +182,15 @@ function helpFor(name) {
     S([T("Sayfaya paylaşımın bağlantısını yapıştırın.", "Paste the post link on the page."),
       T("iPhone'dan paylaşmak için Kestirmeler'e uygulamanın HTTPS adresini yazın.", "To share from an iPhone, put the app's HTTPS address into a Shortcut."),
       T("İnen dosyalar Dosyalar sayfasında ve Samba sürücüsünde 'StashNode' klasöründedir.", "Files land in the 'StashNode' folder on the Files page and the Samba drive.")]),
+  ]);
+
+  add("paperless", T("Paperless-ngx: belge arşivi", "Paperless-ngx: document archive"), "paperless belge evrak fatura ocr tarama arsiv", [
+    P(T("Evraklarınızı saklar, içindeki yazıyı okur ve aratmanızı sağlar.", "Keeps your paperwork, reads the text in it and lets you search it.")),
+    P(T("Adres için karttaki 'Aç' düğmesine basın.", "Press 'Open' on the card for the address.")),
+    S([T("İlk açılışta birkaç dakika bekleyin, sonra yönetici hesabını oluşturun.", "Wait a few minutes on the first start, then create the admin account."),
+      T("Sayfaya belge sürükleyin ya da Dosyalar / Samba ile 'paperless-inbox' klasörüne bırakın.", "Drag documents onto the page, or drop them into 'paperless-inbox' via Files or Samba."),
+      T("İşlenen belge arşive alınır; arama kutusuna içindeki bir kelimeyi yazın.", "Once processed it is in the archive; search for any word inside it.")]),
+    W(T("Belgeler panel yedeğine girer. Uygulamayı 'verileri de sil' ile kaldırmak belgeleri de siler.", "Documents are included in panel backups. Removing with 'delete data too' deletes them.")),
   ]);
 
   add("gitea", T("Gitea: kendi kod deponuz", "Gitea: your own Git server"), "gitea git kod depo", [

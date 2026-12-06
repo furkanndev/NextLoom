@@ -135,7 +135,7 @@ GUIDES.push(
       HH("Bellek konusu"),
       P("Sunucunuzun belleği sınırlıdır ve bir kısmı zaten kullanılıyor. Açık uygulamaların toplam belleği boş belleği aşarsa sistem swap'a (diske) taşar ve her şey yavaşlar. Genel Bakış'ta bellek ve swap çubuklarını izleyin; kullanmadığınız servisleri Servisler sayfasından durdurun."),
       HH("Daha ağır uygulamalar (katalogda yok, bilerek)"),
-      L(["Home Assistant: akıllı ev otomasyonu (~400 MB). Cihaz ağına erişim ve ters vekil ayarı ister.", "Nextcloud: kendi Google Drive'ınız (~500 MB+, veritabanı gerekir).", "Immich: fotoğraf yedekleme (Google Photos alternatifi, 2 GB+ bellek). Bu sunucu için ağır.", "Paperless-ngx: belge arşivi ve OCR (~800 MB, veritabanı gerekir).", "Gitea: kendi Git sunucunuz (~150 MB).", "Grafana + Prometheus: ayrıntılı grafikler (~500 MB). Panelin izleme sayfaları çoğu ihtiyacı karşılar."]),
+      L(["Home Assistant: akıllı ev otomasyonu (~400 MB). Cihaz ağına erişim ve ters vekil ayarı ister.", "Nextcloud: kendi Google Drive'ınız (~500 MB+, veritabanı gerekir).", "Immich: fotoğraf yedekleme (Google Photos alternatifi, 2 GB+ bellek). Bu sunucu için ağır.", "Gitea: kendi Git sunucunuz (~150 MB).", "Grafana + Prometheus: ayrıntılı grafikler (~500 MB). Panelin izleme sayfaları çoğu ihtiyacı karşılar."]),
       P("Bunlar için önce bir donanım yükseltmesi (daha fazla RAM ve SSD) düşünün. İsterseniz kataloğa yeni uygulama eklemek için server/catalog.py içindeki CATALOG listesine bir kayıt eklemeniz yeterlidir."),
       HH("Güvenlik"),
       L(["Her uygulama yalnızca ev ağınızdan erişilebilir kurulur.", "Hesap sormayan uygulamalarda (IT-Tools, Excalidraw) veri saklanmaz.", "Güvenmediğiniz bir imajı kurmayın; yalnızca resmi/bilinen imajları kullanın."]),

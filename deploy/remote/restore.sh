@@ -177,7 +177,7 @@ OLDIP="$(printf '%s' "$MANIFEST" | sed -n 's/.*"ip": *"\([0-9.]*\)".*/\1/p')"
 [ -n "$OLDIP" ] || OLDIP="$(sed -n 's/^[ \t]*default_sni[ \t]*\([0-9.]*\).*/\1/p' "$CADDY" 2>/dev/null | head -n 1 || true)"
 if [ -n "$NEWIP" ] && [ -n "$OLDIP" ] && [ "$NEWIP" != "$OLDIP" ]; then
   say "IP degismis: $OLDIP -> $NEWIP"
-  for f in "$CADDY" "$NL/services/docker-compose.yml"; do
+  for f in "$CADDY" "$NL/services/docker-compose.yml" "$NL/services/apps/paperless-ngx/docker-compose.yml"; do
     if [ -f "$f" ]; then sudo -n sed -i "s/\b${OLDIP//./\\.}\b/$NEWIP/g" "$f"; fi
   done
 fi

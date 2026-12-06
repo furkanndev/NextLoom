@@ -101,6 +101,9 @@ CATALOG = [
     {"id": "stashnode", "name": "StashNode", "category": "Medya", "ram": 200, "internal": 8484, "custom": "stashnode", "image": "stashnode:local",
      "desc": "Instagram, X ve TikTok video ve fotoğraflarını telefondan gönderdiğiniz bağlantıyla indirir; dosyalar indirilenler klasöründeki StashNode altına kaydedilir. Kaynak koddan sunucuda derlenir.",
      "first": "iPhone Kestirmeler adresine bu sayfadaki HTTPS adresini yazın (telefona kök sertifika kurulu olmalı). İsterseniz apps/stashnode/.env dosyasına API_KEY yazıp o klasörde 'docker compose -p hlapp-stashnode up -d' çalıştırın (yalnızca yeniden başlatmak yetmez).", "volumes": [], "mkdir": ["{media}/StashNode"]},
+    {"id": "paperless-ngx", "name": "Paperless-ngx", "category": "Verimlilik", "ram": 800, "internal": 8000, "custom": "paperless-ngx", "image": "ghcr.io/paperless-ngx/paperless-ngx:latest",
+     "desc": "Belge arşivi: fatura, sözleşme, garanti belgesi gibi evrakları tarar, içindeki yazıyı okur (OCR, Türkçe ve İngilizce) ve aranabilir hale getirir. İki konteyner çalıştırır.",
+     "first": "İlk açılış birkaç dakika sürer (Türkçe OCR paketi indirilir). Açılan sayfada yönetici hesabını hemen siz oluşturun. Belgeleri sayfadan yükleyin ya da 'downloads/paperless-inbox' klasörüne bırakın (alınan dosya bu klasörden silinir). 'Verileri de sil' ile kaldırırsanız arşivdeki belgeler de silinir.", "volumes": [], "mkdir": ["{media}/paperless-inbox"]},
 ]
 BY_ID = {a["id"]: a for a in CATALOG}
 
@@ -177,6 +180,40 @@ STASHNODE_COMPOSE = (
 # kaynaktan derlenen uygulamalar: kod services/sources/<id> altinda durur ve yedege girer
 SOURCE_APPS = {"chartfools": CHARTFOOLS_COMPOSE, "stashnode": STASHNODE_COMPOSE}
 
+# Paperless-ngx: web sunucusu + Valkey. Belgeler ./data altinda (yedege girer); Valkey yalnizca is kuyrugudur, birimi yoktur.
+# PAPERLESS_URL olmadan Caddy arkasinda giris CSRF hatasi verir; port her kurulumda degisebildigi icin .env'de degil buradadir.
+PAPERLESS_COMPOSE = (
+    "services:\n"
+    "  paperless:\n"
+    "    container_name: hlapp-paperless-ngx\n"
+    "    image: ghcr.io/paperless-ngx/paperless-ngx:latest\n"
+    "    depends_on:\n      - broker\n"
+    "    environment:\n"
+    "      - PAPERLESS_REDIS=redis://broker:6379\n"
+    "      - PAPERLESS_DBENGINE=sqlite\n"
+    "      - PAPERLESS_SECRET_KEY=${PAPERLESS_SECRET_KEY}\n"
+    "      - PAPERLESS_URL=@URL@\n"
+    "      - PAPERLESS_TIME_ZONE=Europe/Istanbul\n"
+    "      - PAPERLESS_OCR_LANGUAGES=tur\n"
+    "      - PAPERLESS_OCR_LANGUAGE=tur+eng\n"
+    "      - PAPERLESS_WEBSERVER_WORKERS=1\n"
+    "      - PAPERLESS_TASK_WORKERS=1\n"
+    "      - USERMAP_UID=@UID@\n"
+    "      - USERMAP_GID=@GID@\n"
+    "    volumes:\n"
+    "      - ./data/data:/usr/src/paperless/data\n"
+    "      - ./data/media:/usr/src/paperless/media\n"
+    "      - ./data/export:/usr/src/paperless/export\n"
+    '      - "@CONSUME@:/usr/src/paperless/consume"\n'
+    "    ports:\n"
+    '      - "127.0.0.1:@HOSTPORT@:8000"\n'
+    "    restart: unless-stopped\n" + IMMICH_LOG +
+    "\n  broker:\n"
+    "    container_name: hlapp-paperless-ngx-redis\n"
+    "    image: docker.io/valkey/valkey:9-alpine\n"
+    "    restart: unless-stopped\n" + IMMICH_LOG
+)
+
 
 async def is_rotational(path: Path) -> bool:
     """Veri klasorunun bulundugu disk donen (HDD) mi? Bilinmiyorsa False."""
@@ -200,7 +237,7 @@ def read_env(p: Path) -> dict:
     return env
 
 
-async def write_custom(a: dict, hostport: int, d: Path, library: Path):
+async def write_custom(a: dict, hostport: int, d: Path, library: Path, url: str = ""):
     """Cok konteynerli uygulamanin compose + .env dosyalarini yazar. Var olan .env'e (ozellikle DB parolasina) dokunmaz:
     kaldir-sonra-yeniden-kur akisinda veritabani parolasi degisirse mevcut veritabani acilmaz."""
     if a["custom"] in SOURCE_APPS:
@@ -212,6 +249,17 @@ async def write_custom(a: dict, hostport: int, d: Path, library: Path):
             text = text.replace(mark, str(value))
         (d / "docker-compose.yml").write_text(text)
         return
+    if a["custom"] == "paperless-ngx":
+        for name in ("data", "media", "export"):   # Docker olusturursa root'a ait olur
+            (d / "data" / name).mkdir(parents=True, exist_ok=True)
+        text = PAPERLESS_COMPOSE
+        for mark, value in (("@HOSTPORT@", hostport), ("@URL@", url), ("@CONSUME@", F.DOWNLOADS / "paperless-inbox"), ("@UID@", os.getuid()), ("@GID@", os.getgid())):
+            text = text.replace(mark, str(value))
+        (d / "docker-compose.yml").write_text(text)
+        envp = d / ".env"
+        if not read_env(envp).get("PAPERLESS_SECRET_KEY"):
+            write_private(envp, f"PAPERLESS_SECRET_KEY={secrets.token_urlsafe(48)}\n")
+        return
     (d / "docker-compose.yml").write_text(IMMICH_COMPOSE.replace("@HOSTPORT@", str(hostport)))
     envp = d / ".env"
     if envp.exists() and read_env(envp).get("DB_PASSWORD"):
@@ -220,9 +268,15 @@ async def write_custom(a: dict, hostport: int, d: Path, library: Path):
              f"DB_PASSWORD={secrets.token_hex(16)}", "DB_USERNAME=postgres", "DB_DATABASE_NAME=immich"]
     if await is_rotational(d):
         lines.append("DB_STORAGE_TYPE=HDD")
-    fd = os.open(envp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    write_private(envp, "\n".join(lines) + "\n")
+
+
+def write_private(p: Path, text: str):
+    fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
-        f.write("\n".join(lines) + "\n")
+        f.write(text)
+
+
 JOBS: dict[str, dict] = {}
 
 
@@ -270,7 +324,7 @@ def backup_plan(core) -> list:
         skipped = []
         if a.get("custom") == "immich":
             skipped.append(str(F.PHOTOS))
-        skipped += [x.format(media=F.DOWNLOADS) for x in a.get("mkdir", []) if a.get("custom") in SOURCE_APPS]
+        skipped += [x.format(media=F.DOWNLOADS) for x in a.get("mkdir", []) if a.get("custom")]
         skipped += sorted({str(Path(v.split(":")[0].format(data="", media=F.DOWNLOADS))) for v in a.get("volumes", []) if "{media}" in v})
         out.append({"id": aid, "name": a["name"], "dir": d, "paths": paths, "extra": extra, "skipped": skipped,
                     "stop": bool(a.get("volumes") or a.get("custom")) and (d / "data").exists()})
@@ -402,8 +456,9 @@ def register(app, core):
             library = F.PHOTOS   # apps/<id> disinda: "verileri sil" secenegi fotograflari silmesin
             for p in [data] + [Path(x.format(media=media)) for x in a.get("mkdir", [])] + ([library] if a.get("custom") == "immich" else []):
                 p.mkdir(parents=True, exist_ok=True)
+            ip = await lan_ip()
             if a.get("custom"):
-                await write_custom(a, host, d, library)
+                await write_custom(a, host, d, library, f"https://{ip}:{pub}")
             else:
                 (d / "docker-compose.yml").write_text(compose_text(a, host, data, media))
             job.update(state="running", step="İmaj indiriliyor ve konteyner başlatılıyor...")
@@ -411,7 +466,6 @@ def register(app, core):
             if rc != 0:
                 raise RuntimeError("Konteyner başlatılamadı: " + out.strip()[-300:])
             job.update(step="HTTPS erişimi hazırlanıyor (Caddy yeniden başlayacak)...")
-            ip = await lan_ip()
             text = strip_block(CADDYFILE.read_text(), aid).rstrip("\n") + "\n\n" + caddy_block(aid, ip, pub, host)
             await caddy_apply(text)
             for src in await lan_sources():
