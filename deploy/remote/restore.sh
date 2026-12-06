@@ -153,6 +153,17 @@ say "Yedek aciliyor (home/$OLD/ -> ${MYHOME#/}/nextloom/)"
 mapfile -t RULES < <(python3 "$LAYOUT" rules "$OLD" "$MYHOME" "$PHOTOS")
 [ "${#RULES[@]}" -gt 0 ] || die "Yol kurallari uretilemedi."
 sudo -n tar -xpf "$ARCHIVE" --numeric-owner -C "${ROOT:-/}" "${EXCLUDES[@]}" "${RULES[@]/#/--transform=}"
+# Yedekte kaydi yoksa sunucudaki eski "sihirbaz kurmadi" isaretleri secilen servisler icin gecersizdir (yedek onlari getiriyor)
+if ! grep -qE "^home/$OLD/(nextloom/config|\.nextloom|\.homelab-panel)/removed\.json$" "$LIST" && [ -f "$NL/config/removed.json" ]; then
+  python3 - "$NL/config/removed.json" "${SEL[@]}" <<'PY' || echo "  removed.json okunamadi; atlandi"
+import json, sys
+path, chosen = sys.argv[1], set(sys.argv[2:])
+data = json.load(open(path))
+left = {k: v for k, v in data.items() if not (k in chosen and isinstance(v, dict) and v.get("never"))}
+if left != data:
+    open(path, "w").write(json.dumps(left))
+PY
+fi
 # tar'in olusturdugu ust klasorler root'a ait olur; yalnizca onlar duzeltilir (veri klasorlerine dokunulmaz)
 for d in "$NL" "$NL/config" "$NL/services" "$NL/services/apps" "$NL/services/sources" "$NL/services/syncthing-data" "$NL/old" "${APPS[@]/#/$NL/services/apps/}"; do
   if [ -d "$d" ] && [ ! -L "$d" ]; then sudo -n chown "$MYUID:$MYGID" "$d"; fi
@@ -177,7 +188,7 @@ OLDIP="$(printf '%s' "$MANIFEST" | sed -n 's/.*"ip": *"\([0-9.]*\)".*/\1/p')"
 [ -n "$OLDIP" ] || OLDIP="$(sed -n 's/^[ \t]*default_sni[ \t]*\([0-9.]*\).*/\1/p' "$CADDY" 2>/dev/null | head -n 1 || true)"
 if [ -n "$NEWIP" ] && [ -n "$OLDIP" ] && [ "$NEWIP" != "$OLDIP" ]; then
   say "IP degismis: $OLDIP -> $NEWIP"
-  for f in "$CADDY" "$NL/services/docker-compose.yml"; do
+  for f in "$CADDY" "$NL/services/docker-compose.yml" "$NL/services/apps/paperless-ngx/docker-compose.yml"; do
     if [ -f "$f" ]; then sudo -n sed -i "s/\b${OLDIP//./\\.}\b/$NEWIP/g" "$f"; fi
   done
 fi
@@ -199,8 +210,11 @@ fi
 
 FAILED=()
 up() { local i; for i in 1 2 3; do "${D[@]}" compose "$@" && return 0; echo "  yeniden deneniyor ($i/3)..."; sleep 5; done; return 1; }
-# panelden kaldirilmis servisler geri yuklemede kendiliginden gelmez
-gone() { python3 -c 'import json,sys; sys.exit(0 if sys.argv[2] in json.load(open(sys.argv[1])) else 1)' "$NL/config/removed.json" "$1" 2>/dev/null; }
+# panelden kaldirilmis servisler geri yuklemede kendiliginden gelmez; hic kurulmamis ("never") olan 'Calissin' secildiyse kurulur
+gone() {
+  local want=run; if off "$1"; then want=stop; fi
+  python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); e=d.get(sys.argv[2]); sys.exit(0 if sys.argv[2] in d and not (sys.argv[3]=="run" and isinstance(e,dict) and e.get("never")) else 1)' "$NL/config/removed.json" "$1" "$want" 2>/dev/null
+}
 say "Secilen servisler baslatiliyor (imajlar indirilecek, uzun surebilir)"
 CF="$NL/services/docker-compose.yml"
 for s in "${MAIN[@]}"; do

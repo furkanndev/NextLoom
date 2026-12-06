@@ -569,7 +569,8 @@ async def api_services(request):
     ps, stats = await docker_state()
     by = {c.get("Names"): c for c in ps}
     import svcmanage
-    gone = [n for n in svcmanage.forget_returned(sys.modules[__name__], by) if n in SERVICES]
+    left = svcmanage.forget_returned(sys.modules[__name__], by)
+    gone = [n for n in left if n in SERVICES]
     names = [n for n in SERVICES if n in by or n in gone] + sorted(n for n in by if n not in SERVICES)
     out = []
     stremio = layout.stremio_domain(LAYOUT.services)
@@ -589,6 +590,8 @@ async def api_services(request):
             "net_io": st.get("NetIO"), "block_io": st.get("BlockIO"), "pids": st.get("PIDs"),
             "update": SVC_UPDATES.get(name, {}).get("state"),
             **svcmanage.flags(c),
+            "never": isinstance(left.get(name), dict) and bool(left[name].get("never")),
+            "signups": name == "vaultwarden" and name in by and svcmanage.signups_open(),
             **({"host": stremio} if name == "stremio-server" and stremio else {}),
         })
     return web.json_response(out)

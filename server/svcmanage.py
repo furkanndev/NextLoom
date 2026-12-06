@@ -55,6 +55,14 @@ def save_removed(core, data: dict):
     tmp.replace(core.DATA / "removed.json")
 
 
+def signups_open() -> bool:
+    """Sihirbaz Vaultwarden'i ilk hesap acilabilsin diye uyelige acik kurar."""
+    try:
+        return "VW_SIGNUPS=true" in F.ENV_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return False
+
+
 def flags(container: dict) -> dict:
     """Servis kartinda hangi dugmeler cikacak."""
     name = container.get("Names")
@@ -143,8 +151,8 @@ def register(app, core):
     r = app.router
     lock = asyncio.Lock()
 
-    async def start(project: str, name: str) -> tuple[bool, str]:
-        rc, out = await F.sh(*compose(project, "up", "-d", "--no-deps", name), timeout=900, mut=True)
+    async def start(project: str, name: str, timeout: int = 900) -> tuple[bool, str]:
+        rc, out = await F.sh(*compose(project, "up", "-d", "--no-deps", name), timeout=timeout, mut=True)
         return rc == 0, out.strip()[-300:]
 
     async def remove(name: str, wipe: bool):
@@ -160,13 +168,26 @@ def register(app, core):
             return F.bad(f"Servis kaldırıldı ama veriler taşınamadı. {error}", 500)
         return web.json_response({"ok": True, "moved": moved})
 
-    async def reinstall(name: str):
+    async def reinstall(name: str, user: str, password: str):
         gone = removed(core)
         if name not in gone:
             return F.bad("Bu servis kaldırılmış görünmüyor.", 409)
-        ok, out = await start(gone[name]["project"], name)
-        if not ok:
-            return F.bad("Servis kurulamadı: " + out, 500)
+        never = bool(gone[name].get("never"))   # sihirbazda secilmemis: ilk kez kuruluyor
+        first_adguard = never and name == "adguardhome"
+        if first_adguard:
+            if not (ADGUARD_USER.fullmatch(user) and len(password) >= 8):
+                return F.bad("AdGuard için yeni kullanıcı adı (harf, rakam) ve en az 8 karakterlik parola girin.")
+            import basestack
+            await basestack.prepare_adguard()
+        ok, out = await start(gone[name]["project"], name, 1800 if never else 900)
+        error = "" if ok else out
+        if ok and first_adguard:
+            error = await adguard_setup(user, password)
+        if error:
+            if never:   # yarim konteyner kalirsa kart "kurulu" gorunur
+                await F.sh(*compose(gone[name]["project"], "rm", "-s", "-f", name), timeout=180, mut=True)
+                save_removed(core, {**removed(core), name: gone[name]})   # liste yenilenirken silinmis olabilir
+            return F.bad("Servis kurulamadı: " + error, 500)
         save_removed(core, {k: v for k, v in removed(core).items() if k != name})
         return web.json_response({"ok": True})
 
@@ -194,6 +215,20 @@ def register(app, core):
                 return F.bad(f"AdGuard sıfırlandı ama ilk kurulumu tamamlanamadı: {error}. Eski veriler: {moved}", 500)
         return web.json_response({"ok": True, "moved": moved})
 
+    async def close_signups():
+        project = await project_of("vaultwarden")
+        if not project:
+            return F.bad("Bu servis panelin ana kurulumunda bulunamadı.", 404)
+        if not signups_open():
+            return web.json_response({"ok": True})
+        lines = F.ENV_FILE.read_text(encoding="utf-8").split("\n")
+        F.write_keeping_mode(F.ENV_FILE, "\n".join("VW_SIGNUPS=false" if ln.rstrip("\r") == "VW_SIGNUPS=true" else ln for ln in lines))
+        ok, out = await start(project, "vaultwarden")
+        if not ok:
+            F.write_keeping_mode(F.ENV_FILE, "\n".join(lines))   # uyari kaybolmasin: uyelik hala acik
+            return F.bad("Üyelik kapatılamadı: " + out, 500)
+        return web.json_response({"ok": True})
+
     async def api_manage(request):
         name, op = request.match_info["name"], request.match_info["op"]
         try:
@@ -201,19 +236,22 @@ def register(app, core):
         except ValueError:
             return F.bad("Geçersiz istek.")
         await F.reauth(core, request, str(b.get("password", "")))
-        if name not in DATA_DIRS or op not in ("remove", "reinstall", "reset"):
+        closing = (name, op) == ("vaultwarden", "close-signups")
+        if name not in DATA_DIRS or not (closing or op in ("remove", "reinstall", "reset")):
             return F.bad("Bu servis kaldırılamaz ya da sıfırlanamaz.", 404)
         if lock.locked():
             return F.bad("Başka bir servis işlemi sürüyor; bitmesini bekleyin.", 409)
         async with lock:
-            if op == "remove":
+            if closing:
+                res = await close_signups()
+            elif op == "remove":
                 res = await remove(name, b.get("wipe") is True)
             elif op == "reinstall":
-                res = await reinstall(name)
+                res = await reinstall(name, str(b.get("user", "")).strip(), str(b.get("new", "")))
             else:
                 res = await reset(name, str(b.get("user", "")).strip(), str(b.get("new", "")))
         core._cache["ps"] = (0.0, core._cache["ps"][1])
-        action = {"remove": "servis.kaldir", "reinstall": "servis.geri_kur", "reset": "servis.sifirla"}[op]
+        action = {"remove": "servis.kaldir", "reinstall": "servis.geri_kur", "reset": "servis.sifirla", "close-signups": "servis.uyelik_kapat"}[op]
         core.audit(request, action, f"{name}{' (veriler tasindi)' if op == 'remove' and b.get('wipe') is True else ''}: {'tamam' if res.status == 200 else 'hata'}")
         return res
 

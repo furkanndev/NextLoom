@@ -53,7 +53,7 @@ const h = (tag, attrs = {}, ...kids) => {
   return e;
 };
 let api, st = { done: [], host: "", user: "", backup: "" }, cur = "connect", timer = null, busy = false;
-const STEPS = [["connect", "1. Bağlan"], ["update", "2. Güncelle"], ["docker", "3. Docker"], ["ip", "4. Sabit IP"], ["panel", "5. Panel"], ["restore", "6. Geri yükle"], ["firewall", "7. Güvenlik"], ["verify", "8. Kontrol"]];
+const STEPS = [["connect", "1. Bağlan"], ["update", "2. Güncelle"], ["docker", "3. Docker"], ["ip", "4. Sabit IP"], ["panel", "5. Panel"], ["restore", "6. Geri yükle"], ["services", "7. Servisler"], ["firewall", "8. Güvenlik"], ["verify", "9. Kontrol"]];
 const msg = h("div", { className: "msg", role: "status" });
 const say = (text, ok = false) => { msg.textContent = text || ""; msg.className = "msg" + (ok ? " ok" : ""); };
 /* Ilerleme cubugu: value verilmezse "calisiyor" animasyonu, 0-1 verilirse yuzde. */
@@ -136,12 +136,66 @@ function wifiGuide() {
   ];
 }
 
+/* Sifirdan kurulum: bilgisayarda henuz Linux yokken. Kurulum ekranlarinin adlari surume gore degisebilir. */
+function startGuide() {
+  const part = (title, ...kids) => h("details", {}, h("summary", {}, title), ...kids);
+  const list = (tag, ...items) => h(tag, {}, ...items.map((t) => h("li", {}, t)));
+  const note = (text) => h("p", {}, text);
+  return [
+    note("Elinizdeki bilgisayarda henüz Linux yoksa buradan başlayın. Başlıkları sırayla açın. Ekranlardaki yazılar sürüme göre biraz farklı olabilir."),
+    part("1. Gerekenler",
+      list("ul",
+        "Sunucu olacak bilgisayar (eski bir dizüstü olur) ve şarj aleti.",
+        "En az 8 GB'lık bir USB bellek; içindekiler silinir.",
+        "Mümkünse bir ağ kablosu (yoksa 'Wi-Fi rehberi'ne bakın).",
+        "O bilgisayarda saklamak istediğiniz dosya varsa önce başka yere kopyalayın.")),
+    part("2. Linux Mint'i indirin",
+      note("Bu bilgisayarda linuxmint.com adresine girin, 'Download' bölümünden 'Cinnamon' sürümünü indirin. Dosyanın sonu '.iso' olur.")),
+    part("3. USB belleğe yazın",
+      list("ol",
+        "balenaEtcher (etcher.balena.io) ya da Rufus (rufus.ie) programını indirip açın.",
+        "İndirdiğiniz '.iso' dosyasını ve USB belleği seçin. Başka bir diski seçmediğinizden emin olun.",
+        "Yazdırın ve bitmesini bekleyin. Windows 'diski biçimlendirin' derse İptal'e basın.")),
+    part("4. Sunucuyu USB'den açın",
+      list("ol",
+        "USB belleği sunucu olacak bilgisayara takın ve açın.",
+        "Açılır açılmaz açılış menüsü tuşuna art arda basın: markaya göre F12, F9 ya da Esc.",
+        "Listeden USB belleği seçin. Gelen menüde ilk seçenekle devam edin; bir masaüstü açılır.",
+        "USB listede yoksa ya da açılmıyorsa BIOS ayarında 'Secure Boot'u kapatmayı deneyin.")),
+    part("5. Kurun (diski siler)",
+      h("p", { className: "msg" }, "UYARI: 'Diski sil ve Linux Mint kur' o bilgisayardaki HER ŞEYİ siler: Windows, fotoğraflar, belgeler. Saklayacağınız bir şey varsa şimdi durun."),
+      list("ol",
+        "Masaüstündeki 'Install Linux Mint' simgesine çift tıklayın.",
+        "Dil ve klavye düzenini seçin.",
+        "Ağ sorulursa bağlanın.",
+        "Kurulum türünde diski silip kuran seçeneği ('Erase disk and install Linux Mint') seçin. Birden fazla disk varsa doğru diski seçtiğinizden emin olun.",
+        "Kullanıcı adınızı ve parolanızı belirleyin ve bir yere not edin: sihirbaz bunları sorar.",
+        "Bitince bilgisayarı yeniden başlatın ve istendiğinde USB belleği çıkarın.")),
+    part("6. SSH'yi açın ve IP adresini öğrenin",
+      note("Sunucuda Terminal'i açın. Güncelleme Yöneticisi açıksa kapatın, sonra sırayla yazın (parola yazarken görünmez):"),
+      h("pre", { className: "type" }, "sudo apt update\nsudo apt install -y openssh-server\nhostname -I"),
+      note("Son komutun gösterdiği, genellikle 192.168 ile başlayan adresi not edin.")),
+    note("Bunlar bitince 1. adımda adresi ve kullanıcı adını yazın; gerisini sihirbaz yapar."),
+    h("div", { className: "row" }, h("button", { className: "p", onclick: () => show("connect") }, "1. Bağlan'a dön")),
+  ];
+}
+
 async function refresh() {
   st = await api.wiz_state();
   $("nav").replaceChildren(...STEPS.map(([id, label]) => h("button", { className: id === cur ? "cur" : "", disabled: id !== "connect" && !st.done.includes("connect"), onclick: () => show(id) }, (st.done.includes(id) ? "✓ " : "") + label)),
+    h("button", { className: cur === "start" ? "cur" : "", onclick: () => show("start") }, "Sıfırdan başlıyorum"),
     h("button", { className: cur === "wifi" ? "cur" : "", onclick: () => show("wifi") }, "Wi-Fi rehberi"));
 }
 function next() { const i = STEPS.findIndex((s) => s[0] === cur); if (i < STEPS.length - 1) show(STEPS[i + 1][0]); }
+const LAPTOP_WARN = "Bu bir dizüstü: kapağı kapatınca sunucu uyur. Panel adımındaki \"kapak kapanınca uyumasın\" kutusunu işaretleyin.";
+/* Sabit IP verilemiyorsa: ayni sonuc modemden. Menu adlari modeme gore degisir. */
+const dhcpGuide = () => h("details", {}, h("summary", {}, "Sabit IP ayarlayamıyorsanız: modemde DHCP rezervasyonu"),
+  h("ol", {},
+    h("li", {}, "Tarayıcıdan modeminizin arayüzüne girin (adresi ve parolası genellikle modemin altındaki etikette yazar)."),
+    h("li", {}, "DHCP ya da LAN ayarları bölümünü açın."),
+    h("li", {}, "\"Adres rezervasyonu\" (statik DHCP) kısmında sunucuyu listeden seçin ya da MAC adresini yazın."),
+    h("li", {}, "Sunucunun şu anki IP adresini ona bağlayıp kaydedin.")),
+  h("p", {}, "Menü adları modemden modeme değişir. Bunu yapmazsanız sunucunun adresi bir gün değişebilir ve panel açılmaz."));
 const nextRow = (skippable) => h("div", { className: "row" },
   skippable ? h("button", { onclick: async () => { await api.wiz_skip(cur); next(); } }, "Bu adımı atla") : null,
   h("button", { onclick: next }, "Sonraki adım"));
@@ -151,8 +205,9 @@ async function guard(btn, fn) {
   try { await fn(); } catch (e) { say("Hata: " + e); } finally { busy = false; progress(false); if (btn) btn.disabled = false; }
 }
 
-/* Sunucuda arka planda calisan adim: baslat, gunlugu izle; sihirbaz kapanip acilsa da suren is gorunur. */
-function job(step, startLabel, params) {
+/* Sunucuda arka planda calisan adim: baslat, gunlugu izle; sihirbaz kapanip acilsa da suren is gorunur.
+   starter: wiz_start yerine baska bir baslatma cagrisi; ended: is bitince (basarili ya da degil). */
+function job(step, startLabel, params, starter = (p) => api.wiz_start(step, p), ended = null) {
   const log = h("pre", { hidden: true });
   const btn = h("button", { className: "p" }, startLabel);
   const poll = async () => {
@@ -167,13 +222,14 @@ function job(step, startLabel, params) {
       btn.disabled = false;
       if (r.state === "done") { say("Tamamlandı.", true); btn.textContent = "Tekrar çalıştır"; await refresh(); }
       else if (r.state === "error") { say("Adım başarısız. Aşağıdaki son satırlara bakıp tekrar deneyin."); btn.textContent = "Tekrar dene"; }
+      if (ended && (r.state === "done" || r.state === "error")) await ended();
     }
   };
   btn.onclick = async () => {
     const p = params ? params() : {};
     if (p === null) return;
     btn.disabled = true; progress(true); say("Başlatılıyor...");
-    const r = await api.wiz_start(step, p);
+    const r = await starter(p);
     if (r.ok || r.running) { clearTimeout(timer); timer = setTimeout(poll, 1000); } else { btn.disabled = false; progress(false); say(r.error); }
   };
   clearTimeout(timer); timer = setTimeout(poll, 100);
@@ -205,7 +261,9 @@ function directLink() {
       act("Ağ sürücüsünü kablodan bağla", () => api.wiz_direct_mount(), "Açılan siyah pencerede Samba parolanızı yazın."))];
 }
 
+const GUIDE_TITLES = { start: "Sıfırdan başlıyorum", wifi: "Wi-Fi rehberi" };   // rehberler numarali adim degildir
 const VIEWS = {
+  start: startGuide,
   wifi: wifiGuide,
   connect() {
     const host = h("input", { value: st.host, placeholder: "192.168.1.10", autocomplete: "off" });
@@ -216,7 +274,7 @@ const VIEWS = {
     } }, "Eski sunucu kaydını sil");
     return [
       h("p", {}, "Sunucu henüz ağa bağlı değilse (Wi-Fi parolası girmeniz gerekiyorsa) önce rehbere bakın."),
-      h("div", { className: "row" }, h("button", { onclick: () => show("wifi") }, "Wi-Fi rehberini aç")),
+      h("div", { className: "row" }, h("button", { onclick: () => show("start") }, "Linux henüz kurulu değil"), h("button", { onclick: () => show("wifi") }, "Wi-Fi rehberini aç")),
       h("p", {}, "Sunucuda Linux kurulu ve SSH açık olmalı. Değilse sunucunun kendi ekranında Terminal açıp sırayla şunları çalıştırın. Güncelleme Yöneticisi açıksa önce kapatın ('Could not get lock' hatası bundan olur)."),
       copyBlock("sudo apt update"),
       copyBlock("sudo apt install -y openssh-server"),
@@ -241,7 +299,7 @@ const VIEWS = {
       bar, msg, nextRow(false)];
   },
   update: () => [h("p", {}, "Sunucudaki tüm sistem paketlerini günceller. Yeni kurulumda 5-20 dakika sürebilir. Sonradan güncellemeleri panelin Güncellemeler sayfasından yapabilirsiniz."), ...job("update", "Güncellemeyi başlat"), msg, nextRow(true)],
-  docker: () => [h("p", {}, "Servislerin çalıştığı Docker'ı resmi depodan kurar. Kuruluysa bir şey değiştirmez."), ...job("docker", "Docker'ı kur"), msg, nextRow(false)],
+  docker: () => [h("p", {}, "Servislerin çalıştığı Docker'ı resmi depodan kurar; Cockpit web konsolunu da kurar. Kuruluysa bir şey değiştirmez."), ...job("docker", "Docker'ı kur"), msg, nextRow(false)],
   ip() {
     const f = { ip: h("input"), prefix: h("input", { value: "24" }), gw: h("input"), dns: h("input", { value: "1.1.1.1,8.8.8.8" }) };
     const btn = h("button", { className: "p", disabled: true, onclick: () => guard(btn, async () => {
@@ -252,13 +310,13 @@ const VIEWS = {
     }) }, "Sabit IP'yi uygula");
     const info = h("p", {}, "Sunucunun ağ ayarı okunuyor...");
     api.wiz_ip_info().then((i) => {
-      if (!i.supported) { info.textContent = "Bu sunucuda sihirbaz sabit IP ayarlayamıyor (NetworkManager yok ya da ulaşılamıyor). Router'ınızda DHCP rezervasyonu yapıp bu adımı atlayın."; return; }
+      if (!i.supported) { info.textContent = "Bu sunucuda sihirbaz sabit IP ayarlayamıyor (NetworkManager yok ya da ulaşılamıyor). Aşağıdaki modem anlatımını uygulayıp bu adımı atlayın."; return; }
       info.textContent = `Bağdaştırıcı: ${i.iface}. Şu anki adres: ${i.ip}/${i.prefix}.`;
       f.ip.value = i.ip; f.prefix.value = i.prefix; f.gw.value = i.gateway; btn.disabled = false;
     });
     return [h("p", {}, "Adres değişmezse Caddy, güvenlik duvarı ve kayıtlı bağlantılar çalışmaya devam eder. Eski sunucuyla aynı IP'yi vermeniz önerilir. Yeni adresten bağlanılamazsa sunucu 90 saniye sonra eski ayarına döner."), info,
       h("div", { className: "grid" }, h("label", {}, "Sabit IP", f.ip), h("label", {}, "Ön ek (genelde 24)", f.prefix), h("label", {}, "Ağ geçidi (router)", f.gw), h("label", {}, "DNS (virgülle)", f.dns)),
-      h("div", { className: "row" }, btn), ...directLink(), bar, msg, nextRow(true)];
+      h("div", { className: "row" }, btn), dhcpGuide(), ...directLink(), bar, msg, nextRow(true)];
   },
   panel() {
     const p1 = h("input", { type: "password", autocomplete: "new-password" }), p2 = h("input", { type: "password", autocomplete: "new-password" });
@@ -268,13 +326,15 @@ const VIEWS = {
       say(r.ok ? (lidBox.checked ? "Kapak kapanınca sunucu artık uyumayacak." : "Varsayılan uyku davranışı geri geldi.") : r.error, r.ok);
       await readLid();
     }) });
+    const lidWarn = h("p", { className: "msg", hidden: true }, LAPTOP_WARN);
     const readLid = async () => {
       const r = await api.wiz_lid_status();
+      lidWarn.hidden = !(r.laptop && !r.on);
       lidBox.disabled = !r.ok; lidBox.checked = !!r.on;
       lidState.textContent = !r.ok ? "Uyku ayarı okunamadı; 1. adımda Denetle'ye basın." : r.on ? "Şu an: sunucu uyumuyor." : "Şu an: kapak kapanınca ya da boşta kalınca sunucu uyuyabilir.";
     };
     setTimeout(readLid, 100);
-    return [h("label", { className: "ck" }, lidBox, "Dizüstü sunucu: kapak kapanınca ve boştayken uyumasın"), lidState,
+    return [h("label", { className: "ck" }, lidBox, "Dizüstü sunucu: kapak kapanınca ve boştayken uyumasın"), lidState, lidWarn,
       h("p", {}, "NextLoom panelini ve HTTPS için Caddy'yi kurar. Parola kaydetmeden önce kurulumun 'Tamamlandı' yazmasını bekleyin."), ...job("panel", "Paneli kur"),
       h("p", {}, "Yedekten geri yükleyecekseniz parola yazmayın: eski panel parolanız yedekle gelir. Sıfırdan başlıyorsanız kurulum bitince yeni parola belirleyin."),
       h("div", { className: "grid" }, h("label", {}, "Yeni panel parolası (en az 10 karakter)", p1), h("label", {}, "Tekrar", p2)),
@@ -324,6 +384,60 @@ const VIEWS = {
     if (st.backup) setTimeout(() => guard(null, loadPlan), 200);
     return out;
   },
+  services() {
+    const info = h("p", {}, "Sunucudaki servisler okunuyor...");
+    const list = h("div"), done = h("div");
+    const account = (title, hint) => {
+      const user = h("input", { autocomplete: "off", spellcheck: false });
+      const p1 = h("input", { type: "password", autocomplete: "new-password" }), p2 = h("input", { type: "password", autocomplete: "new-password" });
+      const box = h("div", { hidden: true }, h("h3", {}, title), h("p", {}, hint),
+        h("div", { className: "grid" }, h("label", {}, "Kullanıcı adı", user), h("span"), h("label", {}, "Parola (en az 8 karakter; ' ve \\ olmadan)", p1), h("label", {}, "Tekrar", p2)));
+      return { box, user, p1, p2 };
+    };
+    const smb = account("Samba hesabı", "Windows'ta ağ sürücüsüne bağlanırken bu ad ve parola sorulur. Küçük harfle yazın.");
+    const adg = account("AdGuard hesabı", "AdGuard'ın yönetim ekranına bu ad ve parolayla girersiniz.");
+    let items = [];   // [{ s, box }]
+    const picked = () => items.filter((x) => x.box.checked && !x.s.installed).map((x) => x.s.id);
+    const sync = () => { smb.box.hidden = !picked().includes("samba"); adg.box.hidden = !picked().includes("adguardhome"); };
+    const load = async () => {
+      const r = await api.wiz_services_status();
+      if (cur !== "services") return;
+      if (!r.ok) { info.textContent = "Okunamadı. Panel adımının tamamlandığından emin olun."; say(r.error); return; }
+      if (r.state === "existing") {
+        info.textContent = "Servisler zaten kurulu; bu adımı geçin. Yeni servisleri panelin Servisler ya da Uygulamalar sayfasından ekleyebilirsiniz.";
+        form.hidden = true; return;
+      }
+      info.textContent = r.state === "fresh" ? "Hangileri kurulsun? Emin değilseniz yalnız Samba yeterli; kalanları sonra panelden 'Kur' ile eklersiniz."
+        : "İşaretli ve soluk olanlar kurulu. Eklemek istediklerinizi işaretleyin.";
+      items = r.services.map((s) => ({ s, box: h("input", { type: "checkbox", checked: s.installed || (r.state === "fresh" && s.id === "samba"), disabled: s.installed, onchange: sync }) }));
+      list.replaceChildren(...items.map(({ s, box }) => h("label", { className: "ck" }, box, h("span", {}, h("b", {}, s.label), " - " + s.desc))));
+      const ready = r.services.filter((s) => s.installed);
+      done.replaceChildren(...(ready.length ? [h("h3", {}, "Kurulanlar ve sırada yapmanız gerekenler"),
+        h("ul", {}, ...ready.map((s) => h("li", {}, h("b", {}, s.label), s.url ? ` (${s.url})` : "", ": " + s.next)))] : []));
+      sync();
+    };
+    const collect = () => {
+      const services = picked();
+      if (!services.length) { say("Kurulacak yeni bir servis seçin ya da bu adımı atlayın."); return null; }
+      const req = { services };
+      for (const [id, a, key] of [["samba", smb, "samba"], ["adguardhome", adg, "adguard"]]) {
+        if (!services.includes(id)) continue;
+        if (!a.user.value.trim()) { say("Kullanıcı adını yazın."); return null; }
+        if (a.p1.value.length < 8 || /['\\]/.test(a.p1.value)) { say("Parola en az 8 karakter olmalı; tek tırnak (') ve ters eğik çizgi (\\) içermemeli."); return null; }
+        if (a.p1.value !== a.p2.value) { say("Parolalar eşleşmiyor."); return null; }
+        req[key + "_user"] = a.user.value.trim(); req[key + "_pass"] = a.p1.value;
+      }
+      return req;
+    };
+    const start = async (req) => {
+      const r = await api.wiz_services_start(req);
+      if (r.ok) for (const a of [smb, adg]) a.p1.value = a.p2.value = "";
+      return r;
+    };
+    const form = h("div", {}, list, smb.box, adg.box, ...job("services", "Seçilenleri kur", collect, start, load));
+    setTimeout(load, 100);
+    return [info, form, done, msg, nextRow(true)];
+  },
   firewall() {
     const rules = h("pre", {}, "Kurallar okunuyor...");
     api.wiz_firewall_rules().then((r) => (rules.textContent = r.ok ? r.rules : r.error));
@@ -339,19 +453,34 @@ const VIEWS = {
       out.textContent = (r.panel ? "Panel çalışıyor.\n\n" : "Panel yanıt vermiyor.\n\n") + r.containers.map((c) => `${c.status.startsWith("Up") ? "✓" : "✗"} ${c.name}  ${c.status}`).join("\n");
     };
     setTimeout(run, 100);
-    return [h("p", {}, "Hangi servisler çalışıyor? Seçmediğiniz servisler listede görünmez."), out,
-      h("div", { className: "row" }, h("button", { onclick: (e) => guard(e.target, run) }, "Yeniden denetle"),
-        h("button", { className: "p", onclick: (e) => guard(e.target, async () => {
-          say("Sertifika bu bilgisayara ekleniyor (Windows onay isterse Evet deyin)...");
-          const r = await api.wiz_finish(); if (!r.ok) say(r.error);
-        }) }, "Sertifikayı kur ve paneli aç")), bar, msg];
+    const finish = h("button", { className: "p", disabled: true, onclick: () => guard(finish, async () => {
+      say("Sertifika bu bilgisayara ekleniyor (Windows onay isterse Evet deyin)...");
+      const r = await api.wiz_finish(); if (!r.ok) say(r.error);
+    }) }, "Sertifikayı kur ve paneli aç");
+    const p1 = h("input", { type: "password", autocomplete: "new-password" }), p2 = h("input", { type: "password", autocomplete: "new-password" });
+    const pwBox = h("div", { hidden: true },
+      h("p", { className: "msg" }, "Panel parolası henüz belirlenmemiş. Parola olmadan panele girilemez."),
+      h("div", { className: "grid" }, h("label", {}, "Yeni panel parolası (en az 10 karakter)", p1), h("label", {}, "Tekrar", p2)),
+      h("div", { className: "row" }, h("button", { onclick: (e) => guard(e.target, async () => {
+        if (p1.value !== p2.value) { say("Parolalar eşleşmiyor."); return; }
+        const r = await api.wiz_set_password(p1.value); say(r.ok ? "Panel parolası kaydedildi." : r.error, r.ok);
+        if (r.ok) { p1.value = p2.value = ""; await readPw(); }
+      }) }, "Parolayı kaydet")));
+    const readPw = async () => {
+      const r = await api.wiz_password_status();
+      pwBox.hidden = !r.ok || r.set; finish.disabled = !(r.ok && r.set);
+    };
+    const lidWarn = h("p", { className: "msg", hidden: true }, LAPTOP_WARN);
+    setTimeout(async () => { await readPw(); const l = await api.wiz_lid_status(); lidWarn.hidden = !(l.laptop && !l.on); }, 200);
+    return [h("p", {}, "Hangi servisler çalışıyor? Seçmediğiniz servisler listede görünmez."), out, lidWarn, pwBox,
+      h("div", { className: "row" }, h("button", { onclick: (e) => guard(e.target, async () => { await run(); await readPw(); }) }, "Yeniden denetle"), finish), bar, msg];
   },
 };
 
 async function show(id) {
   cur = id; clearTimeout(timer); say(""); progress(false);
   await refresh();
-  const title = (STEPS.find((s) => s[0] === id) || [id, "Wi-Fi rehberi"])[1];   // rehber numarali adim degildir
+  const title = GUIDE_TITLES[id] || STEPS.find((s) => s[0] === id)[1];
   $("body").replaceChildren(h("h2", {}, title), ...VIEWS[id]());
 }
 async function start() {

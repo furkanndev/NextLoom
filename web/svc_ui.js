@@ -119,9 +119,26 @@ async function svcRemove(x) {
 }
 
 async function svcReinstall(x) {
-  const ok = await formDialog(x.label + " geri kurulsun mu?", [h("p", {}, "Servis yeniden kurulup başlatılır; birkaç dakika sürebilir.")],
-    "Geri kur", "primary", (password) => svcRun(x, "reinstall", { password }, "Kuruluyor..."));
-  if (ok) toast(x.label + " geri kuruldu");
+  const ag = x.never && x.name === "adguardhome";
+  const user = h("input", { type: "text", autocomplete: "off", spellcheck: "false" });
+  const nw = h("input", { type: "password", autocomplete: "new-password" });
+  const ok = await formDialog(x.label + (x.never ? " kurulsun mu?" : " geri kurulsun mu?"), [
+    h("p", {}, x.never ? "Servis indirilip başlatılır; birkaç dakika sürebilir." : "Servis yeniden kurulup başlatılır; birkaç dakika sürebilir."),
+    x.never && x.name === "samba" ? h("p", { class: "warnbox" }, "Kurulduktan sonra 'Samba ayarları'ndan kullanıcı adı ve parola belirleyin.") : null,
+    ag ? h("label", { class: "fld" }, h("span", {}, "Yeni AdGuard kullanıcı adı"), user) : null,
+    ag ? h("label", { class: "fld" }, h("span", {}, "Yeni AdGuard parolası (en az 8 karakter)"), nw) : null,
+  ], x.never ? "Kur" : "Geri kur", "primary", async (password) => {
+    if (ag && (!user.value.trim() || nw.value.length < 8)) return "AdGuard için yeni kullanıcı adı ve en az 8 karakterlik parola girin.";
+    return svcRun(x, "reinstall", ag ? { password, user: user.value.trim(), new: nw.value } : { password }, "Kuruluyor...");
+  });
+  if (ok) toast(x.label + (x.never ? " kuruldu" : " geri kuruldu"));
+}
+
+async function svcCloseSignups(x) {
+  const ok = await formDialog("Üyelik kapatılsın mı?", [
+    h("p", {}, "Önce kendi hesabınızı açın. Kapattıktan sonra yeni hesap açılamaz; var olan hesaplar çalışmaya devam eder."),
+  ], "Üyeliği kapat", "primary", (password) => svcRun(x, "close-signups", { password }, "Kaydediliyor..."));
+  if (ok) toast("Üyelik kapatıldı");
 }
 
 async function svcReset(x) {

@@ -144,5 +144,17 @@ Object.assign(EN, {
   "Geçersiz çakışma seçeneği.": "Invalid conflict option.",
   "En fazla 200 öğe.": "At most 200 items.",
   "Hedefte aynı adlı öğeler var.": "Items with the same name exist in the destination.",
+  "Henüz kurulmadı. İstediğiniz zaman kurabilirsiniz.": "Not installed yet. You can install it at any time.",
+  "Servis indirilip başlatılır; birkaç dakika sürebilir.": "The service is downloaded and started; this can take a few minutes.",
+  "Kurulduktan sonra 'Samba ayarları'ndan kullanıcı adı ve parola belirleyin.": "After installing, set the username and password in 'Samba settings'.",
+  "Vaultwarden üyeliği açık": "Vaultwarden sign-ups are open",
+  "Ağınızdaki herkes hesap açabilir. Kendi hesabınızı açtıktan sonra kartından üyeliği kapatın.": "Anyone on your network can create an account. After creating yours, close sign-ups from its card.",
+  "Üyeliği kapat": "Close sign-ups",
+  "Üyelik kapatılsın mı?": "Close sign-ups?",
+  "Önce kendi hesabınızı açın. Kapattıktan sonra yeni hesap açılamaz; var olan hesaplar çalışmaya devam eder.": "Create your own account first. After closing, no new accounts can be created; existing accounts keep working.",
+  "Üyelik kapatıldı": "Sign-ups closed",
+  "Kaydediliyor...": "Saving...",
 });
+EN_PATTERNS.push([/^(.+) geri kuruldu$/, (m) => `${m[1]} installed again`]);
+EN_PATTERNS.push([/^(.+) kuruldu$/, (m) => `${m[1]} installed`]);
 EN_PATTERNS.push([/^(\d+) seçili$/, (m) => `${m[1]} selected`]);

@@ -201,6 +201,15 @@ class Api:
     def wiz_set_password(self, password):
         return self._w().set_panel_password(password)
 
+    def wiz_password_status(self):
+        return self._w().password_status()
+
+    def wiz_services_status(self):
+        return self._w().services_status()
+
+    def wiz_services_start(self, req):
+        return self._w().services_start(req)
+
     def wiz_pick_backup(self):
         try:
             kind = getattr(webview, "FileDialog", None)
@@ -248,6 +257,8 @@ class Api:
         w = self._w()
         if not w.target:
             return {"ok": False, "error": "Önce Bağlan adımını tamamlayın."}
+        if not w.password_status()["set"]:
+            return {"ok": False, "error": "Önce panel parolasını belirleyin."}
         cert = w.root_cert()
         warning = ""
         if cert["ok"]:

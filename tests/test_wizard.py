@@ -23,6 +23,70 @@ class TestWizard(unittest.TestCase):
         self.dir = Path(tempfile.mkdtemp())
         self.w = wizard.Wizard(self.dir, bundle=None)
 
+    def test_password_status(self):
+        self.w.target = wizard.Target("h", "u")
+        for res, want in ((done(0, "YES\n"), (True, True)), (done(0, "NO\n"), (True, False)), (done(255, "", "x"), (False, False))):
+            with mock.patch.object(wizard.subprocess, "run", return_value=res) as run:
+                got = self.w.password_status()
+            self.assertEqual((got["ok"], got["set"]), want)
+        remote = run.call_args.args[0][-1]
+        self.assertIn("layout", remote)
+        self.assertNotIn(".nextloom", remote)
+
+    def services_run(self, start_rc=0, state="none", request_rc=0):
+        """services_start'i sahte ssh ile calistirir: (sonuc, [(uzak komut, stdin)])."""
+        self.w.target = wizard.Target("h", "u")
+        seen = []
+
+        def fake(argv, **kw):
+            remote = argv[-1]
+            seen.append((remote, kw.get("input")))
+            if "run.sh status" in remote:
+                return done(0, json.dumps({"state": state, "rc": None, "log": ""}) + "\n")
+            if "run.sh start" in remote:
+                return done(start_rc, "", "is zaten suruyor" if start_rc == 3 else "baska adim")
+            return done(request_rc, "", "x")
+        with mock.patch.object(wizard.subprocess, "run", side_effect=fake):
+            res = self.w.services_start({"services": ["samba"], "samba_user": "ali", "samba_pass": "cok-gizli-parola"})
+        return res, seen
+
+    def test_services_request_travels_only_on_stdin(self):
+        res, seen = self.services_run()
+        self.assertEqual((res["ok"], res["running"]), (True, True))
+        self.assertEqual([r.split()[-1] if "basestack" in r else r.split()[2] for r, _ in seen], ["status", "request", "start"])
+        for remote, _ in seen:
+            self.assertNotIn("cok-gizli-parola", remote)
+        sent = [i for _, i in seen if i]
+        self.assertEqual(json.loads(sent[0])["samba_pass"], "cok-gizli-parola")
+        self.w.save()
+        self.assertNotIn("cok-gizli-parola", (self.dir / "wizard.json").read_text())
+
+    def test_services_job_is_not_started_without_a_request(self):
+        res, seen = self.services_run(request_rc=1)
+        self.assertFalse(res["ok"])
+        self.assertFalse([r for r, _ in seen if "run.sh start" in r])
+
+    def test_services_request_is_dropped_when_the_job_cannot_start(self):
+        res, seen = self.services_run(start_rc=5)
+        self.assertEqual((res["ok"], res["running"]), (False, False))
+        self.assertTrue(seen[-1][0].endswith("basestack.py drop-request"))
+
+    def test_running_services_job_keeps_its_request(self):
+        res, seen = self.services_run(state="running")
+        self.assertEqual((res["ok"], res["running"]), (False, True))
+        self.assertEqual(len(seen), 1)
+        res, seen = self.services_run(start_rc=3)
+        self.assertEqual((res["ok"], res["running"]), (False, True))
+        self.assertFalse([r for r, _ in seen if "drop-request" in r])
+
+    def test_services_status_reads_the_server(self):
+        self.w.target = wizard.Target("h", "u")
+        with mock.patch.object(wizard.subprocess, "run", return_value=done(0, '{"state": "fresh", "services": []}\n')):
+            self.assertEqual(self.w.services_status(), {"ok": True, "state": "fresh", "services": []})
+        with mock.patch.object(wizard.subprocess, "run", return_value=done(1, "", "yok")):
+            self.assertFalse(self.w.services_status()["ok"])
+        self.assertEqual(wizard.STEPS.index("services"), wizard.STEPS.index("firewall") - 1)
+
     def test_target_rejects_shell_text(self):
         for host, user in (("192.168.1.10; rm -rf /", "a"), ("h", "a b"), ("h", "$(x)"), ("-oProxyCommand=x", "a"), ("h", "root")):
             with self.assertRaises(ValueError, msg=(host, user)):
