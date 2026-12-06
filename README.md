@@ -26,6 +26,12 @@ Docker, Caddy, masaüstü ya da apt olmayan sunucularda ilgili sayfalar (Servisl
 
 Gereksinim: Python 3.10+ ve aiohttp 3.8+ (Debian 12 ve Ubuntu 22.04 temiz kurulumlarında denendi).
 
+### Windows'tan, komut yazmadan (kurulum sihirbazı)
+
+Masaüstü uygulamasındaki **Kurulum sihirbazı** SSH ile şu adımları yapar: Bağlan, Güncelle, Docker, Sabit IP, Panel, Geri yükle, **Servisler**, Güvenlik, Kontrol. Bilgisayarda henüz Linux yoksa menüdeki **Sıfırdan başlıyorum** rehberiyle başlanır.
+
+**Servisler** adımı yalnızca boş bir sunucuda çalışır ve seçtiğiniz temel servisleri kurar: AdGuard Home, Samba (varsayılan seçili), Vaultwarden, Jellyfin, qBittorrent, Syncthing, Stremio, Uptime Kuma, Portainer, Open WebUI, Tailscale. Seçilmeyenler panelde **Kur** düğmesiyle sonradan eklenir. `~/nextloom/services/docker-compose.yml` sihirbazın kurduğu dosya değilse (var olan kurulum, yedekten dönüş) hiçbir şeye dokunmaz. Parolalar yalnızca SSH girdisiyle gider; sunucuda `services/.env` (0600) içinde durur. Vaultwarden ilk hesap açılabilsin diye üyeliğe açık kurulur; hesabınızı açtıktan sonra kartından **Üyeliği kapat**'a basın. Güvenlik duvarı kuralları eklenir, duvarı **Güvenlik** adımı açar.
+
 ## Özellikler
 
 - **Genel Bakış, Çalışma Durumu, Ağ, Sistem, Güvenlik, Etkinlik:** metrik grafikleri, kendi izlemeleriniz (duraklatılabilir), Wi-Fi/DNS sağlığı, sistem servislerini başlat/durdur/yeniden başlat, SMART, açık portlar, pil durumu, olay günlüğü.
