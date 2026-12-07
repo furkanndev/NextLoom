@@ -401,8 +401,47 @@ async def lan_sources() -> list:
     return nets + list(EXTRA_SOURCES)
 
 
+async def tailscale_ip() -> str:
+    """Bu sunucunun Tailscale (100.64.0.0/10) adresi; Tailscale kapali ya da giris yapilmamissa ''."""
+    import ipaddress
+    rc, out = await F.sh("ip", "-o", "-4", "addr", "show", "dev", "tailscale0", timeout=5)
+    m = re.search(r"inet (\d+\.\d+\.\d+\.\d+)/", out) if rc == 0 else None
+    if m and ipaddress.ip_address(m.group(1)) in ipaddress.ip_network("100.64.0.0/10"):
+        return m.group(1)
+    return ""
+
+
+_SITE_LINE = re.compile(r"^(?P<ip>\d+\.\d+\.\d+\.\d+):(?P<port>\d+)(?:, \d+\.\d+\.\d+\.\d+:(?P=port))? \{$", re.M)
+
+
+def add_tailscale(text: str, ts_ip: str) -> str:
+    """'<LAN-ip>:<port> {' bloklarina Tailscale adresini ekler: Caddy sertifikayi her iki adres icin de uretir
+    (yoksa telefon 100.x ile baglanirken sertifika adi uyusmaz). Yinelenen cagrilarda degismez; ts_ip '' ise dokunmaz."""
+    if not ts_ip:
+        return text
+
+    def repl(m):
+        if m["ip"].startswith(("100.", "127.")) or m["ip"] == ts_ip:   # Tailscale/loopback blogu zaten tek adres
+            return m[0]
+        return f"{m['ip']}:{m['port']}, {ts_ip}:{m['port']} {{"
+    return _SITE_LINE.sub(repl, text)
+
+
+async def sync_tailscale():
+    """Var olan Caddyfile'a Tailscale adresini ekler (Tailscale sonradan kurulduysa); degisiklik yoksa Caddy'ye dokunmaz."""
+    if not CADDYFILE.exists():
+        return False
+    text = CADDYFILE.read_text()
+    new = add_tailscale(text, await tailscale_ip())
+    if new == text:
+        return False
+    await caddy_apply(new)
+    return True
+
+
 async def caddy_apply(new_text: str):
     """Caddyfile'i yazar, dogrular, Caddy'yi yeniden baslatir. Gecersizse eski haline doner."""
+    new_text = add_tailscale(new_text, await tailscale_ip())
     old = CADDYFILE.read_text()
     bak = CADDYFILE.with_name(CADDYFILE.name + ".bak-nextloom")
     shutil.copy2(CADDYFILE, bak)
@@ -550,3 +589,19 @@ def register(app, core):
     r.add_get("/api/catalog", api_catalog)
     r.add_post("/api/catalog/{id}/install", api_install)
     r.add_post("/api/catalog/{id}/remove", api_remove)
+
+    async def tailscale_sync_ctx(_app):
+        async def loop():
+            await asyncio.sleep(30)   # Caddy ve Tailscale konteynerleri acilista ayaga kalksin
+            while True:
+                try:
+                    if await sync_tailscale():
+                        core.audit_sys("katalog.tailscale_adresi", "Caddy bloklarina eklendi")
+                except Exception as e:  # noqa: BLE001
+                    core.audit_sys("katalog.tailscale_adresi_hata", type(e).__name__)
+                await asyncio.sleep(600)   # Tailscale sonradan kurulur/giris yapilirsa da yakalansin
+        t = asyncio.create_task(loop())
+        yield
+        t.cancel()
+
+    app.cleanup_ctx.append(tailscale_sync_ctx)
