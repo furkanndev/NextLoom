@@ -64,22 +64,64 @@ class TailscaleIp(unittest.IsolatedAsyncioTestCase):
         with mock.patch.object(catalog.F, "sh", sh):
             self.assertEqual(await catalog.tailscale_ip(), "")
 
-    async def test_sync_only_restarts_when_changed(self):
+    async def _sync(self, text, lan="192.168.1.77", local=("192.168.1.77", "10.10.10.1")):
         import tempfile
         cf = Path(tempfile.mkdtemp()) / "Caddyfile"
-        cf.write_text(BLOCK)
-        applied = []
+        cf.write_text(text)
+        applied, ufw = [], []
 
-        async def apply(text):
-            applied.append(text)
-            cf.write_text(text)
+        async def apply(t):
+            applied.append(t)
+            cf.write_text(t)
 
         async def ts():
             return TS
-        with mock.patch.object(catalog, "CADDYFILE", cf), mock.patch.object(catalog, "caddy_apply", apply), mock.patch.object(catalog, "tailscale_ip", ts):
-            self.assertTrue(await catalog.sync_tailscale())
-            self.assertFalse(await catalog.sync_tailscale())
+
+        async def lan_ip():
+            return lan
+
+        async def local_ips():
+            return set(local)
+
+        async def lan_sources():
+            return ["192.168.1.0/24"]
+
+        async def sh(*a, **k):
+            ufw.append(a)
+            return 0, ""
+        with mock.patch.object(catalog, "CADDYFILE", cf), mock.patch.object(catalog, "caddy_apply", apply), mock.patch.object(catalog, "tailscale_ip", ts),                 mock.patch.object(catalog, "lan_ip", lan_ip), mock.patch.object(catalog, "local_ips", local_ips),                 mock.patch.object(catalog, "lan_sources", lan_sources), mock.patch.object(catalog.F, "sh", sh):
+            first = await catalog.sync_addresses()
+            second = await catalog.sync_addresses()
+        return first, second, applied, ufw
+
+    async def test_sync_only_restarts_when_changed(self):
+        first, second, applied, ufw = await self._sync(BLOCK, lan="192.168.1.10", local=("192.168.1.10",))
+        self.assertTrue(first)
+        self.assertFalse(second)
         self.assertEqual(len(applied), 1)
+        self.assertEqual(ufw, [])   # LAN adresi ayni: guvenlik duvarina dokunulmaz
+
+    async def test_sync_rewrites_stale_lan_ip_and_opens_firewall(self):
+        first, second, applied, ufw = await self._sync(BLOCK)
+        self.assertTrue(first and not second)
+        self.assertIn(f"192.168.1.77:18200, {TS}:18200 {{", applied[0])
+        self.assertNotIn("192.168.1.10", applied[0])
+        self.assertTrue(any(a[:6] == ("ufw", "allow", "from", "192.168.1.0/24", "to", "any") and "18200" in a for a in ufw))
+
+
+class FixLanIp(unittest.TestCase):
+    def test_keeps_addresses_still_on_machine(self):
+        text = "10.10.10.1:18000 {\n}\n"
+        self.assertEqual(catalog.fix_lan_ip(text, "192.168.1.77", {"10.10.10.1", "192.168.1.77"}), text)
+
+    def test_keeps_tailscale_part_and_ignores_loopback_fallback(self):
+        text = f"192.168.1.10:18200, {TS}:18200 {{\n}}\n"
+        self.assertEqual(catalog.fix_lan_ip(text, "192.168.1.77", {"192.168.1.77"}), f"192.168.1.77:18200, {TS}:18200 {{\n}}\n")
+        self.assertEqual(catalog.fix_lan_ip(text, "127.0.0.1", set()), text)
+
+    def test_skips_public_and_domain(self):
+        text = "8.8.8.8:443 {\n}\njellyfin.ev {\n}\n"
+        self.assertEqual(catalog.fix_lan_ip(text, "192.168.1.77", set()), text)
 
 
 if __name__ == "__main__":

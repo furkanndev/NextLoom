@@ -427,15 +427,45 @@ def add_tailscale(text: str, ts_ip: str) -> str:
     return _SITE_LINE.sub(repl, text)
 
 
-async def sync_tailscale():
-    """Var olan Caddyfile'a Tailscale adresini ekler (Tailscale sonradan kurulduysa); degisiklik yoksa Caddy'ye dokunmaz."""
+async def local_ips() -> set:
+    rc, out = await F.sh("ip", "-o", "-4", "addr", "show", timeout=5)
+    return set(re.findall(r"inet (\d+\.\d+\.\d+\.\d+)/", out)) if rc == 0 else set()
+
+
+_SITE_REST = re.compile(r"^(?P<ip>\d+\.\d+\.\d+\.\d+):(?P<port>\d+)(?P<rest>(?:, \d+\.\d+\.\d+\.\d+:(?P=port))?) \{$", re.M)
+
+
+def fix_lan_ip(text: str, lan: str, local: set) -> str:
+    """Bu makinede artik bulunmayan ozel (LAN) adresle yazilmis blok basliklarini guncel LAN adresine cevirir.
+    Hala makinede olan adreslere (ornegin dogrudan kablo 10.10.10.1) ve Tailscale/loopback'e dokunmaz."""
+    import ipaddress
+    if not lan or lan.startswith("127."):
+        return text
+
+    def repl(m):
+        ip = m["ip"]
+        if ip in local or ip == lan or ip.startswith(("100.", "127.")) or not ipaddress.ip_address(ip).is_private:
+            return m[0]
+        return f"{lan}:{m['port']}{m['rest']} {{"
+    return _SITE_REST.sub(repl, text)
+
+
+async def sync_addresses():
+    """Var olan Caddyfile'i guncel adreslere uydurur: degisen LAN adresi + Tailscale adresi. Degisiklik yoksa Caddy'ye dokunmaz."""
     if not CADDYFILE.exists():
         return False
     text = CADDYFILE.read_text()
-    new = add_tailscale(text, await tailscale_ip())
+    new = fix_lan_ip(text, await lan_ip(), await local_ips())
+    lan_changed = new != text
+    new = add_tailscale(new, await tailscale_ip())
     if new == text:
         return False
     await caddy_apply(new)
+    if lan_changed:   # yeni alt agdan erisim icin guvenlik duvari kurallari da eksik olabilir (ayni kural varsa ufw atlar)
+        ports = sorted({int(m["port"]) for m in _SITE_REST.finditer(new)})
+        for src in await lan_sources():
+            for port in ports:
+                await F.sh("ufw", "allow", "from", src, "to", "any", "port", str(port), "proto", "tcp", "comment", "NextLoom LAN adresi", sudo=True, mut=True)
     return True
 
 
@@ -590,18 +620,18 @@ def register(app, core):
     r.add_post("/api/catalog/{id}/install", api_install)
     r.add_post("/api/catalog/{id}/remove", api_remove)
 
-    async def tailscale_sync_ctx(_app):
+    async def address_sync_ctx(_app):
         async def loop():
             await asyncio.sleep(30)   # Caddy ve Tailscale konteynerleri acilista ayaga kalksin
             while True:
                 try:
-                    if await sync_tailscale():
-                        core.audit_sys("katalog.tailscale_adresi", "Caddy bloklarina eklendi")
+                    if await sync_addresses():
+                        core.audit_sys("katalog.adresler", "Caddy blok adresleri guncellendi")
                 except Exception as e:  # noqa: BLE001
-                    core.audit_sys("katalog.tailscale_adresi_hata", type(e).__name__)
+                    core.audit_sys("katalog.adresler_hata", type(e).__name__)
                 await asyncio.sleep(600)   # Tailscale sonradan kurulur/giris yapilirsa da yakalansin
         t = asyncio.create_task(loop())
         yield
         t.cancel()
 
-    app.cleanup_ctx.append(tailscale_sync_ctx)
+    app.cleanup_ctx.append(address_sync_ctx)
