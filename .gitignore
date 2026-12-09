@@ -8,3 +8,13 @@ panel_config.json
 
 # Windows klasor meta dosyasi (kisisel yol icerir)
 desktop.ini
+
+# gizli anahtarlar / ortam dosyalari (yanlislikla eklenmesin)
+.env
+.env.*
+*.pem
+*.key
+*.p12
+id_rsa*
+id_ed25519*
+*.enc
