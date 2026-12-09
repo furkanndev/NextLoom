@@ -1,70 +1,87 @@
 # NextLoom
 
-Evdeki bir Linux sunucusunu tarayıcıdan ya da Windows uygulamasından yönetmek ve görsel olarak izlemek için web paneli. Tek bir sunucuya bağlı değildir: Debian/Ubuntu tabanlı (Linux Mint, Raspberry Pi OS dahil) herhangi bir sunucuya `deploy/install.sh` ile kurulur; her sunucu kendi panelini çalıştırır, **Sunucular** sayfası ve masaüstü uygulaması birden fazla sunucu arasında geçişi sağlar.
+A web panel for managing and monitoring a home Linux server from the browser or from a Windows desktop app. It is not tied to a single server: it installs on any Debian/Ubuntu-based machine (including Linux Mint and Raspberry Pi OS) with `deploy/install.sh`. Each server runs its own panel, and the **Servers** page and the desktop app let you switch between several servers.
 
-| Parça | Yer | Görev |
+![Overview](docs/screenshots/overview.png)
+
+<p>
+  <img src="docs/screenshots/uptime.png" width="49%" alt="Uptime monitors">
+  <img src="docs/screenshots/security.png" width="49%" alt="Security checklist">
+</p>
+
+*Screenshots were taken on a throwaway demo instance; hostnames and addresses are placeholders.*
+
+| Part | Where | Purpose |
 | :--- | :--- | :--- |
-| `server/` | Sunucu, systemd servisi `nextloom` | API, kimlik doğrulama, metrikler, Docker, terminal, VNC köprüsü, dosyalar, yedekler, güvenlik, ağ, uyarılar ve bildirimler, güncellemeler, sunucu listesi |
-| `web/` | Sunucudan sunulur | Arayüz (derleme adımı yok; xterm.js ve noVNC yerel pakettedir). Türkçe ve İngilizce |
-| `desktop/shell.py` | Windows | Arayüzü pencerede açar; çoklu sunucu profili, Wake-on-LAN, RDP, ağ sürücüsü, sertifika kurulumu |
-| `dist/windows/NextLoom-<sürüm>-build<N>.exe` | Windows | Derlenmiş masaüstü uygulaması |
-| `deploy/` | Sunucu | Kurulum betiği ve şablonlar (systemd, Caddy) |
-| `stack/` | Referans | Panelin geliştirildiği sunucunun örnek Docker yığını |
-| `tools/` | Windows | İsteğe bağlı yardımcılar (SSH anahtar eşleştirme, Windows Wake-on-LAN onarımı) |
+| `server/` | Server, systemd service `nextloom` | API, authentication, metrics, Docker, terminal, VNC bridge, files, backups, security, network, alerts and notifications, updates, server list |
+| `web/` | Served by the server | The UI (no build step; xterm.js and noVNC are bundled locally). Turkish and English |
+| `desktop/shell.py` | Windows | Opens the UI in a window; multi-server profiles, Wake-on-LAN, RDP, network drive, certificate install |
+| `dist/windows/NextLoom-<version>-build<N>.exe` | Windows | Compiled desktop app |
+| `deploy/` | Server | Install script and templates (systemd, Caddy) |
+| `stack/` | Reference | Example Docker stack of the server the panel was developed on |
+| `tools/` | Windows | Optional helpers (SSH key pairing, Windows Wake-on-LAN repair) |
 
-## Kurulum (herhangi bir sunucuda)
+## Installation (on any server)
 
 ```bash
-scp -r nextloom kullanici@SUNUCU_IP:~
-ssh kullanici@SUNUCU_IP
+scp -r nextloom user@SERVER_IP:~
+ssh user@SERVER_IP
 bash ~/nextloom/deploy/install.sh --sudo --caddy
 ```
 
-Betik: bağımlılığı (`python3-aiohttp`) kurar, systemd servisini kullanıcıya göre üretir, panel parolasını sorar (en az 10 karakter; varsayılan parola yoktur), HTTPS için Docker'da Caddy kurar (`--caddy`) ya da var olan Caddyfile'a blok ekler (`--caddyfile YOL`), UFW açıksa panel portunu yalnızca yerel ağa açar. **Güvenlik duvarını kendiliğinden açmaz.** Tekrar çalıştırmak güvenlidir (parola, izleme listesi, yedekler, uygulamalar korunur). `--sudo` panelin ihtiyaç duyduğu parolasız sudo ayarını doğrulanmış bir sudoers dosyasıyla yapar.
+The script installs the dependency (`python3-aiohttp`), generates the systemd service for your user, asks for the panel password (at least 10 characters; there is no default password), sets up HTTPS with Caddy in Docker (`--caddy`) or appends a block to an existing Caddyfile (`--caddyfile PATH`), and, if UFW is active, opens the panel port to the local network only. **It never enables the firewall by itself.** Running it again is safe (password, watch list, backups and apps are preserved). `--sudo` configures the passwordless sudo the panel needs through a validated sudoers file.
 
-Docker, Caddy, masaüstü ya da apt olmayan sunucularda ilgili sayfalar (Servisler, Uygulamalar, Uzak Ekran, Güncellemeler) menüden otomatik gizlenir; Servisler sayfası sunucudaki **tüm** Docker konteynerlerini kendiliğinden listeler.
+On servers without Docker, Caddy, a desktop or apt, the related pages (Services, Apps, Remote Screen, Updates) are hidden from the menu automatically; the Services page lists **all** Docker containers on the server by itself.
 
-Gereksinim: Python 3.10+ ve aiohttp 3.8+ (Debian 12 ve Ubuntu 22.04 temiz kurulumlarında denendi).
+Requirements: Python 3.10+ and aiohttp 3.8+ (tested on clean Debian 12 and Ubuntu 22.04 installs).
 
-### Windows'tan, komut yazmadan (kurulum sihirbazı)
+### From Windows, without typing commands (setup wizard)
 
-Masaüstü uygulamasındaki **Kurulum sihirbazı** SSH ile şu adımları yapar: Bağlan, Güncelle, Docker, Sabit IP, Panel, Geri yükle, **Servisler**, Güvenlik, Kontrol. Bilgisayarda henüz Linux yoksa menüdeki **Sıfırdan başlıyorum** rehberiyle başlanır.
+The **Setup wizard** in the desktop app performs these steps over SSH: Connect, Update, Docker, Static IP, Panel, Restore, **Services**, Security, Check. If the computer has no Linux yet, start from the **Starting from scratch** guide in the menu.
 
-**Servisler** adımı yalnızca boş bir sunucuda çalışır ve seçtiğiniz temel servisleri kurar: AdGuard Home, Samba (varsayılan seçili), Vaultwarden, Jellyfin, qBittorrent, Syncthing, Stremio, Uptime Kuma, Portainer, Open WebUI, Tailscale. Seçilmeyenler panelde **Kur** düğmesiyle sonradan eklenir. `~/nextloom/services/docker-compose.yml` sihirbazın kurduğu dosya değilse (var olan kurulum, yedekten dönüş) hiçbir şeye dokunmaz. Parolalar yalnızca SSH girdisiyle gider; sunucuda `services/.env` (0600) içinde durur. Vaultwarden ilk hesap açılabilsin diye üyeliğe açık kurulur; hesabınızı açtıktan sonra kartından **Üyeliği kapat**'a basın. Güvenlik duvarı kuralları eklenir, duvarı **Güvenlik** adımı açar.
+The **Services** step only runs on an empty server and installs the base services you select: AdGuard Home, Samba (selected by default), Vaultwarden, Jellyfin, qBittorrent, Syncthing, Stremio, Uptime Kuma, Portainer, Open WebUI, Tailscale. Anything you skip can be added later with the **Install** button in the panel. If `~/nextloom/services/docker-compose.yml` was not created by the wizard (an existing setup, a restore from backup), the wizard touches nothing. Passwords travel over SSH input only and are stored on the server in `services/.env` (mode 0600). Vaultwarden is installed with sign-ups open so you can create your first account; after that, press **Close sign-ups** on its card. Firewall rules are added, but the firewall itself is enabled by the **Security** step.
 
-## Özellikler
+## Features
 
-- **Genel Bakış, Çalışma Durumu, Ağ, Sistem, Güvenlik, Etkinlik:** metrik grafikleri, kendi izlemeleriniz (duraklatılabilir), Wi-Fi/DNS sağlığı, sistem servislerini başlat/durdur/yeniden başlat, SMART, açık portlar, pil durumu, olay günlüğü.
-- **Servisler:** otomatik keşfedilen konteynerler; başlat/durdur/yeniden başlat, canlı loglar, compose servisleri için imaj güncelleme, Docker disk temizliği.
-- **Uygulamalar:** seçilmiş uygulamaları tek tıkla kurma/kaldırma (HTTPS ve güvenlik duvarı kuralları otomatik). Çok konteynerli uygulamalar da desteklenir (katalogda `custom` alanı): **Immich** (telefon fotoğraf/video yedekleme; konum ve zaman bilgisi korunur) veritabanı parolasını kurulumda sunucuda üretir (`apps/immich/.env`, 0600), fotoğrafları `~/ev-sunucusu/photos` altında tutar (verileri silerken dokunulmaz) ve "kaldır, sonra yeniden kur" akışında mevcut parolayı korur. iPhone uygulaması Caddy'nin dahili CA'sına güvenmeyi gerektirir: `root.crt` telefona kurulup "Sertifika Güven Ayarları"ndan tam güven açılmalıdır.
-- **Sunucular:** diğer sunucuların panellerini listeler, ayakta olup olmadığını yoklar (yalnızca özel/Tailscale adresleri; başka panellerin parolası saklanmaz).
-- **Güncellemeler:** bekleyen apt paketlerini listeler ve arka planda kurar. Servisler sayfası her 12 saatte bir (ya da "Güncellemeleri denetle" ile) konteynerlerin yeni sürümü olup olmadığına bakar: imaj indirilmez, kayıt defterine (Docker Hub, ghcr.io, lscr.io) yalnızca etiketin özeti (digest) sorulur; yeni sürüm olan kartta "Yeni sürüm var" çıkar ve bildirim kanalına haber verilir.
-- **Otomatik güncelleme (Ayarlar):** seçilen gün ve saatte, sunucu boşta kalınca sistem paketlerini ve yalnızca işaretlenen, yeni sürümü olan compose servislerini tek tek günceller (proje adı ve dosyaları konteyner etiketlerinden alınır). Boşta ölçütü otomatik yeniden başlatmayla aynıdır; ikisi birbirini bekler (güncelleme sürerken yeniden başlatma yapılmaz).
-- **Terminal, Dosyalar, Uzak Ekran (x11vnc sihirbazı), Yedekler.**
-- **Ayarlar:** görünüm (tema, renk, yoğunluk, animasyon, açılış sayfası), dil, güç (anında ve zamanlı), uyarı eşikleri ve bildirimler (ntfy, Telegram, webhook), parolalar.
-- **Yardım:** çizimli rehberler: panelin her sayfası basitçe anlatılır, ayrıca teknik rehberler. Türkçe ve İngilizce.
+- **Overview, Uptime, Network, System, Security, Activity:** metric charts, your own monitors (pausable), Wi-Fi/DNS health, start/stop/restart system services, SMART, open ports, battery status, event log.
+- **Services:** automatically discovered containers; start/stop/restart, live logs, image updates for compose services, Docker disk cleanup.
+- **Apps:** one-click install/removal of curated apps (HTTPS and firewall rules are automatic). Multi-container apps are supported too (the `custom` field in the catalog): **Immich** (phone photo/video backup; location and time metadata preserved) generates its database password on the server during install (`apps/immich/.env`, 0600), keeps photos under `~/ev-sunucusu/photos` (left untouched when you delete data) and keeps the existing password across "remove, then reinstall". The iPhone app needs to trust Caddy's internal CA: install `root.crt` on the phone and enable full trust under "Certificate Trust Settings".
+- **Servers:** lists the panels of other servers and checks whether they are up (private/Tailscale addresses only; other panels' passwords are never stored).
+- **Updates:** lists pending apt packages and installs them in the background. Every 12 hours (or via "Check for updates") the Services page checks whether containers have a newer version: no image is pulled, only the tag's digest is requested from the registry (Docker Hub, ghcr.io, lscr.io); a card with a new version shows "New version available" and the notification channel is told.
+- **Automatic updates (Settings):** on the chosen day and time, once the server is idle, updates system packages and only the compose services you ticked that have a newer version, one by one (project name and files are read from container labels). The idle criterion is the same as for automatic restart; the two wait for each other (no restart while an update is running).
+- **Terminal, Files, Remote Screen (x11vnc wizard), Backups.**
+- **Settings:** appearance (theme, colour, density, animation, start page), language, power (immediate and scheduled), alert thresholds and notifications (ntfy, Telegram, webhook), passwords.
+- **Help:** illustrated guides explaining every page in plain terms, plus technical guides. Turkish and English.
 
-## Güvenlik
+## Security
 
-- Parola scrypt ile özetlenir (`~/.nextloom/auth.json`, 0600). Depoda parola yoktur.
-- Oturum çerezi: HttpOnly, Secure, SameSite=Strict, 12 saat. Girişte 5 hatalı denemede 5 dakika kilit.
-- Tüm durum değiştiren isteklerde ve WebSocket bağlantılarında Origin denetimi yapılır; durdurma, güncelleme, güç ve bildirim ayarları panel parolasını yeniden ister.
-- Servis/konteyner adları isteğe göre sunucudaki gerçek listeyle doğrulanır; sistem servisleri için sabit bir izin listesi vardır (SSH, Docker ve panel durdurulamaz).
-- Terminal, kurulumu yapan kullanıcıdır; `--sudo` ile parolasız sudo verilirse panel parolanız sunucunun anahtarı gibidir.
+- The password is hashed with scrypt (`~/.nextloom/auth.json`, 0600). No password is stored in the repository.
+- Session cookie: HttpOnly, Secure, SameSite=Strict, 12 hours. 5 failed login attempts lock the login for 5 minutes.
+- Origin is checked on every state-changing request and WebSocket connection; stopping, updating, power and notification settings ask for the panel password again.
+- Service/container names are validated against the server's real list on each request; system services use a fixed allow-list (SSH, Docker and the panel itself cannot be stopped).
+- The terminal runs as the user who installed the panel; if passwordless sudo is granted with `--sudo`, your panel password is effectively the key to the server.
 
-## Bakım
+## Maintenance
 
 ```bash
 sudo systemctl status nextloom
 journalctl -u nextloom -n 50 --no-pager
 ```
 
-Güncelleme: yeni dosyaları sunucuya kopyalayıp `bash deploy/install.sh` çalıştırın.
+To update: copy the new files to the server and run `bash deploy/install.sh`.
 
-**Masaüstü uygulamasını ve kurulum dosyasını derlemek** (proje klasöründen):
+**Building the desktop app and the installer** (from the project folder):
 
 ```bash
 python desktop/build.py
 ```
 
-Bu komut önce `dist/linux/nextloom-<sürüm>.run` dosyasını üretir (server, web ve deploy tek dosyada; Ubuntu/Debian'da `bash nextloom-<sürüm>.run` kendini açıp kurulumu yapar, `--extract` yalnızca açar), sonra bu dosyayı `dist/windows/NextLoom-<sürüm>-build<N>.exe` içine gömer (sürüm aynı kaldıkça N her derlemede artar). Uygulamada sunucu yokken açılan sayfadaki **Yeni sunucu kur** bölümü dosyayı kaydettirir ve `scp`/`ssh` adımlarını gösterir; böylece proje klasörü olmasa da exe tek başına bir kurulum yedeğidir.
+This first produces `dist/linux/nextloom-<version>.run` (server, web and deploy in a single file; on Ubuntu/Debian `bash nextloom-<version>.run` unpacks itself and installs, `--extract` only unpacks), then embeds that file into `dist/windows/NextLoom-<version>-build<N>.exe` (N increases on every build while the version stays the same). When no server is connected, the **Set up a new server** section on the app's start page saves the file and shows the `scp`/`ssh` steps, so even without the project folder the exe is a self-contained installation backup.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s tests
+```
+
+Tests that need `aiohttp` are skipped when it is not installed; run them on Linux (or WSL) with `python3-aiohttp` installed for the full suite.

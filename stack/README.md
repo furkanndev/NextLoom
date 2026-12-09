@@ -1,38 +1,38 @@
-# Ornek yigin: ASUS K55VD ev sunucusu
+# Example stack: an ASUS K55VD home server
 
-Bu klasor, panelin ilk gelistirildigi sunucunun Docker yigininin kaydidir (ornek/referans). Panelin kendisi bu klasore bagli degildir; herhangi bir sunucuya `deploy/install.sh` ile kurulur.
+This folder is a record of the Docker stack of the server the panel was first developed on (example/reference). The panel itself does not depend on this folder; it installs on any server with `deploy/install.sh`.
 
-- `docker-compose.yml`: sunucudaki servisler (AdGuard, Jellyfin, Vaultwarden, Samba, Caddy...)
-- `sunucu_kur.sh`: temiz bir Linux Mint'e Docker, SSH, RDP ve Cockpit kuran betik
-
----
-
-Bu rehber ve yapılandırma, Asus K55VD (Ubuntu Linux) üzerinde headless (ekranı ve kapağı kapalı) olarak 7/24 çalışan bağımsız ev sunucusu servislerinin kurulumunu, ağ entegrasyonunu ve ana bilgisayarla (192.168.1.20) olan yönetim altyapısını içerir.
+- `docker-compose.yml`: the services on that server (AdGuard, Jellyfin, Vaultwarden, Samba, Caddy...)
+- `sunucu_kur.sh`: a script that installs Docker, SSH, RDP and Cockpit on a clean Linux Mint
 
 ---
 
-## 1. Ağ Yapılandırması ve Servis Portları
+This guide and configuration cover the setup of standalone home-server services running 24/7 and headless (screen and lid closed) on an Asus K55VD (Ubuntu Linux), their network integration, and the management infrastructure shared with the main computer (192.168.1.20).
 
-| Cihaz | IP Adresi | Rol |
+---
+
+## 1. Network configuration and service ports
+
+| Device | IP address | Role |
 | :--- | :--- | :--- |
-| **Asus K55VD** | `192.168.1.10` | NextLoom Sunucu (Docker & Host Network) |
-| **Ana Bilgisayar (DESKTOP-PC)** | `192.168.1.20` | İstemci (Windows 11) |
+| **Asus K55VD** | `192.168.1.10` | NextLoom server (Docker & host network) |
+| **Main computer (DESKTOP-PC)** | `192.168.1.20` | Client (Windows 11) |
 
-### Tüm Aktif Servisler ve Port Bilgileri:
-1. **AdGuard Home (Ağ Güvenliği & Reklam Engelleyici):** `https://192.168.1.10:18080` (DNS: `53`, Caddy HTTPS Proxy)
-2. **Stremio Streaming Server (Merkezi Medya Motoru):** `http://192.168.1.10:11470` (HTTPS: `12470`, WebUI: `https://192.168.1.10:8088`)
-3. **Open WebUI (Kişisel Yapay Zeka - Ollama):** `https://192.168.1.10:18089` (Ollama: `11434`, Caddy HTTPS Proxy)
-4. **qBittorrent Web (7/24 İndirme Merkezi):** `https://192.168.1.10:18085` (Kullanıcı: `admin` | Peer: `6881`, Caddy HTTPS Proxy)
-5. **Jellyfin Media Server (Kişisel Netflix):** `https://192.168.1.10:18096` (Caddy HTTPS Proxy)
-6. **Syncthing (Otomatik Dosya & Fotoğraf Eşitleyici):** `https://192.168.1.10:18384` (Eşitleme: `22000`, Caddy HTTPS Proxy)
-7. **Tailscale Mesh VPN (Sıfır Port ile Ev Dışından Güvenli Erişim):** `https://login.tailscale.com` (Host Tunnel)
-8. **Portainer CE (Görsel Docker Yönetim Paneli):** `https://192.168.1.10:19000` (Caddy HTTPS Proxy)
-9. **Uptime Kuma v2.0 (Ağ & İnternet Sağlık İzleme):** `https://192.168.1.10:13001` (Caddy HTTPS Proxy)
-10. **Vaultwarden (Şifrelenmiş Parola & 2FA Kasası - Bitwarden):** `https://192.168.1.10:18086` (Caddy HTTPS Proxy)
-11. **Vault-Sync Server (Sıfır Bilgi Şifreli Kasa Senkronizasyonu):** `https://192.168.1.10:8787/v1/health` (TLS 1.3)
-12. **Caddy HTTPS Proxy (Dahili CA Ters Vekil Geçidi):** `18080`, `18085`, `18086`, `18089`, `18096`, `18384`, `19000`, `13001`
-13. **Samba NAS (Windows Ağ Paylaşım Deposu):** `\\192.168.1.10\NextLoom-Downloads` (Kullanıcı: `homeuser`, Şifre: `[sunucu sifresi]`)
-14. **XRDP (Windows Uzak Masaüstü - Linux Mint XFCE):** `192.168.1.10:3389` (Kullanıcı: `homeuser`, Şifre: `[sunucu sifresi]`)
-15. **Cockpit Web Console (Linux Sunucu & Web Terminali):** `https://192.168.1.10:9090` (Kullanıcı: `homeuser`, Şifre: `[sunucu sifresi]`)
+### All active services and ports
+1. **AdGuard Home (network-wide ad and tracker blocking):** `https://192.168.1.10:18080` (DNS: `53`, Caddy HTTPS proxy)
+2. **Stremio Streaming Server (central media engine):** `http://192.168.1.10:11470` (HTTPS: `12470`, WebUI: `https://192.168.1.10:8088`)
+3. **Open WebUI (personal AI, Ollama):** `https://192.168.1.10:18089` (Ollama: `11434`, Caddy HTTPS proxy)
+4. **qBittorrent Web (24/7 download centre):** `https://192.168.1.10:18085` (user: `admin` | peer: `6881`, Caddy HTTPS proxy)
+5. **Jellyfin Media Server (personal streaming):** `https://192.168.1.10:18096` (Caddy HTTPS proxy)
+6. **Syncthing (automatic file and photo sync):** `https://192.168.1.10:18384` (sync: `22000`, Caddy HTTPS proxy)
+7. **Tailscale mesh VPN (secure access from outside the home, zero open ports):** `https://login.tailscale.com` (host tunnel)
+8. **Portainer CE (visual Docker management panel):** `https://192.168.1.10:19000` (Caddy HTTPS proxy)
+9. **Uptime Kuma v2.0 (network and internet health monitoring):** `https://192.168.1.10:13001` (Caddy HTTPS proxy)
+10. **Vaultwarden (encrypted password and 2FA vault, Bitwarden-compatible):** `https://192.168.1.10:18086` (Caddy HTTPS proxy)
+11. **Vault-Sync Server (zero-knowledge encrypted vault sync):** `https://192.168.1.10:8787/v1/health` (TLS 1.3)
+12. **Caddy HTTPS proxy (internal-CA reverse proxy gateway):** `18080`, `18085`, `18086`, `18089`, `18096`, `18384`, `19000`, `13001`
+13. **Samba NAS (Windows network share):** `\\192.168.1.10\NextLoom-Downloads` (user: `homeuser`, password: `[server password]`)
+14. **XRDP (Windows Remote Desktop, Linux Mint XFCE):** `192.168.1.10:3389` (user: `homeuser`, password: `[server password]`)
+15. **Cockpit Web Console (Linux server and web terminal):** `https://192.168.1.10:9090` (user: `homeuser`, password: `[server password]`)
 
 ---
