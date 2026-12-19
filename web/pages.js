@@ -229,6 +229,8 @@ PAGES.backups = () => {
     });
   }
 };
+const bkItem = (a) => h("li", {}, h("b", {}, a.name), h("span", { class: "muted small" }, " " + a.paths.join(", ")),
+  a.skipped.length ? h("div", { class: "muted small" }, h("span", {}, "Yedeğe girmeyen:"), " " + a.skipped.join(", ")) : null);
 async function bkLoad() {
   const b = await getJson("/api/backups"); if (!b) return;
   const target = $("#bkMain") || $("#bkBody");
@@ -256,11 +258,11 @@ async function bkLoad() {
     (b.job.warnings || []).length ? h("div", { class: "alert warn" }, h("span", { class: "dot warn" }), h("b", {}, "Son yedek uyarıları"), ...b.job.warnings.map((w) => h("span", { class: "muted" }, w))) : null,
     card("Bu yedekte neler var?",
       h("b", {}, "Servis ayarları ve panel"), h("ul", { class: "list" }, ...b.includes.map((p) => h("li", {}, p))),
+      (b.services || []).length ? [h("b", {}, "Temel servislerin verisi"), h("ul", { class: "list" }, ...b.services.map(bkItem))] : null,
       h("b", {}, "Uygulamalar sayfasından kurulan uygulamalar"),
-      (b.apps || []).length ? h("ul", { class: "list" }, ...b.apps.map((a) => h("li", {}, h("b", {}, a.name), h("span", { class: "muted small" }, " " + a.paths.join(", ")),
-        a.skipped.length ? h("div", { class: "muted small" }, h("span", {}, "Yedeğe girmeyen:"), " " + a.skipped.join(", ")) : null)))
+      (b.apps || []).length ? h("ul", { class: "list" }, ...b.apps.map(bkItem))
         : h("p", { class: "muted small" }, "Katalogdan kurulu uygulama yok."),
-      h("p", { class: "muted small" }, "Verisi olan uygulamalar, verileri tutarlı kopyalanabilsin diye yedek sırasında birkaç saniye durdurulur ve hemen yeniden başlatılır."),
+      h("p", { class: "muted small" }, "Bu servisler ve verisi olan uygulamalar, verileri tutarlı kopyalanabilsin diye yedek sırasında kısa süre durdurulur ve hemen yeniden başlatılır."),
       h("p", { class: "muted small" }, "Yedek; parola kasası veritabanını, Caddy sertifika anahtarlarını ve Samba parolasını (.env) içerir. İndirmek için panel parolası gerekir; dosyayı güvenli bir yerde saklayın. Geri yükleme adımları Yardım > Yedekleme bölümündedir.")),
     card("Bu yedekte neler YOK?", h("ul", { class: "list" }, ...(b.excludes || []).map((x) => h("li", {}, h("b", {}, x.path), h("div", { class: "muted small" }, x.why)))),
       h("p", { class: "muted small" }, "Bunlar büyük olduğu için yedeğe bilerek alınmaz. Fotoğraflarınızı ve önemli dosyalarınızı ayrıca harici bir diske ya da başka bir bilgisayara kopyalayın (ör. Samba ağ sürücüsünden sürükleyip bırakarak).")));

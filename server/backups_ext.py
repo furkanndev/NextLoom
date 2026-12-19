@@ -141,6 +141,27 @@ def register(app, core) -> None:
                 "service": "tailscale",
                 "compose_dir": str(F.EV),
             },
+            {
+                "id": "jellyfin-config",
+                "label": "Jellyfin ayarları ve kütüphanesi",
+                "prefixes": [str(F.EV / "jellyfin-config").lstrip("/")],
+                "service": "jellyfin",
+                "compose_dir": str(F.EV),
+            },
+            {
+                "id": "portainer-data",
+                "label": "Portainer verisi",
+                "prefixes": [str(F.EV / "portainer-data").lstrip("/")],
+                "service": "portainer",
+                "compose_dir": str(F.EV),
+            },
+            {
+                "id": "open-webui-data",
+                "label": "Open WebUI sohbetleri ve ayarları",
+                "prefixes": [str(F.EV / "open-webui-data").lstrip("/")],
+                "service": "open-webui",
+                "compose_dir": str(F.EV),
+            },
         ]
         for a in F.app_plan(core):
             units.append({
@@ -462,7 +483,7 @@ def register(app, core) -> None:
                     exprs = layout.tar_expressions(old, str(F.HOME), str(F.PHOTOS))
                 moved_home = bool(old) and f"home/{old}" != new_home
                 rc_t, out_t = await F.sh(
-                    "tar", "-xpf", str(tar_src), "--numeric-owner",
+                    "tar", "-xpf", str(tar_src), "--numeric-owner", "--no-recursion",   # liste klasorleri de icindekileri de tek tek sayar
                     *[f"--transform={x}" for x in exprs],
                     "-C", "/", "--verbatim-files-from", "--files-from=-",
                     stdin=file_list, sudo=True, timeout=600, mut=True,

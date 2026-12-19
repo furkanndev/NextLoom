@@ -36,8 +36,12 @@ Object.assign(EN, {
   "Her gece": "Every night", "civarında otomatik yedekle": "around — back up automatically", "Saklanacak yedek sayısı:": "Number of backups to keep:", "Yedek dosyaları": "Backup files", "İndir": "Download", "Yedeğe neler giriyor?": "What is in a backup?",
   "Bu yedekte neler var?": "What is in this backup?", "Bu yedekte neler YOK?": "What is NOT in this backup?", "Servis ayarları ve panel": "Service settings and the panel",
   "Uygulamalar sayfasından kurulan uygulamalar": "Apps installed from the Apps page", "Katalogdan kurulu uygulama yok.": "No apps installed from the catalog.", "Yedeğe girmeyen:": "Not backed up:",
-  "Son yedek uyarıları": "Warnings from the last backup",
-  "Verisi olan uygulamalar, verileri tutarlı kopyalanabilsin diye yedek sırasında birkaç saniye durdurulur ve hemen yeniden başlatılır.": "Apps that hold data are stopped for a few seconds during the backup so their data is copied consistently, then started again right away.",
+  "Son yedek uyarıları": "Warnings from the last backup", "Temel servislerin verisi": "Data of the base services",
+  "Yedek yarıda kaldı: panel ya da sunucu yeniden başladı.": "The backup was interrupted: the panel or the server restarted.",
+  "AdGuard sorgu günlüğü ve istatistikleri (ayarları yedektedir)": "AdGuard query log and statistics (its settings are in the backup)",
+  "Stremio önbelleği (kendiliğinden yeniden oluşur)": "Stremio cache (rebuilt by itself)",
+  "Syncthing'in kendi klasöründe eşitlenen dosyalar (yalnızca ayarları yedektedir)": "Files synced inside Syncthing's own folder (only its settings are in the backup)",
+  "Bu servisler ve verisi olan uygulamalar, verileri tutarlı kopyalanabilsin diye yedek sırasında kısa süre durdurulur ve hemen yeniden başlatılır.": "These services and the apps that hold data are stopped briefly during the backup so their data is copied consistently, then started again right away.",
   "Bunlar büyük olduğu için yedeğe bilerek alınmaz. Fotoğraflarınızı ve önemli dosyalarınızı ayrıca harici bir diske ya da başka bir bilgisayara kopyalayın (ör. Samba ağ sürücüsünden sürükleyip bırakarak).": "These are left out on purpose because they are large. Copy your photos and important files separately to an external disk or another computer (e.g. drag and drop from the Samba network drive).",
   "Immich fotoğraf ve video kütüphanesi (çok büyük olduğu için)": "Immich photo and video library (because it is very large)", "İndirilenler ve medya: filmler, müzik, kitaplar, Samba'ya koyduğunuz dosyalar": "Downloads and media: movies, music, books, files you put on Samba",
   "Önceki yedekler (bu klasör de aynı diskte durur)": "Earlier backups (this folder is on the same disk too)", "Docker imajları": "Docker images", "Yeni sunucuda internetten yeniden indirilir": "Downloaded again from the internet on the new server",
@@ -104,6 +108,8 @@ Object.assign(EN, {
   "Bağlantı noktası": "Mount point", "Tür": "Type", "Boyut": "Size",
 });
 EN_PATTERNS.push(
+  [/^Yedeğe girmedi \(okunamadı\): (.+)$/, (m) => `Not in the backup (could not be read): ${m[1]}`],
+  [/^(.+) yedekten sonra yeniden başlatılamadı; Servisler sayfasından başlatın\.$/, (m) => `${m[1]} could not be restarted after the backup; start it from the Services page.`],
   [/^Boş bellek: (.+)$/, (m) => `Free memory: ${m[1]}`],
   [/^(.+) \| çekirdek (.+)$/, (m) => `${m[1]} | kernel ${m[2]}`],
   [/^Kullanıcı: (.+)\. SSH, Uzak Masaüstü \(RDP\) ve Cockpit girişi için geçerlidir\.$/, (m) => `User: ${m[1]}. Applies to SSH, Remote Desktop (RDP) and Cockpit login.`],

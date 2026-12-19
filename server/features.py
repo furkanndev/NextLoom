@@ -41,9 +41,16 @@ SUDO = ["sudo", "-n"]
 BK_SUDO = [] if os.environ.get("HLP_NO_SUDO") else SUDO
 USER = pwd.getpwuid(os.getuid()).pw_name
 NAME_RE = re.compile(r"^(?:nextloom|homelab)-\d{8}-\d{6}\.tar\.gz(?:\.enc)?$")   # homelab-: eski yedekler, .enc: sifreli yedekler
-DEFAULT_ITEMS = [EV / "vaultwarden-data", EV / "adguard-conf", EV / "caddy", EV / "docker-compose.yml", EV / ".env",
-                 EV / "samba", EV / "syncthing-data" / "config", EV / "uptime-kuma-data", EV / "qbittorrent-config",
-                 EV / "tailscale-data"]
+# calisirken kopyalanabilen duz ayar dosyalari; veritabani tutan servisler DB_SERVICES'te
+DEFAULT_ITEMS = [EV / "adguard-conf", EV / "caddy", EV / "docker-compose.yml", EV / ".env",
+                 EV / "samba", EV / "qbittorrent-config", EV / "tailscale-data"]
+# Verisi yedek sirasinda durdurularak kopyalanan temel servisler -> yedege girmeyen (kendiliginden yeniden olusan) alt klasorler.
+# Klasorler svcmanage.DATA_DIRS'ten gelir. Caddy, AdGuard, Samba ve Tailscale asla durdurulmaz: panele ve aga erisim kesilir.
+DB_SERVICES = {
+    "vaultwarden": (), "uptime-kuma": (), "syncthing": (), "portainer": (),
+    "jellyfin": ("cache", "log", "data/transcodes"),
+    "open-webui": ("cache/embedding", "cache/whisper"),   # cache/image uretilen resimlerdir, yedege girer
+}
 SYSTEM_ITEMS = [Path("/etc/ufw/user.rules"), Path("/etc/ufw/user6.rules")]   # panelin ekledigi guvenlik duvari kurallari
 PANEL_FILES = ("auth.json", "totp.json", "monitors.json", "servers.json", "settings.json", "apps.json", "custom_apps.json", "domains.json", "shares.json", "folders.json", "removed.json", "nextloom-manifest.json")   # apps.json: kurulu uygulamalar + portlari
 CRITICAL = ("caddy", "samba", "adguardhome")
@@ -64,8 +71,42 @@ def app_plan(core):
     return catalog.backup_plan(core)
 
 
-def items_to_backup(core):
-    return main_items(core) + [p for a in app_plan(core) for p in a["extra"] + a["paths"]]
+def base_plan(core) -> list:
+    """Veritabani tutan temel servislerin yedek plani (app_plan ile ayni bicim; "container": ana compose'daki konteyner adi)."""
+    if os.environ.get("HLP_BACKUP_ITEMS"):
+        return []
+    import svcmanage   # bu modulu ithal ettigi icin gec
+    out = []
+    for name, caches in DB_SERVICES.items():
+        paths = [EV / d for d in svcmanage.DATA_DIRS[name] if os.path.isdir(EV / d)]   # os.path: izin hatasinda False doner
+        if paths:
+            skip = [p / c for p in paths for c in caches]
+            out.append({"id": name, "name": core.SERVICES[name]["label"], "container": name, "dir": EV, "paths": paths, "extra": [],
+                        "exclude": skip, "skipped": [str(p) for p in skip if os.path.exists(p)], "stop": True})
+    return out
+
+
+def plan_commands(a: dict) -> tuple[str, list, list, list]:
+    """Plan girdisinin (anahtar, calisiyor mu sorgusu, durdurma, baslatma) komutlari."""
+    if a.get("container"):
+        c = a["container"]
+        return c, ["docker", "ps", "-q", "--filter", f"name=^/{c}$"], ["docker", "stop", "-t", "30", c], ["docker", "start", c]
+    proj = f"hlapp-{a['id']}"
+    compose = ["docker", "compose", "-p", proj, "-f", str(a["dir"] / "docker-compose.yml")]
+    return proj, ["docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={proj}"], [*compose, "stop"], [*compose, "start"]
+
+
+def missing_members(expected: list[str], listing: list[str]) -> list[str]:
+    """Arsivde hic izi olmayan yollar. tar --ignore-failed-read okuyamadigini sessizce atlar; bu denetim onu yakalar."""
+    have = {x.rstrip("/") for x in listing}
+    return [p for p in expected if p.rstrip("/") not in have]
+
+
+def auto_backup_due(auto_hour: int, hour: int, now: float, last_ok: float | None, last_fail: float | None) -> bool:
+    """Otomatik yedek zamani mi. Basarisiz denemeden sonra yarim saat beklenir: her deneme servisleri durdurur."""
+    if hour != auto_hour or (last_ok and now - last_ok <= 20 * 3600):
+        return False
+    return not last_fail or now - last_fail >= 1800
 
 
 def not_in_backup(core, plan) -> list:
@@ -74,6 +115,11 @@ def not_in_backup(core, plan) -> list:
     if any(a["id"] == "immich" for a in plan) or PHOTOS.exists():
         out.append({"path": str(PHOTOS), "why": "Immich fotoğraf ve video kütüphanesi (çok büyük olduğu için)"})
     out.append({"path": str(DOWNLOADS), "why": "İndirilenler ve medya: filmler, müzik, kitaplar, Samba'ya koyduğunuz dosyalar"})
+    for d, why in (("adguard-work", "AdGuard sorgu günlüğü ve istatistikleri (ayarları yedektedir)"),
+                   ("stremio-cache", "Stremio önbelleği (kendiliğinden yeniden oluşur)"),
+                   ("syncthing-data", "Syncthing'in kendi klasöründe eşitlenen dosyalar (yalnızca ayarları yedektedir)")):
+        if os.path.isdir(EV / d):
+            out.append({"path": str(EV / d), "why": why})
     out.append({"path": str(BACKUP_DIR), "why": "Önceki yedekler (bu klasör de aynı diskte durur)"})
     out.append({"path": "Docker imajları", "why": "Yeni sunucuda internetten yeniden indirilir"})
     out.append({"path": "Linux ve kurulu paketler", "why": "Yeni sunucuda kurulum betiğiyle yeniden kurulur"})
@@ -411,6 +457,42 @@ def register(app, core):
     # ------------------------------------------------------------ yedekler
     job = {"state": "idle", "name": None, "started": 0, "error": None, "warnings": [], "step": None}
     tokens: dict[str, tuple[str, float]] = {}
+    status_file = core.DATA / "backup-status.json"     # son yedegin sonucu: panel yeniden baslasa da uyari kaybolmasin
+    stopped_file = core.DATA / "backup-stopped.json"   # yedek icin durdurulanlar: panel yarida kapanirsa acilista geri baslatilir
+
+    def read_json(f: Path, default):
+        try:
+            data = json.loads(f.read_text(encoding="utf-8"))
+            return data if isinstance(data, type(default)) else default
+        except (OSError, ValueError):
+            return default
+
+    def write_json(f: Path, data):
+        core.DATA.mkdir(parents=True, exist_ok=True)
+        tmp = f.with_name(f.name + ".tmp")
+        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        os.chmod(tmp, 0o600)
+        tmp.replace(f)
+
+    def save_status(ok: bool, error: str | None = None, warnings=()):
+        last.clear()
+        last.update(ok=ok, error=error, warnings=list(warnings), at=int(time.time()))
+        try:
+            write_json(status_file, last)
+        except OSError:   # disk dolu olabilir: uyari bellekteki sonuctan yine cikar
+            pass
+
+    def mark_stopped(key: str, on: bool):
+        left = [k for k in read_json(stopped_file, []) if k != key] + ([key] if on else [])
+        if left:
+            write_json(stopped_file, left)
+        else:
+            stopped_file.unlink(missing_ok=True)
+
+    last = read_json(status_file, {})   # son yedegin sonucu
+    if last:
+        job.update(state="idle" if last.get("ok") else "error", error=last.get("error"), warnings=last.get("warnings") or [])
+    core.backup_running = lambda: job["state"] == "running"
 
     def list_backups():
         BACKUP_DIR.mkdir(parents=True, exist_ok=True)
@@ -443,8 +525,9 @@ def register(app, core):
         os.chmod(f, 0o600)
 
     async def do_backup(reason: str, request=None):
-        """Arsiv uc adimda olusur: (1) servis/panel ayarlari, uygulamalar calisirken; (2) her kurulu uygulamanin verisi,
-        uygulama birkac saniye durdurulmus halde (tar -r ile ekleme); (3) gzip.
+        """Arsiv dort adimda olusur: (1) servis/panel ayarlari, uygulamalar calisirken; (2) veritabani tutan her temel servisin ve
+        kurulu uygulamanin verisi, birkac saniye durdurulmus halde (tar -r ile ekleme); (3) gzip; (4) denetim: sikistirma
+        saglam mi, planlanan her yol arsivde mi.
 
         Neden durdurma? Katalog uygulamalarinin neredeyse hepsi SQLite (ChartFools portfolio.db, Memos, Gitea...) ya da Postgres
         (Immich) kullanir. Calisan bir veritabani dosyasini tar ile kopyalamak yarim yazilmis sayfalar ve -wal dosyasiyla
@@ -474,30 +557,31 @@ def register(app, core):
 
         try:
             await write_manifest()
-            plan = app_plan(core)
+            main, plan = main_items(core), base_plan(core) + app_plan(core)
             extra = [p for a in plan for p in a["extra"]]   # derleme kaynaklari: bagimlilik/derleme ciktilari yeniden uretilir
-            await tar("-cf", main_items(core) + extra, [f"{x}/{d}" for x in rel(extra) for d in ("node_modules", ".next")])
+            await tar("-cf", main + extra, [f"{x}/{d}" for x in rel(extra) for d in ("node_modules", ".next")])
             for a in plan:
-                proj = f"hlapp-{a['id']}"
-                compose = ["docker", "compose", "-p", proj, "-f", str(a["dir"] / "docker-compose.yml")]
+                key, ps_cmd, stop_cmd, start_cmd = plan_commands(a)
                 was = False
                 if a["stop"]:
-                    rc, out = await sh("docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={proj}", timeout=15)
+                    rc, out = await sh(*ps_cmd, timeout=15)
                     was = DRYRUN or (rc == 0 and bool(out.strip()))
                     if rc != 0 and not DRYRUN:
                         job["warnings"].append(f"{a['name']} durumu okunamadı; verisi durdurulmadan kopyalandı.")
                 try:
                     if was:
                         job.update(step=f"{a['name']} kısa süreliğine durduruldu, verisi kopyalanıyor...")
-                        rc, out = await sh(*compose, "stop", timeout=180, mut=True)
+                        mark_stopped(key, True)
+                        rc, out = await sh(*stop_cmd, timeout=180, mut=True)
                         if rc != 0:
                             raise RuntimeError(f"{a['name']} durdurulamadı, verisi tutarlı kopyalanamaz: " + out.strip()[-200:])
                     else:
                         job.update(step=f"{a['name']} verisi kopyalanıyor...")
-                    await tar("-rf", a["paths"])
+                    await tar("-rf", a["paths"], rel(a.get("exclude", [])))
                 finally:
                     if was:
-                        rc, out = await sh(*compose, "start", timeout=300, mut=True)
+                        rc, out = await sh(*start_cmd, timeout=300, mut=True)
+                        mark_stopped(key, False)
                         if rc != 0:
                             job["warnings"].append(f"{a['name']} yedekten sonra yeniden başlatılamadı; Servisler sayfasından başlatın.")
                             core.audit_sys("yedek.uyari", f"{a['id']} yeniden baslatilamadi")
@@ -510,6 +594,14 @@ def register(app, core):
             if BK_SUDO and not DRYRUN:
                 await sh("chown", f"{USER}:{USER}", str(gz), sudo=True, mut=True)
             os.chmod(gz, 0o600)
+            if not DRYRUN:
+                job.update(step="Arşiv denetleniyor...")
+                rc, out = await sh(*low, "gzip", "-t", str(gz), timeout=1800)
+                rc_l, listing = await sh(*low, "tar", "--quoting-style=literal", "-tf", str(gz), timeout=1800)
+                if rc != 0 or rc_l != 0:
+                    raise RuntimeError("Arşiv denetimden geçmedi: " + ((out if rc else listing).strip()[-200:] or "dosya bozuk"))
+                for p in missing_members(rel(main + extra + [p for a in plan for p in a["paths"]]), listing.splitlines()):
+                    job["warnings"].append(f"Yedeğe girmedi (okunamadı): /{p}")
             enc_cfg = settings(core).get("backup_encrypt") or {}
             key_file = core.DATA / "backup.key"
             final_name = name
@@ -527,6 +619,11 @@ def register(app, core):
                     )
                     if rc_e != 0:
                         raise RuntimeError("Şifreleme başarısız: " + (out_e.strip()[-200:] or f"kod {rc_e}"))
+                    rc_e, out_e = await sh(   # sifreli dosya anahtarla geri acilabiliyor mu
+                        "bash", "-c", 'set -o pipefail; openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -in "$1" -pass "file:$2" | gzip -t',
+                        "denetim", str(enc_p), str(key_file), timeout=1800)
+                    if rc_e != 0:
+                        raise RuntimeError("Şifreli yedek geri açılamadı: " + (out_e.strip()[-200:] or f"kod {rc_e}"))
                 gz.unlink(missing_ok=True)
                 os.chmod(enc_p, 0o600)
                 final_name = name + ".enc"
@@ -534,6 +631,7 @@ def register(app, core):
             final_src.replace(BACKUP_DIR / final_name)
             prune_old()
             job.update(state="done", step=None)
+            save_status(True, warnings=job["warnings"])
             core.audit(request, "yedek.olusturuldu", f"{final_name} ({reason})") if request else core.audit_sys("yedek.olusturuldu", f"{final_name} ({reason})")
             if getattr(core, "backup_post_hook", None):
                 await core.backup_post_hook()
@@ -545,10 +643,15 @@ def register(app, core):
                 except OSError:
                     pass
             core.audit_sys("yedek.hata", str(e)[:200])
+            save_status(False, job["error"] or type(e).__name__, job["warnings"])
 
     async def backups_get(request):
         s = settings(core)
         plan = app_plan(core)
+
+        def shown(items):
+            return [{"id": a["id"], "name": a["name"], "paths": [str(p) for p in a["extra"] + a["paths"]],
+                     "skipped": a["skipped"], "stop": a["stop"]} for a in items]
         total = sum(b["size"] for b in list_backups())
         return web.json_response({"items": list_backups(), "job": job, "auto_backup": s["auto_backup"], "retention": s["retention"],
                                   "auto_hour": s["auto_hour"], "dir": str(BACKUP_DIR), "total": total,
@@ -557,8 +660,8 @@ def register(app, core):
                                   "remote": s.get("backup_remote") or {"mode": "", "retention": 7},
                                   "sync": getattr(core, "backup_sync_state", {"state": "idle"}),
                                   "includes": [str(p) for p in main_items(core)],
-                                  "apps": [{"id": a["id"], "name": a["name"], "paths": [str(p) for p in a["extra"] + a["paths"]],
-                                            "skipped": a["skipped"], "stop": a["stop"]} for a in plan],
+                                  "services": shown(base_plan(core)),
+                                  "apps": shown(plan),
                                   "excludes": not_in_backup(core, plan)})
 
     async def backups_run(request):
@@ -640,18 +743,49 @@ def register(app, core):
     r.add_get("/api/backups/download", backups_download)
     r.add_post("/api/backups/delete", backups_delete)
 
+    def clear_interrupted():
+        """Panel yedek sirasinda kapandiysa yarim dosyalar diski doldurmasin, kullanici da haberdar olsun."""
+        left = list(BACKUP_DIR.glob("nextloom-*.part.*")) if BACKUP_DIR.is_dir() else []
+        for p in left:
+            p.unlink(missing_ok=True)
+        if left:
+            job.update(state="error", error="Yedek yarıda kaldı: panel ya da sunucu yeniden başladı.", warnings=[])
+            save_status(False, job["error"])
+
+    async def restart_stopped():
+        """Yarida kalan yedegin durdurdugu servisleri geri baslatir (acilista Docker hazir olmayabilir: birkac kez denenir)."""
+        n = 0
+        while keys := read_json(stopped_file, []):
+            if job["state"] == "running":   # suren yedegin durdurduklarina karisma, bitince bak
+                await asyncio.sleep(30)
+                continue
+            n += 1
+            starts = {k: start for k, _, _, start in map(plan_commands, base_plan(core) + app_plan(core))}
+            for k in keys:
+                rc = (await sh(*starts[k], timeout=300, mut=True))[0] if k in starts else 0
+                if rc == 0 or n >= 10:
+                    mark_stopped(k, False)
+                    core.audit_sys("yedek.uyari", f"{k}: yarıda kalan yedekten sonra " + ("yeniden başlatıldı" if rc == 0 else "başlatılamadı"))
+            if stopped_file.exists():
+                await asyncio.sleep(30)
+
     async def scheduler(app_):
+        clear_interrupted()
+
         async def loop():
+            try:
+                await restart_stopped()
+            except Exception as e:  # noqa: BLE001
+                core.audit_sys("yedek.zamanlayici_hata", str(e)[:200])
             while True:
                 await asyncio.sleep(60)
                 try:
                     s = settings(core)
                     if not s["auto_backup"] or job["state"] == "running":
                         continue
-                    lt = time.localtime()
-                    last = list_backups()
-                    due = lt.tm_hour == int(s["auto_hour"]) and (not last or time.time() - last[0]["mtime"] > 20 * 3600)
-                    if due:
+                    done = list_backups()
+                    if auto_backup_due(int(s["auto_hour"]), time.localtime().tm_hour, time.time(),
+                                       done[0]["mtime"] if done else None, None if last.get("ok", True) else last.get("at")):
                         await do_backup("otomatik")
                 except Exception as e:  # noqa: BLE001
                     core.audit_sys("yedek.zamanlayici_hata", str(e)[:200])
@@ -1034,6 +1168,10 @@ def register(app, core):
             add("warn", "Hiç yedek alınmamış", "Yedekler sayfasından ilk yedeği alın.", "backups")
         elif time.time() - bl[0]["mtime"] > 7 * 86400:
             add("warn", "Son yedek eski", f"{int((time.time() - bl[0]['mtime']) / 86400)} gün önce", "backups")
+        if last and not last.get("ok"):
+            add("warn", "Son yedek başarısız", last.get("error") or "", "backups")
+        elif last.get("warnings"):
+            add("warn", "Son yedek uyarıları", "; ".join(last["warnings"])[:300], "backups")
         sync_st = getattr(core, "backup_sync_state", {})
         if (settings(core).get("backup_remote") or {}).get("mode") and sync_st.get("state") == "error":
             add("warn", "Uzak yedek eşitlemesi başarısız", sync_st.get("error") or "", "backups")

@@ -144,11 +144,8 @@ def register(app, core):
             out.append("Güncelleme sürüyor (panel)")      # docker pull vb.; yeniden baslatma yarida kesmesin
         if await samba_open_files():
             out.append("Samba'da açık dosya var")
-        try:
-            if F.BACKUP_DIR.exists() and any(F.BACKUP_DIR.glob("*.part")):
-                out.append("Yedekleme sürüyor")
-        except OSError:
-            pass
+        if getattr(core, "backup_running", None) and core.backup_running():
+            out.append("Yedekleme sürüyor")               # servisler o sirada durdurulmus olabilir
         if getattr(core, "backup_busy", None) and core.backup_busy():
             out.append("Uzak yedek eşitlemesi veya geri yükleme sürüyor")
         try:
