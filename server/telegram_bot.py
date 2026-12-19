@@ -119,7 +119,7 @@ def register(app, core) -> None:
             disk_pct = round(100 * m["disk_used"] / m["disk_total"], 1) if m.get("disk_total") else 0
             up_h = int((m.get("uptime") or 0) // 3600)
             parts = [
-                f"🖥 {host} (çalışma: {up_h} sa)",
+                f"{host} (çalışma: {up_h} sa)",
                 f"CPU: %{m.get('cpu', 0)} · iowait: %{m.get('iowait', 0)}",
                 f"RAM: {m.get('mem_used', 0)}/{m.get('mem_total', 0)} MB (%{mem_pct})",
                 f"Disk: {m.get('disk_used', 0)}/{m.get('disk_total', 0)} GB (%{disk_pct})",
@@ -244,7 +244,7 @@ def register(app, core) -> None:
                             fc_line = f"Disk tahmini: ~{fc['days_left']} gün kaldı" if (fc and fc.get("days_left") is not None) else "Disk dolma riski yok"
                             alerts = await core.compute_alerts() if hasattr(core, "compute_alerts") else []
                             msg = (
-                                f"📊 Haftalık Özet ({wk_key})\n"
+                                f"Haftalık Özet ({wk_key})\n"
                                 f"Çalışma süresi: {up_d} gün\n"
                                 f"Disk kullanımı: %{disk_pct} ({fc_line})\n"
                                 f"Etkin uyarı sayısı: {len(alerts)}"

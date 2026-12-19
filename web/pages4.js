@@ -17,11 +17,11 @@
   let historyDay = new Date().toISOString().slice(0, 10);
 
   const KIND_META = {
-    cpu: { label: "İşlemci", cls: "warn", icon: "⚡" },
-    io: { label: "Disk", cls: "warn", icon: "💾" },
-    mem: { label: "Bellek", cls: "bad", icon: "🧠" },
-    temp: { label: "Sıcaklık", cls: "bad", icon: "🌡" },
-    oom: { label: "OOM", cls: "bad", icon: "💥" },
+    cpu: { label: "İşlemci", cls: "warn" },
+    io: { label: "Disk", cls: "warn" },
+    mem: { label: "Bellek", cls: "bad" },
+    temp: { label: "Sıcaklık", cls: "bad" },
+    oom: { label: "OOM", cls: "bad" },
   };
 
   function fmtDur(sec) {
@@ -267,12 +267,11 @@
       : null;
 
     const evNodes = allEvs.length ? allEvs.map((e) => {
-      const m = KIND_META[e.kind] || { label: e.kind, cls: "muted", icon: "•" };
+      const m = KIND_META[e.kind] || { label: e.kind, cls: "muted" };
       const dur = fmtDur((e.end || Math.floor(Date.now() / 1000)) - e.start);
       const isExpanded = expandEventStart != null && e.start === expandEventStart;
       return h("details", { class: "tk-ev", open: isExpanded },
         h("summary", {},
-          h("span", { class: "tk-ev-ic" }, m.icon),
           h("span", { class: `badge ${m.cls}` }, m.label),
           e._open ? h("span", { class: "badge bad" }, "sürüyor") : null,
           h("span", { class: "muted small" }, `${fmtTime(e.start)} (${dur})`),

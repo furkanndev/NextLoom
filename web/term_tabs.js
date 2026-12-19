@@ -145,7 +145,7 @@
     seq += 1;
     const kind = opts.kind || "host";
     const container = opts.container || "";
-    const title = opts.title || (kind === "docker" ? `🐳 ${container}` : `Kabuk ${seq}`);
+    const title = opts.title || (kind === "docker" ? container : `Kabuk ${seq}`);
     const id = "t" + seq;
     const pane = h("div", { class: "term-pane" });
     $("#term").append(pane);
