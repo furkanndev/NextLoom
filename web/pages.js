@@ -126,7 +126,7 @@ async function secLoad(force) {
         h("div", {}, h("b", {}, j.jail), h("div", { class: "muted small" }, `Şu an engelli: ${j.currently_banned} · Toplam: ${j.total_banned}`),
           j.banned_ips.length ? h("div", { class: "chips", style: "margin-top:6px" }, ...j.banned_ips.map((ip) =>
             h("span", { class: "chip" }, document.createTextNode(ip), " ",
-              h("button", { class: "btn small ghost", onclick: () => banOp("unban", ip, j.jail) }, "Kaldır")))) : null)))
+              h("button", { class: "btn small ghost", onclick: () => banOp("unban", ip, j.jail) }, "Engeli kaldır")))) : null)))
       : [h("p", { class: "muted small" }, "Etkin jail bulunamadı.")]),
     s.failed_ips.length ? h("div", { style: "margin-top:8px" }, h("b", { class: "small" }, "Şüpheli SSH adresleri:"),
       h("div", { class: "chips", style: "margin-top:4px" }, ...s.failed_ips.map(([ip, cnt]) =>

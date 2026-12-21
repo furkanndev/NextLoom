@@ -252,3 +252,28 @@ EN_PATTERNS.push(
   [/^Kart 1000 Mbps destekliyor ama (\d+) Mbps'de çalışıyor: .*$/, (m) => `The adapter supports 1000 Mbps but runs at ${m[1]} Mbps: check the cable (Cat5e/Cat6, 8-wire) and the port on the other end.`],
   [/^İşlem yüzdeleri Görevler sayfasındaki gibi tek çekirdeğe göredir: (\d+) iş parçacıklı bu işlemcide bir işlem en çok %(\d+) olabilir\.$/, (m) => `As on the Tasks page, process percentages are per core: on this ${m[1]}-thread processor one process can reach at most ${m[2]}%.`],
 );
+
+/* Uygulama katalogu: eksik Ingilizce metinler ve kart kaliplari */
+Object.assign(EN, {
+  "Kripto, döviz, altın, BIST ve ABD borsası için maliyet ve kâr/zarar takibi yapan portföy uygulaması. Kaynak koddan sunucuda derlenir (ilk kurulum birkaç dakika sürer). Veritabanı 'data' klasöründe durur.": "A portfolio tracker for crypto, currencies, gold, BIST and US stocks with cost basis and profit/loss. Built from source on the server (the first install takes a few minutes). The database lives in the 'data' folder.",
+  "Giriş/parola yoktur: yalnızca yerel ağınızdan kullanın. Mevcut veriyi taşımak için kurulumdan önce portfolio.db dosyasını apps/chartfools/data klasörüne koyun.": "There is no login or password: use it only from your local network. To bring existing data, put portfolio.db into apps/chartfools/data before installing.",
+  "Instagram, X ve TikTok video ve fotoğraflarını telefondan gönderdiğiniz bağlantıyla indirir; dosyalar indirilenler klasöründeki StashNode altına kaydedilir. Kaynak koddan sunucuda derlenir.": "Downloads Instagram, X and TikTok videos and photos from a link you share from your phone; files are saved under StashNode in the downloads folder. Built from source on the server.",
+  "iPhone Kestirmeler adresine bu sayfadaki HTTPS adresini yazın (telefona kök sertifika kurulu olmalı). İsterseniz apps/stashnode/.env dosyasına API_KEY yazıp o klasörde 'docker compose -p hlapp-stashnode up -d' çalıştırın (yalnızca yeniden başlatmak yetmez).": "Enter this page's HTTPS address in the iPhone Shortcut (the root certificate must be installed on the phone). Optionally write an API_KEY into apps/stashnode/.env and run 'docker compose -p hlapp-stashnode up -d' in that folder (a plain restart is not enough).",
+  "Finans": "Finance",
+});
+EN_PATTERNS.push(
+  [/^~(\d+) MB bellek$/, (m) => `~${m[1]} MB memory`],
+  [/^Etiket: (.+)$/, (m) => `Tag: ${m[1]}`],
+  [/^Sürüm: (.+)$/, (m) => `Version: ${m[1]}`],
+);
+
+/* Gorevler, Calisma Durumu ve Guvenlik sayfalarinda eksik kalanlar */
+Object.assign(EN, { "Etkin": "On", "Yok": "None", "Var": "Yes", "Disk: bilinmiyor": "Disk: unknown" });
+EN_PATTERNS.push(
+  [/^(\d+) işlem$/, (m) => `${m[1]} processes`],
+  [/^%([\d.]+) erişilebilir$/, (m) => `${m[1]}% reachable`],
+  [/^Şu an engelli: (\d+) · Toplam: (\d+)$/, (m) => `Currently banned: ${m[1]} · Total: ${m[2]}`],
+  [/^Varsayılan gelen politika: (.+)\.$/, (m) => `Default incoming policy: ${m[1]}.`],
+);
+/* Yedekler ve uygulama kaldirma */
+Object.assign(EN, { "Tamamını geri yükle": "Restore all", "Yedek yükle": "Upload backup", " Uygulama verilerini de kalıcı olarak sil": " Also permanently delete the app's data" });

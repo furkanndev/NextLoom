@@ -40,8 +40,9 @@
 
   function fmtRate(bps) {
     if (bps == null) return "bilinmiyor";
-    if (bps < 1024) return `${bps} B/sn`;
-    return `${fmtBytes(bps)}/sn`;
+    const per = LANG === "en" ? "/s" : "/sn";
+    if (bps < 1024) return `${bps} B${per}`;
+    return `${fmtBytes(bps)}${per}`;
   }
 
   function sortProcs(list) {
@@ -208,7 +209,7 @@
       for (const lbl of labels) {
         const g = grpMap.get(lbl) || { cpu: 0, rss: 0, read_bps: null, write_bps: null };
         const isClosed = collapsed.has(lbl);
-        const ioTxt = g.read_bps == null ? "Disk: bilinmiyor" : `O ${fmtRate(g.read_bps)} · Y ${fmtRate(g.write_bps)}`;
+        const ioTxt = g.read_bps == null ? "Disk: bilinmiyor" : `${LANG === "en" ? "R" : "O"} ${fmtRate(g.read_bps)} · ${LANG === "en" ? "W" : "Y"} ${fmtRate(g.write_bps)}`;
         rows.push(h("tr", {
           class: "tk-grp",
           onclick: () => {

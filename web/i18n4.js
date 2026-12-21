@@ -137,7 +137,7 @@ Object.assign(EN, { "Güncellemeleri denetle": "Check for updates", "Servislerin
   "Şimdi eşitle": "Sync now", "Eşitleniyor...": "Syncing...",
   "İçerik / Geri yükle": "Contents / Restore", "Geri yükle": "Restore",
   "UFW'yi aç": "Enable UFW", "UFW'yi kapat": "Disable UFW", "Kural ekle": "Add rule",
-  "Ev ağına daralt": "Restrict to LAN", "Engelle": "Ban", "Kaldır": "Unban",
+  "Ev ağına daralt": "Restrict to LAN", "Engelle": "Ban", "Engeli kaldır": "Unban",
   "Dinleyen portlar ve aktif bağlantılar": "Listening ports and active connections",
   "Aktif bağlantılar": "Active connections", "Karşı IP": "Peer IP", "Süreç": "Process",
   "Detay / Ayar": "Details / Config", "İnceleme": "Inspect", "Ayar / .env": "Config / .env",

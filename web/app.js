@@ -20,7 +20,7 @@ const store = { get(k) { try { return localStorage.getItem(k); } catch { return 
 { const _rc = Element.prototype.replaceChildren; Element.prototype.replaceChildren = function (...k) { return _rc.apply(this, k.flat().filter((x) => x != null && x !== false)); }; }
 const fmtBytes = (n) => { if (n == null) return "-"; const u = ["B", "KB", "MB", "GB", "TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return (i ? n.toFixed(n < 10 ? 1 : 0) : n) + " " + u[i]; };
 const fmtRate = (n) => fmtBytes(n) + "/s";
-const fmtUp = (s) => { const d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + " g " : "") + hh + " sa " + m + " dk"; };
+const fmtUp = (s) => { const d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); const [D, H, M] = LANG === "en" ? ["d", "h", "min"] : ["g", "sa", "dk"]; return (d ? `${d} ${D} ` : "") + `${hh} ${H} ${m} ${M}`; };
 const fmtDate = (t) => new Date(t * 1000).toLocaleString(LANG === "en" ? "en-GB" : "tr-TR", { dateStyle: "short", timeStyle: "short" });
 
 let toastT;
@@ -296,13 +296,13 @@ function drawLines(cv, series, { max = null, fmt = (v) => v, bands = null, hover
   }
   const firstLabel = (metrics && metrics.history && metrics.history.length >= 2)
     ? new Date(metrics.history[0][0] * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
-    : "1 saat önce";
-  c.fillStyle = mut; c.fillText(firstLabel, 38, hgt - 3); c.textAlign = "right"; c.fillText("şimdi", w, hgt - 3); c.textAlign = "left";
+    : tr("1 saat önce");
+  c.fillStyle = mut; c.fillText(firstLabel, 38, hgt - 3); c.textAlign = "right"; c.fillText(tr("şimdi"), w, hgt - 3); c.textAlign = "left";
   let lx = 44;
   for (const s of series) {
     if (!s.name) continue;
     c.fillStyle = css.getPropertyValue(s.color); c.fillRect(lx, 2, 10, 3);
-    c.fillStyle = mut; c.fillText(s.name, lx + 14, 9); lx += 20 + c.measureText(s.name).width;
+    const nm = tr(s.name); c.fillStyle = mut; c.fillText(nm, lx + 14, 9); lx += 20 + c.measureText(nm).width;
   }
 }
 function drawCharts() {
@@ -464,7 +464,7 @@ function svcCard(x, i) {
       h("span", { class: "state" }, h("span", { class: "dot " + (on ? "on" : x.state === "restarting" ? "bad" : "off") }), busy ? "işleniyor" : on ? "çalışıyor" : missing ? "yok" : "durdu")),
     x.update === "available" ? h("div", { class: "svc-upd", title: x.compose ? "Aşağıdaki 'İmajı güncelle' düğmesiyle güncelleyebilirsiniz." : "Bu konteyner docker compose ile yönetilmediği için panelden güncellenemez." },
       h("span", { class: "dot warn" }), "Yeni sürüm var") : null,
-    h("div", { class: "res" }, on && x.cpu ? [h("span", {}, "CPU " + x.cpu), h("span", {}, "RAM " + (x.mem || "-")), x.net_io ? h("span", {}, "Ağ " + x.net_io) : null] : h("span", {}, x.status),
+    h("div", { class: "res" }, on && x.cpu ? [h("span", {}, "CPU " + x.cpu), h("span", {}, "RAM " + (x.mem || "-")), x.net_io ? h("span", {}, tr("Ağ") + " " + x.net_io) : null] : h("span", {}, x.status),
       x.version ? h("span", { class: "svc-ver", title: x.image || "Sürüm" }, x.version) : null,
       x.port ? h("span", { class: "svc-port" }, "Port " + x.port) : null),
     h("div", { class: "acts" },
@@ -578,7 +578,7 @@ async function openSvcDetails(x) {
           h("div", {}, h("b", {}, "İmaj: "), document.createTextNode(insp.image || "-")),
           h("div", {}, h("b", {}, "Yeniden başlatma: "), `${insp.restart_policy || "-"} (${insp.restart_count} kez)`),
           h("div", {}, h("b", {}, "Son çıkış kodu: "), String(insp.exit_code), insp.oom_killed ? [" ", h("span", { class: "badge bad" }, "OOMKilled")] : null),
-          x.net_io ? h("div", {}, h("b", {}, "Ağ I/O: "), x.net_io) : null,
+          x.net_io ? h("div", {}, h("b", {}, tr("Ağ") + " I/O: "), x.net_io) : null,
           x.block_io ? h("div", {}, h("b", {}, "Disk I/O: "), x.block_io) : null,
           x.pids ? h("div", {}, h("b", {}, "Süreç (PIDs): "), String(x.pids)) : null,
           insp.ports.length ? h("div", {}, h("b", {}, "Portlar: "), insp.ports.join(", ")) : null),
