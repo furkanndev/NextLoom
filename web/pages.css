@@ -158,3 +158,22 @@ a.xref { color: var(--accent); text-decoration: underline; text-decoration-style
 .svc-env { display: grid; gap: 6px; max-height: 200px; overflow-y: auto; }
 .svc-env-row { display: grid; grid-template-columns: 1fr 1.4fr; gap: 6px; }
 .tk-yaml { width: 100%; margin-top: 6px; font: 12px/1.4 ui-monospace, Consolas, monospace; padding: 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel2); color: var(--text); resize: vertical; }
+
+/* Genel Bakis: donanim karti ve gosterge pencereleri (hw_ui.js) */
+.stat.clickable { cursor: pointer; transition: border-color .15s; } .stat.clickable:hover { border-color: var(--accent); }
+.hw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 4px 26px; }
+.hw-sec h4, .hw-modal h4 { margin: 10px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.hw-sec .kv, .hw-sum .kv { padding: 5px 0; font-size: 13px; } .hw-sec .kv .v, .hw-sum .kv .v { text-align: right; overflow-wrap: anywhere; min-width: 0; }
+.hw-list { margin: 0; padding: 0; list-style: none; font-size: 13px; } .hw-list li { padding: 5px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; } .hw-list li:last-child { border-bottom: 0; }
+.hw-warn { margin-top: 3px; font-size: 12px; color: var(--warn); }
+dialog.wide { width: min(860px, 96vw); }
+.hw-modal { display: grid; gap: 6px; } .hw-modal > p { margin: 4px 0 0; }
+.hw-cores { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 14px; }
+.hw-core-t { display: flex; gap: 8px; align-items: baseline; font-size: 12px; margin-bottom: 3px; font-variant-numeric: tabular-nums; } .hw-core-t .muted { margin-left: auto; }
+.hw-procs td.num, .hw-procs th.num, .hw-modal td.num, .hw-modal th.num { text-align: right; font-variant-numeric: tabular-nums; }
+.hw-procs td:first-child { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.hw-stack { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--panel2); } .hw-stack i { display: block; height: 100%; }
+.hw-stack .u, .hw-legend .u::before { background: var(--c1); } .hw-stack .c, .hw-legend .c::before { background: var(--c2); } .hw-stack .f, .hw-legend .f::before { background: var(--line); }
+.hw-legend { display: flex; flex-wrap: wrap; gap: 14px; } .hw-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.hw-mount { display: grid; gap: 4px; padding: 4px 0; } .hw-mount .kv { padding: 0; border: 0; font-size: 13px; }
+.t-warn { color: var(--warn); } .t-bad { color: var(--bad); }

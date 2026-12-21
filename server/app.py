@@ -1026,6 +1026,7 @@ def make_app():
     import docker_adv
     import net_ext
     import telegram_bot
+    import hwinfo
     features.register(app, sys.modules[__name__])
     backups_ext.register(app, sys.modules[__name__])
     catalog.register(app, sys.modules[__name__])
@@ -1045,6 +1046,7 @@ def make_app():
     docker_adv.register(app, sys.modules[__name__])
     net_ext.register(app, sys.modules[__name__])
     telegram_bot.register(app, sys.modules[__name__])
+    hwinfo.register(app, sys.modules[__name__])
     r.add_get("/", index)
     r.add_static("/", WEB, follow_symlinks=False)
     app.cleanup_ctx.append(sampler)

@@ -96,6 +96,25 @@
       "Bir servis sık sık duruyorsa Servisler > Günlükler üzerinden hata satırlarını kontrol edin.",
       "If a service keeps stopping, open its container logs from the Services view."
     ),
+    spec(
+      "Donanım",
+      "Hardware",
+      CATS.ov,
+      "Sunucunun parçalarını listeler: makine ve BIOS, işlemci, RAM modülleri ve yuvaları, diskler, ekran kartı ve ağ kartlarının bağlantı hızı.",
+      "Lists the server's parts: machine and BIOS, processor, RAM modules and slots, disks, graphics card and the link speed of network adapters.",
+      [
+        "RAM eklemeden önce kaç yuvanın boş olduğunu ve en çok kaç GB desteklendiğini kasayı açmadan görürsünüz.",
+        "Gigabit ağ kartı 100 Mbps'de çalışıyorsa uyarır; sorun çoğu zaman kablodadır.",
+        "Üstteki CPU, Bellek, Sıcaklık ve Disk kutularına tıklayınca canlı ayrıntı penceresi açılır.",
+      ],
+      [
+        "See how many RAM slots are free and the maximum supported size before opening the case.",
+        "Warns when a gigabit adapter runs at 100 Mbps; the cable is usually the cause.",
+        "Click the CPU, Memory, Temperature and Disk boxes above for a live detail window.",
+      ],
+      "Bilgiler 10 dakikada bir yenilenir; yeni disk takınca 30 saniye içinde listede görünür.",
+      "Details refresh every 10 minutes; a newly plugged disk appears within 30 seconds."
+    ),
 
     /* Servisler & Docker */
     spec(

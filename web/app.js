@@ -190,6 +190,12 @@ function updateStats(list) {
     if (!e) {
       const val = h("span", { class: "num" }), subEl = h("small", {}), bar = h("i", {});
       const root = h("div", { class: "stat", style: `--i:${i}`, "data-ord": k }, h("div", { class: "k" }, k), h("div", { class: "v" }, val, subEl), h("div", { class: "bar" }, bar));
+      const act = window.HW && HW.statAction(k);   // CPU, Bellek, Sicaklik ve Disk tiklaninca ayrinti penceresi acar
+      if (act) {
+        root.classList.add("clickable"); root.tabIndex = 0; root.setAttribute("role", "button"); root.title = tr("Ayrıntılar için tıklayın");
+        root.addEventListener("click", act);
+        root.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); act(); } });
+      }
       e = { root, val, subEl, bar, last: null }; statEls.set(k, e); box.append(root);
     }
     tweenText(e, v);
@@ -207,7 +213,7 @@ function markSeen(el) {
   setTimeout(() => el.classList.remove("enter"), 1600);
 }
 let bbEvents = [];
-function showOverview() { cardOrder.apply($("#ovCards")); every(loadOverview, 5000); every(loadSummary, 10000); every(() => PAGES.loadAlerts && PAGES.loadAlerts(), 15000); every(loadBbBanner, 60000); }
+function showOverview() { cardOrder.apply($("#ovCards")); every(loadOverview, 5000); every(loadSummary, 10000); every(() => PAGES.loadAlerts && PAGES.loadAlerts(), 15000); every(loadBbBanner, 60000); every(() => window.HW && HW.renderCard(), 60000); }
 async function loadBbBanner() {
   const el = $("#bbBanner"); if (!el) return;
   let seen = Math.floor(Date.now() / 1000) - 86400;
