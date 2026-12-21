@@ -1,0 +1,49 @@
+name: Bug report
+description: Something does not work as expected.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. For security problems, please follow SECURITY.md instead.
+        Remove passwords, tokens and personal addresses from logs and screenshots before posting.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the Services page
+        2. Press Restart on ...
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: NextLoom version
+      description: Shown at the bottom of the panel's menu, for example "NextLoom v1.7.2 build 36".
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Server distribution
+      placeholder: Ubuntu 24.04, Debian 12, Linux Mint 22...
+  - type: input
+    id: browser
+    attributes:
+      label: Browser or Windows app
+      placeholder: Firefox 133, Chrome 131, NextLoom Windows app...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: "Output of `journalctl -u nextloom -n 50 --no-pager`, if relevant."
+      render: text

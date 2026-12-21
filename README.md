@@ -1,87 +1,168 @@
-# NextLoom
-
-A web panel for managing and monitoring a home Linux server from the browser or from a Windows desktop app. It is not tied to a single server: it installs on any Debian/Ubuntu-based machine (including Linux Mint and Raspberry Pi OS) with `deploy/install.sh`. Each server runs its own panel, and the **Servers** page and the desktop app let you switch between several servers.
-
-![Overview](docs/screenshots/overview.png)
-
-<p>
-  <img src="docs/screenshots/uptime.png" width="49%" alt="Uptime monitors">
-  <img src="docs/screenshots/security.png" width="49%" alt="Security checklist">
+<p align="center">
+  <img src="web/icon-192.png" width="88" alt="NextLoom logo">
 </p>
 
-*Screenshots were taken on a throwaway demo instance; hostnames and addresses are placeholders.*
+<h1 align="center">NextLoom</h1>
 
-| Part | Where | Purpose |
-| :--- | :--- | :--- |
-| `server/` | Server, systemd service `nextloom` | API, authentication, metrics, Docker, terminal, VNC bridge, files, backups, security, network, alerts and notifications, updates, server list |
-| `web/` | Served by the server | The UI (no build step; xterm.js and noVNC are bundled locally). Turkish and English |
-| `desktop/shell.py` | Windows | Opens the UI in a window; multi-server profiles, Wake-on-LAN, RDP, network drive, certificate install |
-| `dist/windows/NextLoom-<version>-build<N>.exe` | Windows | Compiled desktop app |
-| `deploy/` | Server | Install script and templates (systemd, Caddy) |
-| `stack/` | Reference | Example Docker stack of the server the panel was developed on |
-| `tools/` | Windows | Optional helpers (SSH key pairing, Windows Wake-on-LAN repair) |
+<p align="center">
+  A self-hosted control panel for your home Linux server.<br>
+  Monitor it, run your apps, manage files and backups: all from the browser, no terminal needed for everyday tasks.
+</p>
 
-## Installation (on any server)
+<p align="center">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-3776AB.svg">
+  <img alt="Debian / Ubuntu" src="https://img.shields.io/badge/server-Debian%20%7C%20Ubuntu%20%7C%20Mint-A81D33.svg">
+  <img alt="UI: English and Turkish" src="https://img.shields.io/badge/UI-English%20%7C%20Turkish-2ea44f.svg">
+</p>
 
-```bash
-scp -r nextloom user@SERVER_IP:~
-ssh user@SERVER_IP
-bash ~/nextloom/deploy/install.sh --sudo --caddy
-```
+<p align="center">
+  <a href="docs/getting-started.md"><b>Getting started</b></a> ·
+  <a href="#features">Features</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="SECURITY.md">Security</a> ·
+  <a href="CONTRIBUTING.md">Contributing</a>
+</p>
 
-The script installs the dependency (`python3-aiohttp`), generates the systemd service for your user, asks for the panel password (at least 10 characters; there is no default password), sets up HTTPS with Caddy in Docker (`--caddy`) or appends a block to an existing Caddyfile (`--caddyfile PATH`), and, if UFW is active, opens the panel port to the local network only. **It never enables the firewall by itself.** Running it again is safe (password, watch list, backups and apps are preserved). `--sudo` configures the passwordless sudo the panel needs through a validated sudoers file.
+![NextLoom overview page](docs/screenshots/overview.png)
 
-On servers without Docker, Caddy, a desktop or apt, the related pages (Services, Apps, Remote Screen, Updates) are hidden from the menu automatically; the Services page lists **all** Docker containers on the server by itself.
+<sub>All screenshots come from a demo instance with sample data; host names, addresses and hardware are placeholders.</sub>
 
-Requirements: Python 3.10+ and aiohttp 3.8+ (tested on clean Debian 12 and Ubuntu 22.04 installs).
+## Why NextLoom?
 
-### From Windows, without typing commands (setup wizard)
+An old laptop or a mini PC makes a great home server, but keeping it healthy usually means SSH sessions and a dozen separate web UIs. NextLoom puts the everyday work in one place:
 
-The **Setup wizard** in the desktop app performs these steps over SSH: Connect, Update, Docker, Static IP, Panel, Restore, **Services**, Security, Check. If the computer has no Linux yet, start from the **Starting from scratch** guide in the menu.
-
-The **Services** step only runs on an empty server and installs the base services you select: AdGuard Home, Samba (selected by default), Vaultwarden, Jellyfin, qBittorrent, Syncthing, Stremio, Uptime Kuma, Portainer, Open WebUI, Tailscale. Anything you skip can be added later with the **Install** button in the panel. If `~/nextloom/services/docker-compose.yml` was not created by the wizard (an existing setup, a restore from backup), the wizard touches nothing. Passwords travel over SSH input only and are stored on the server in `services/.env` (mode 0600). Vaultwarden is installed with sign-ups open so you can create your first account; after that, press **Close sign-ups** on its card. Firewall rules are added, but the firewall itself is enabled by the **Security** step.
+- **One page to see everything:** live CPU, memory, disk, temperature and network charts, plus the machine's full hardware inventory.
+- **Your apps, one click away:** start, stop, update and read the logs of every Docker container; install curated apps with HTTPS set up for you.
+- **Safe by default:** the panel never opens itself to the internet, asks for your password again before risky actions, and shows a security checklist for the server.
+- **Lightweight:** one Python process with a single dependency (`aiohttp`), no database, no build step for the UI.
 
 ## Features
 
-- **Overview, Uptime, Network, System, Security, Activity:** metric charts, your own monitors (pausable), Wi-Fi/DNS health, start/stop/restart system services, SMART, open ports, battery status, event log.
-- **Services:** automatically discovered containers; start/stop/restart, live logs, image updates for compose services, Docker disk cleanup.
-- **Apps:** one-click install/removal of curated apps (HTTPS and firewall rules are automatic). Multi-container apps are supported too (the `custom` field in the catalog): **Immich** (phone photo/video backup; location and time metadata preserved) generates its database password on the server during install (`apps/immich/.env`, 0600), keeps photos under `~/ev-sunucusu/photos` (left untouched when you delete data) and keeps the existing password across "remove, then reinstall". The iPhone app needs to trust Caddy's internal CA: install `root.crt` on the phone and enable full trust under "Certificate Trust Settings".
-- **Servers:** lists the panels of other servers and checks whether they are up (private/Tailscale addresses only; other panels' passwords are never stored).
-- **Updates:** lists pending apt packages and installs them in the background. Every 12 hours (or via "Check for updates") the Services page checks whether containers have a newer version: no image is pulled, only the tag's digest is requested from the registry (Docker Hub, ghcr.io, lscr.io); a card with a new version shows "New version available" and the notification channel is told.
-- **Automatic updates (Settings):** on the chosen day and time, once the server is idle, updates system packages and only the compose services you ticked that have a newer version, one by one (project name and files are read from container labels). The idle criterion is the same as for automatic restart; the two wait for each other (no restart while an update is running).
-- **Terminal, Files, Remote Screen (x11vnc wizard), Backups.**
-- **Settings:** appearance (theme, colour, density, animation, start page), language, power (immediate and scheduled), alert thresholds and notifications (ntfy, Telegram, webhook), passwords.
-- **Help:** illustrated guides explaining every page in plain terms, plus technical guides. Turkish and English.
+| | |
+| :--- | :--- |
+| **Overview** | Live gauges and one-hour charts, alerts, a service summary and a hardware card (machine, BIOS, CPU, RAM modules and free slots, disks, GPU, network adapters and link speed). Click the CPU, Memory, Temperature or Disk gauge for a live detail window. |
+| **Services** | Every Docker container on the server is discovered automatically: start, stop, restart, live logs, shell, image updates for Compose services, disk cleanup. |
+| **Apps** | A catalog of 25 self-hosted apps (Immich, Paperless-ngx, Gitea, Navidrome, Actual Budget, FreshRSS…) installed with one click. HTTPS through Caddy and firewall rules are configured automatically. |
+| **Files** | Browse, upload (drag and drop), download, move, preview and share files; mount extra disks and share them over Samba. |
+| **Tasks** | A task manager grouped by service or container, with CPU, memory and disk I/O per process, and a "black box" history that explains past slowdowns. |
+| **Uptime** | Ping, TCP, HTTP and DNS monitors checked every 30 seconds, with history bars and alerts. |
+| **Security** | Firewall (UFW), SSH, sudo, fail2ban and update status in one checklist; manage firewall rules, SSH keys and bans. |
+| **Backups** | Consistent nightly backups of service settings and data, encrypted off-site copies, and restore of a single service or everything. |
+| **System and network** | System services, SMART disk health, open ports, logs, scheduled tasks, Wi-Fi quality, DNS and Tailscale status. |
+| **More** | Web terminal, remote screen (VNC), apt and container updates, automatic restarts when idle, power scheduling, alerts to ntfy, Telegram or a webhook, two-factor login, several servers in one place. |
+
+A built-in **Help** section explains every page twice: in plain words for beginners and in technical detail.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/cpu-details.png" alt="CPU details window"><br><sub><b>CPU details:</b> per-core load and clock, and the processes using the most CPU.</sub></td>
+    <td width="50%"><img src="docs/screenshots/services.png" alt="Services page"><br><sub><b>Services:</b> every container with its resources and controls.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/apps.png" alt="Apps catalog"><br><sub><b>Apps:</b> install self-hosted apps with HTTPS in one click.</sub></td>
+    <td><img src="docs/screenshots/tasks.png" alt="Tasks page"><br><sub><b>Tasks:</b> processes grouped by the service they belong to.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/files.png" alt="Files page"><br><sub><b>Files:</b> a file manager for the server's storage.</sub></td>
+    <td><img src="docs/screenshots/security.png" alt="Security checklist"><br><sub><b>Security:</b> the server's security status at a glance.</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/uptime.png" alt="Uptime monitors"><br><sub><b>Uptime:</b> monitors with history and alerts.</sub></td>
+    <td><img src="docs/screenshots/help.png" alt="Built-in help"><br><sub><b>Help:</b> illustrated guides for every page.</sub></td>
+  </tr>
+</table>
+
+## Quick start
+
+**You need:** a Debian-based server (Debian 12+, Ubuntu 22.04+, Linux Mint, Raspberry Pi OS) with SSH access, a normal user with `sudo`, and [Docker](https://docs.docker.com/engine/install/) for HTTPS, services and apps. Python 3.10+ and `aiohttp` are installed by the script if missing.
+
+On the server:
+
+```bash
+sudo apt install -y git
+git clone https://github.com/furkanndev/NextLoom.git ~/nextloom/app
+bash ~/nextloom/app/deploy/install.sh --sudo --caddy
+```
+
+The script asks you to choose a panel password (at least 10 characters; there is no default password), installs the `nextloom` systemd service, starts Caddy for HTTPS and, if UFW is active, opens the panel port to your local network only. Then open **`https://<server-ip>:18000`** in your browser and log in.
+
+The [Getting started guide](docs/getting-started.md) walks through every step with screenshots: installing, trusting the certificate, the first login and the first app.
+
+<details>
+<summary><b>Install options</b></summary>
+
+| Option | What it does |
+| :--- | :--- |
+| `--sudo` | Configures the passwordless sudo the panel needs (service control, firewall, power, updates) through a validated sudoers file. |
+| `--caddy` | Starts a `caddy` container that serves the panel over HTTPS on port 18000. |
+| `--caddyfile PATH` | Adds the panel to an existing Caddyfile instead. |
+| `HLP_PUBPORT`, `HLP_PORT` | Environment variables for the public HTTPS port (default 18000) and the internal port (default 8765, bound to 127.0.0.1). |
+
+Running the script again is safe: your password, monitors, backups and apps are kept. It never enables the firewall by itself.
+
+</details>
+
+<details>
+<summary><b>From Windows, with the setup wizard</b></summary>
+
+The Windows desktop app (`python desktop/build.py` builds `NextLoom-<version>-build<N>.exe`) includes a setup wizard that does all of the above over SSH: connect, update, Docker, static IP, panel, restore from a backup, base services (Samba, AdGuard Home, Vaultwarden, Jellyfin and more), firewall and a final check. It also has a guide for installing Linux on an empty machine. The app keeps profiles for several servers and offers Wake-on-LAN, Remote Desktop and network drive shortcuts.
+
+The wizard and the installer messages are currently in Turkish only; the panel itself is available in English and Turkish.
+
+</details>
+
+## Documentation
+
+- [Getting started](docs/getting-started.md): installation, first login and a tour of the main pages, with screenshots.
+- **In-app Help:** guides for every page, from the menu at the bottom left of the panel.
+- [Security policy](SECURITY.md) and [contributing guide](CONTRIBUTING.md).
+- [Example Docker stack](stack/README.md): the Compose file of a typical home server.
+- [Developer notes](docs/README.md#developer-notes): design notes and implementation plans written during development (in Turkish).
 
 ## Security
 
-- The password is hashed with scrypt (`~/.nextloom/auth.json`, 0600). No password is stored in the repository.
-- Session cookie: HttpOnly, Secure, SameSite=Strict, 12 hours. 5 failed login attempts lock the login for 5 minutes.
-- Origin is checked on every state-changing request and WebSocket connection; stopping, updating, power and notification settings ask for the panel password again.
-- Service/container names are validated against the server's real list on each request; system services use a fixed allow-list (SSH, Docker and the panel itself cannot be stopped).
-- The terminal runs as the user who installed the panel; if passwordless sudo is granted with `--sudo`, your panel password is effectively the key to the server.
+- The panel password is hashed with scrypt and stored with mode 0600; nothing secret is kept in the repository.
+- Sessions use HttpOnly, Secure, SameSite=Strict cookies and expire after 12 hours. Five failed logins lock the login for five minutes. Optional TOTP two-factor login.
+- Every state-changing request and WebSocket checks the Origin. Sensitive actions (updates, power, firewall, backups and restores, notification settings, killing processes) ask for the panel password again; stopping a critical service asks for confirmation.
+- Container and service names are checked against the server's real list on each request; system services use a fixed allow-list (SSH, Docker and the panel itself cannot be stopped).
+- The terminal runs as the user who installed the panel. With `--sudo`, the panel password is effectively the key to the server: choose a strong one and keep the panel on your local network or behind Tailscale.
 
-## Maintenance
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
+## Project structure
+
+| Path | Purpose |
+| :--- | :--- |
+| `server/` | The panel: aiohttp API, authentication, metrics, Docker, terminal, VNC bridge, files, backups, security, network, alerts, updates. Runs as the `nextloom` systemd service. |
+| `web/` | The UI: plain JavaScript and CSS, no build step; xterm.js and noVNC are bundled. English and Turkish. |
+| `desktop/` | The Windows desktop app and setup wizard (pywebview), and the installer builder. |
+| `deploy/` | Install script, systemd and Caddy templates, and the helper scripts the wizard runs on the server. |
+| `stack/` | An example Docker Compose stack for a home server. |
+| `tools/` | Optional Windows helpers (SSH key pairing, Wake-on-LAN and Ethernet fixes). |
+| `tests/` | Unit and API tests. |
+
+## Development
 
 ```bash
-sudo systemctl status nextloom
-journalctl -u nextloom -n 50 --no-pager
-```
+# run the tests (API tests need aiohttp, so run them on Linux or WSL)
+python3 -m unittest discover -s tests
 
-To update: copy the new files to the server and run `bash deploy/install.sh`.
-
-**Building the desktop app and the installer** (from the project folder):
-
-```bash
+# build the self-extracting server installer and the Windows app
 python desktop/build.py
 ```
 
-This first produces `dist/linux/nextloom-<version>.run` (server, web and deploy in a single file; on Ubuntu/Debian `bash nextloom-<version>.run` unpacks itself and installs, `--extract` only unpacks), then embeds that file into `dist/windows/NextLoom-<version>-build<N>.exe` (N increases on every build while the version stays the same). When no server is connected, the **Set up a new server** section on the app's start page saves the file and shows the `scp`/`ssh` steps, so even without the project folder the exe is a self-contained installation backup.
+`desktop/build.py` first writes `dist/linux/nextloom-<version>.run` (server, web and deploy in one file: `bash nextloom-<version>.run` unpacks to `~/nextloom/app` and installs, `--extract` only unpacks), then embeds it in `dist/windows/NextLoom-<version>-build<N>.exe`.
 
-## Tests
+To update a server installed from Git: `cd ~/nextloom/app && git pull`. The panel restarts by itself when its code changes; run `bash deploy/install.sh` again only if files under `deploy/` changed.
 
-```bash
-python3 -m unittest discover -s tests
-```
+## Contributing
 
-Tests that need `aiohttp` are skipped when it is not installed; run them on Linux (or WSL) with `python3-aiohttp` installed for the full suite.
+Bug reports, ideas and pull requests are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
+
+## License
+
+[MIT](LICENSE). App logos in `web/logos/` belong to their respective projects; see [web/logos/NOTICE.txt](web/logos/NOTICE.txt).

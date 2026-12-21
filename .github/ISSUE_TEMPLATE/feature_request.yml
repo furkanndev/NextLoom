@@ -1,0 +1,21 @@
+name: Feature request
+description: Suggest an idea or an app for the catalog.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would you like to do?
+      description: Describe the task or problem, not only the solution. What do you do today instead?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea
+      description: How could the panel help? Mockups or examples from other tools are welcome.
+  - type: textarea
+    id: context
+    attributes:
+      label: Anything else?
+      description: For a new catalog app, link its Docker image and documentation.

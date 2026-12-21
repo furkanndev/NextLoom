@@ -1,38 +1,35 @@
-# Example stack: an ASUS K55VD home server
+# Example Docker stack
 
-This folder is a record of the Docker stack of the server the panel was first developed on (example/reference). The panel itself does not depend on this folder; it installs on any server with `deploy/install.sh`.
+This folder shows the Docker Compose stack of a typical NextLoom home server. It is a **reference**: the panel does not depend on it, and new servers get their base services from the setup wizard (or from the panel's **Install** buttons) instead.
 
-- `docker-compose.yml`: the services on that server (AdGuard, Jellyfin, Vaultwarden, Samba, Caddy...)
-- `sunucu_kur.sh`: a script that installs Docker, SSH, RDP and Cockpit on a clean Linux Mint
+| File | Purpose |
+| :--- | :--- |
+| `docker-compose.yml` | The services below, with their volumes and ports. |
+| `sunucu_kur.sh` | An optional bootstrap script for a fresh Debian/Ubuntu/Mint machine: base tools, passwordless sudo, Docker Engine and Compose, XRDP with XFCE, Cockpit, persistent Wake-on-LAN and "ignore lid close" for laptops. |
 
----
+Before using the Compose file, replace the example address `192.168.1.10` with your server's address, and review the volumes and the Samba user. Keep passwords in a `.env` file next to the Compose file (it is ignored by Git).
 
-This guide and configuration cover the setup of standalone home-server services running 24/7 and headless (screen and lid closed) on an Asus K55VD (Ubuntu Linux), their network integration, and the management infrastructure shared with the main computer (192.168.1.20).
+## Services
 
----
+Web interfaces listen on `127.0.0.1` only; Caddy publishes them over HTTPS on the ports below, using its internal certificate authority.
 
-## 1. Network configuration and service ports
-
-| Device | IP address | Role |
+| Service | Purpose | Published at |
 | :--- | :--- | :--- |
-| **Asus K55VD** | `192.168.1.10` | NextLoom server (Docker & host network) |
-| **Main computer (DESKTOP-PC)** | `192.168.1.20` | Client (Windows 11) |
+| AdGuard Home | Network-wide DNS ad and tracker blocking | `https://<server>:18080` (DNS on port 53) |
+| Jellyfin | Media server for films, series and music | `https://<server>:18096` |
+| qBittorrent | Download client with a web UI | `https://<server>:18085` (peers on 6881) |
+| Vaultwarden | Bitwarden-compatible password manager | `https://<server>:18086` |
+| Syncthing | File and photo sync between devices | `https://<server>:18384` (sync on 22000) |
+| Uptime Kuma | Uptime monitoring with status pages | `https://<server>:13001` |
+| Portainer | Docker management UI | `https://<server>:19000` |
+| Open WebUI | Chat UI for local AI models (Ollama) | `https://<server>:18089` |
+| Stremio server | Streaming engine for the Stremio apps | `https://<server>:8088` (host network) |
+| Samba | Windows network share for the downloads folder | `\\<server>\<share>` (ports 139, 445; shares are defined in `samba/smb.conf`, the password comes from `SMB_PASSWORD` in `.env`) |
+| Tailscale | VPN for secure access from outside the home | host network, no open ports |
+| Caddy | HTTPS reverse proxy for everything above and the panel (`:18000`) | host network |
 
-### All active services and ports
-1. **AdGuard Home (network-wide ad and tracker blocking):** `https://192.168.1.10:18080` (DNS: `53`, Caddy HTTPS proxy)
-2. **Stremio Streaming Server (central media engine):** `http://192.168.1.10:11470` (HTTPS: `12470`, WebUI: `https://192.168.1.10:8088`)
-3. **Open WebUI (personal AI, Ollama):** `https://192.168.1.10:18089` (Ollama: `11434`, Caddy HTTPS proxy)
-4. **qBittorrent Web (24/7 download centre):** `https://192.168.1.10:18085` (user: `admin` | peer: `6881`, Caddy HTTPS proxy)
-5. **Jellyfin Media Server (personal streaming):** `https://192.168.1.10:18096` (Caddy HTTPS proxy)
-6. **Syncthing (automatic file and photo sync):** `https://192.168.1.10:18384` (sync: `22000`, Caddy HTTPS proxy)
-7. **Tailscale mesh VPN (secure access from outside the home, zero open ports):** `https://login.tailscale.com` (host tunnel)
-8. **Portainer CE (visual Docker management panel):** `https://192.168.1.10:19000` (Caddy HTTPS proxy)
-9. **Uptime Kuma v2.0 (network and internet health monitoring):** `https://192.168.1.10:13001` (Caddy HTTPS proxy)
-10. **Vaultwarden (encrypted password and 2FA vault, Bitwarden-compatible):** `https://192.168.1.10:18086` (Caddy HTTPS proxy)
-11. **Vault-Sync Server (zero-knowledge encrypted vault sync):** `https://192.168.1.10:8787/v1/health` (TLS 1.3)
-12. **Caddy HTTPS proxy (internal-CA reverse proxy gateway):** `18080`, `18085`, `18086`, `18089`, `18096`, `18384`, `19000`, `13001`
-13. **Samba NAS (Windows network share):** `\\192.168.1.10\NextLoom-Downloads` (user: `homeuser`, password: `[server password]`)
-14. **XRDP (Windows Remote Desktop, Linux Mint XFCE):** `192.168.1.10:3389` (user: `homeuser`, password: `[server password]`)
-15. **Cockpit Web Console (Linux server and web terminal):** `https://192.168.1.10:9090` (user: `homeuser`, password: `[server password]`)
+## Tips
 
----
+- Docker publishes ports past UFW. Bind web UIs to `127.0.0.1` and let Caddy serve them, as this file does; only DNS, Samba, Syncthing and BitTorrent ports are published directly.
+- After changing the file, apply it with `docker compose up -d` in this folder. The panel's **Services** page picks up the changes by itself.
+- Back up the service folders with the panel's **Backups** page; it stops the services that use a database for a moment so the copy is consistent.
