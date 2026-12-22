@@ -144,6 +144,21 @@ def save_settings(core, s: dict):
     tmp.replace(core.DATA / "settings.json")
 
 
+def read_json(f: Path, default):
+    try:
+        data = json.loads(f.read_text(encoding="utf-8"))
+        return data if isinstance(data, type(default)) else default
+    except (OSError, ValueError):
+        return default
+
+def write_json(f: Path, data):
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_name(f.name + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    tmp.replace(f)
+
+
 # ---------------------------------------------------------------- samba ayarlari
 def samba_paths() -> tuple[Path, Path]:
     return EV / "docker-compose.yml", EV / "samba" / "smb.conf"
@@ -460,20 +475,6 @@ def register(app, core):
     status_file = core.DATA / "backup-status.json"     # son yedegin sonucu: panel yeniden baslasa da uyari kaybolmasin
     stopped_file = core.DATA / "backup-stopped.json"   # yedek icin durdurulanlar: panel yarida kapanirsa acilista geri baslatilir
 
-    def read_json(f: Path, default):
-        try:
-            data = json.loads(f.read_text(encoding="utf-8"))
-            return data if isinstance(data, type(default)) else default
-        except (OSError, ValueError):
-            return default
-
-    def write_json(f: Path, data):
-        core.DATA.mkdir(parents=True, exist_ok=True)
-        tmp = f.with_name(f.name + ".tmp")
-        tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-        os.chmod(tmp, 0o600)
-        tmp.replace(f)
-
     def save_status(ok: bool, error: str | None = None, warnings=()):
         last.clear()
         last.update(ok=ok, error=error, warnings=list(warnings), at=int(time.time()))
@@ -504,6 +505,9 @@ def register(app, core):
                 out.append({"name": p.name, "size": st.st_size, "mtime": int(st.st_mtime)})
         out.sort(key=lambda x: x["mtime"], reverse=True)
         return out
+
+    core.list_backups = list_backups
+    core.backup_last = lambda: dict(last)   # son yedek denemesinin sonucu: ok, error, warnings, at
 
     def prune_old():
         keep = max(1, int(settings(core)["retention"]))

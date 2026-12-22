@@ -312,6 +312,8 @@ def register(app, core) -> None:
             if tmp_pass:
                 tmp_pass.unlink(missing_ok=True)
 
+    core.backup_decrypt = _decrypt_to_temp
+
     async def _members_for(name: str, pass_text: str | None = None) -> list[dict]:
         if not F.NAME_RE.match(name):
             raise FileNotFoundError(name)
