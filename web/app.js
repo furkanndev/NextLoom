@@ -140,7 +140,7 @@ function buildNav() {
   const lab = Object.fromEntries(NAV.flatMap((g) => g.items));
   $("#bar").replaceChildren(...PRIMARY.filter((id) => lab[id]).map((id) => navLink(id, lab[id])),
     h("a", { href: "#more", class: "more-btn", onclick: (e) => { e.preventDefault(); const s = $("#moreSheet"); s.hidden = !s.hidden; } }, iconSvg("more"), h("span", {}, "Daha")));
-  $("#moreList").replaceChildren(...NAV.flatMap((g) => g.items.filter(([id]) => !PRIMARY.includes(id)).map(([id, l]) => navLink(id, l))), h("button", { class: "btn ghost", onclick: () => $("#logoutBtn").click() }, "Çıkış"));
+  $("#moreList").replaceChildren(...NAV.flatMap((g) => g.items.filter(([id]) => !PRIMARY.includes(id)).map(([id, l]) => navLink(id, l))), h("button", { class: "btn ghost", onclick: () => window.openCmdk() }, "Ara"), h("button", { class: "btn ghost", onclick: () => $("#logoutBtn").click() }, "Çıkış"));
 }
 $("#moreSheet").addEventListener("click", () => { $("#moreSheet").hidden = true; });
 let cur = null, timers = [];
@@ -446,11 +446,14 @@ let svcOrder = null, svcDragging = null;
     const r = await postJson("/api/svcorder", { order: svcOrder }); toast(r.ok ? "Sıra kaydedildi" : r.error || "Sıra kaydedilemedi");
   });
 }
-function svcCard(x, i) {
-  const on = x.state === "running", busy = svcBusy.has(x.name), missing = x.state === "missing";
+function svcUrl(x) {
   // Stremio'nun sertifikasi kendi adina; ev agindaysak o adla acilir (uyari cikmaz)
   const host = x.host && x.host.startsWith(location.hostname.replace(/\./g, "-") + ".") ? x.host : location.hostname;
-  const url = x.port && /^https?$/.test(x.scheme) ? `${x.scheme}://${host}:${x.port}${x.path || ""}` : null;
+  return x.port && /^https?$/.test(x.scheme) ? `${x.scheme}://${host}:${x.port}${x.path || ""}` : null;
+}
+function svcCard(x, i) {
+  const on = x.state === "running", busy = svcBusy.has(x.name), missing = x.state === "missing";
+  const url = svcUrl(x);
   const act = (a, label, kind) => h("button", { class: "btn small " + (kind || ""), disabled: busy || missing, onclick: () => svcAction(x, a) }, label);
   if (x.state === "removed") return h("div", { class: "card svc removed", style: `--i:${i}`, draggable: "true", "data-name": x.name },
     h("div", { class: "svc-top" }, svcTile(x.name, x.label),

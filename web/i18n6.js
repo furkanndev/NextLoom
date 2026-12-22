@@ -1,6 +1,18 @@
 "use strict";
 /* Ingilizce sozluk: kablo teshisi, hiz testi, yedek denemesi, haftalik ozet. */
 Object.assign(EN, {
+  "Ara": "Search",
+  "Sayfa, servis veya işlem ara (Ctrl+K)": "Search pages, services or actions (Ctrl+K)",
+  "Sayfa, servis veya işlem ara...": "Search pages, services or actions...",
+  "Komut ara": "Search commands",
+  "Komutlar": "Commands",
+  "Komut paleti": "Command palette",
+  "Sayfaya git": "Go to page",
+  "↑ ↓ seç": "↑ ↓ select",
+  "Enter çalıştır": "Enter run",
+  "Esc kapat": "Esc close",
+  "Eşleşen komut yok.": "No matching command.",
+  "Yeniden başlatana kadar bu servise erişilemez.": "This service will be unavailable until you start it again.",
   "Kablo teşhisi": "Cable diagnosis",
   "Hattın neden yavaş olduğunu Kablo teşhisi kartı gösterir.": "The Cable diagnosis card shows why the link is slow.",
   "Bilinmiyor": "Unknown",

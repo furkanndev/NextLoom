@@ -51,7 +51,7 @@ An old laptop or a mini PC makes a great home server, but keeping it healthy usu
 | **Security** | Firewall (UFW), SSH, sudo, fail2ban and update status in one checklist; manage firewall rules, SSH keys and bans. |
 | **Backups** | Consistent nightly backups of service settings and data, encrypted off-site copies, and restore of a single service or everything. |
 | **System and network** | System services, SMART disk health, open ports, logs, scheduled tasks, Wi-Fi quality, DNS and Tailscale status. |
-| **More** | Web terminal, remote screen (VNC), apt and container updates, automatic restarts when idle, power scheduling, alerts to ntfy, Telegram or a webhook, two-factor login, several servers in one place. |
+| **More** | Command palette (Ctrl+K) for pages and service actions, web terminal, remote screen (VNC), apt and container updates, automatic restarts when idle, power scheduling, alerts to ntfy, Telegram or a webhook, two-factor login, several servers in one place. |
 
 A built-in **Help** section explains every page twice: in plain words for beginners and in technical detail.
 
