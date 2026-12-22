@@ -178,6 +178,8 @@ def register(app, core) -> None:
         rc, out = await F.sh("findmnt", "-J", "-l", "-o", "TARGET,SOURCE,FSTYPE,UUID,AVAIL,SIZE", timeout=8)
         return parse_findmnt_drives(out) if rc == 0 else []
 
+    core.backup_drives = _find_drives
+
     def _copy_atomic(src: Path, dst_dir: Path) -> None:
         dst_dir.mkdir(parents=True, exist_ok=True)
         dst = dst_dir / src.name

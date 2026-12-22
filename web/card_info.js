@@ -310,6 +310,25 @@
       "Only the path of the address you opened the panel with is measured."
     ),
     spec(
+      "Artımlı yedek (USB disk)",
+      "Incremental backup (USB disk)",
+      CATS.bk,
+      "Her gece yedeğinin içeriğini, isterseniz fotoğraf ve indirilenleri de, USB diske şifreli ikinci kopya olarak yazar. Yalnızca değişen parçalar eklenir.",
+      "Writes an encrypted second copy of every nightly backup, and optionally photos and downloads, to a USB disk. Only changed parts are added.",
+      [
+        "Sunucunun diski bozulsa bile yedekleriniz durur; aylar önceki bir kopyaya dönebilirsiniz.",
+        "'Geri al' yedeği üstteki listeye ekler, klasörleri ise ayrı bir klasöre açar.",
+        "Yeni bir sunucuda aynı diski seçip kurtarma anahtarını girerek eski kopyalara ulaşırsınız.",
+      ],
+      [
+        "Your backups survive a failure of the server's disk, and you can go back months.",
+        "'Recover' adds a backup to the list above, and unpacks folders into a separate folder.",
+        "On a new server, choose the same disk and enter the recovery key to reach the old copies.",
+      ],
+      "Kurtarma anahtarı kaybolursa ve sunucu da bozulursa bu yedekler açılamaz. Anahtarı ayrı bir yerde saklayın.",
+      "If the recovery key is lost and the server also fails, these backups cannot be opened. Keep the key somewhere else."
+    ),
+    spec(
       "Yedek denemesi",
       "Backup test",
       CATS.bk,

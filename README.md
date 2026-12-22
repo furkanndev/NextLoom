@@ -49,7 +49,7 @@ An old laptop or a mini PC makes a great home server, but keeping it healthy usu
 | **Tasks** | A task manager grouped by service or container, with CPU, memory and disk I/O per process, and a "black box" history that explains past slowdowns. |
 | **Uptime** | Ping, TCP, HTTP and DNS monitors checked every 30 seconds, with history bars and alerts. |
 | **Security** | Firewall (UFW), SSH, sudo, fail2ban and update status in one checklist; manage firewall rules, SSH keys and bans. |
-| **Backups** | Consistent nightly backups of service settings and data, encrypted off-site copies, and restore of a single service or everything. |
+| **Backups** | Consistent nightly backups of service settings and data, encrypted off-site copies, incremental copies with history on a USB disk (restic), and restore of a single service or everything. |
 | **System and network** | System services, SMART disk health, open ports, logs, scheduled tasks, Wi-Fi quality, DNS and Tailscale status. |
 | **More** | Command palette (Ctrl+K) for pages and service actions, web terminal, remote screen (VNC), apt and container updates, automatic restarts when idle, power scheduling, alerts to ntfy, Telegram or a webhook, two-factor login, several servers in one place. |
 

@@ -1030,6 +1030,7 @@ def make_app():
     import linkdiag
     import speedtest
     import backup_test
+    import backup_inc
     import weekly
     features.register(app, sys.modules[__name__])
     backups_ext.register(app, sys.modules[__name__])
@@ -1053,6 +1054,7 @@ def make_app():
     hwinfo.register(app, sys.modules[__name__])
     linkdiag.register(app, sys.modules[__name__])
     speedtest.register(app, sys.modules[__name__])
+    backup_inc.register(app, sys.modules[__name__])
     backup_test.register(app, sys.modules[__name__])
     weekly.register(app, sys.modules[__name__])
     r.add_get("/", index)

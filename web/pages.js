@@ -238,6 +238,7 @@ async function bkLoad() {
   const target = $("#bkMain") || $("#bkBody");
   const mig = await getJson("/api/backups/migrate/status") || { state: "none" };
   const trial = await getJson("/api/backups/test");
+  const inc = await getJson("/api/backups/inc");
   const running = b.job.state === "running";
   $("#bkRun").disabled = running; $("#bkRun").textContent = running ? "Yedekleniyor..." : "Şimdi yedekle";
   $("#bkMeta").textContent = b.items.length ? `${b.items.length} yedek, ${fmtSize(b.total)}` : "Henüz yedek yok";
@@ -257,6 +258,7 @@ async function bkLoad() {
           h("button", { class: "btn small", onclick: () => bkDownload(it.name) }, "İndir"), " ",
           h("button", { class: "btn small danger", onclick: () => bkDelete(it.name) }, "Sil")))) : [h("tr", {}, h("td", { colspan: 4, class: "muted" }, "Henüz yedek yok."))]))))),
     trial && window.backupTestCard ? window.backupTestCard(trial) : null,
+    inc && window.backupIncCard ? window.backupIncCard(inc) : null,
     bkMoveCard(mig),
     bkRemoteCard(b),
     (b.job.warnings || []).length ? h("div", { class: "alert warn" }, h("span", { class: "dot warn" }), h("b", {}, "Son yedek uyarıları"), ...b.job.warnings.map((w) => h("span", { class: "muted" }, w))) : null,
