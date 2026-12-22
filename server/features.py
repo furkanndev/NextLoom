@@ -151,6 +151,7 @@ def read_json(f: Path, default):
     except (OSError, ValueError):
         return default
 
+
 def write_json(f: Path, data):
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = f.with_name(f.name + ".tmp")

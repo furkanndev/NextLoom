@@ -54,3 +54,29 @@ EN_PATTERNS.push(
   [/^([\d.]+ Mbps) \(([\d.]+) MB\/sn\)$/, (m) => `${m[1]} (${m[2]} MB/s)`],
   [/^Test sırasında bir işlemci çekirdeği %(\d+) doldu: .*$/, (m) => `One processor core reached ${m[1]}% during the test: the server's processor handling the encrypted connection may be the limit, not the link.`],
 );
+
+Object.assign(EN, {
+  "Yedek denemesi": "Backup test",
+  "Ayda bir kendiliğinden dene": "Test automatically once a month",
+  "Son yedeği şimdi dene": "Test the latest backup now",
+  "Deneniyor...": "Testing...",
+  "Yedek denemesi başladı": "Backup test started",
+  "Henüz denenmedi": "Not tested yet",
+  "Sağlam": "Healthy",
+  "Sorun bulundu": "Problem found",
+  "Yapılamadı": "Could not run",
+  "Son deneme": "Last test",
+  "Denenen yedek": "Tested backup",
+  "Denetlenen": "Checked",
+  "Yedeğin içinde bozuk dosya var. 'Şimdi yedekle' ile yeni yedek alıp yeniden deneyin; sorun sürerse dosyanın aslı bozuk olabilir.": "The backup contains damaged files. Take a new backup with 'Back up now' and test again; if it persists, the original file may be damaged.",
+  "Yedek arşivi açılamadı; dosya bozuk olabilir. Yeni bir yedek alın.": "The backup archive could not be opened; it may be damaged. Take a new backup.",
+  "Şifreli yedek kayıtlı anahtarla açılamadı. Bu yedeğin anahtarını sakladığınızdan emin olun.": "The encrypted backup could not be opened with the saved key. Make sure you kept the key of this backup.",
+  "Diskte yedeği açacak kadar boş yer yok; yedeğin kendisiyle ilgili bir sorun bulunmuş değil.": "Not enough free disk space to unpack the backup; no problem was found with the backup itself.",
+  "Son yedek geçici bir klasöre açılır, dosyalar ve veritabanları denetlenir, sonra klasör silinir. Çalışan servislere dokunulmaz. Uygulamalar yedekten başlatılmaz: bu deneme dosyaların sağlam olduğunu gösterir.": "The latest backup is unpacked into a temporary folder, its files and databases are checked, and the folder is deleted. Running services are not touched. Apps are not started from the backup: this test shows that the files are intact.",
+  "Denenecek yedek yok.": "There is no backup to test.",
+  "Yedekleme, geri yükleme ya da deneme sürüyor; bitince yeniden deneyin.": "A backup, restore or test is running; try again when it finishes.",
+  "Özeti şimdi gönder": "Send summary now",
+  "Haftalık özet gönderildi": "Weekly summary sent",
+  "Gönderilemedi; kanal ayarlarını 'Test gönder' ile sınayın.": "Could not send; check the channel with 'Send test'.",
+});
+EN_PATTERNS.push([/^(\d+) dosya, (\d+) veritabanı$/, (m) => `${m[1]} files, ${m[2]} databases`]);
