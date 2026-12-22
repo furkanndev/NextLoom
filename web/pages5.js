@@ -398,8 +398,8 @@
     } }, d.on ? "Kapat" : "Aç");
     return card("Doğrudan kablo (hızlı dosya paylaşımı)",
       row("Sunucu aygıtı", d.iface), row("Durum", d.on ? `Açık, ${d.ip}` : "Kapalı", d.on ? "ok" : null),
-      d.speed ? row("Hat hızı", `${d.speed} Mbps`, d.speed < 1000 ? "warn" : "ok") : null,
-      d.speed && d.speed < 1000 ? h("p", { class: "muted small" }, "Daha hızlı aktarım için 8 telli Cat5e/Cat6 kablo kullanın.") : null,
+      d.speed ? row("Hat hızı", `${d.speed} Mbps`, d.speed <= 10 ? "info" : d.speed < 1000 ? "warn" : "ok") : null,
+      d.speed && d.speed < 1000 && d.speed > 10 ? h("p", { class: "muted small" }, "Hattın neden yavaş olduğunu Kablo teşhisi kartı gösterir.") : null,
       h("div", { class: "acts-row" }, toggle),
       d.on ? h("p", { class: "muted small" }, `Windows'ta Ethernet adresi ${d.pc}, alt ağ maskesi 255.255.255.0, ağ geçidi boş olsun (uygulamada: Kurulum Sihirbazı > Sabit IP). Sonra:`) : null,
       d.on ? cmd(`net use T: \\\\${d.ip}\\NextLoom-Downloads * /user:${d.smb_user || "KULLANICI"} /persistent:yes`) : null);

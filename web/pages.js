@@ -210,7 +210,8 @@ async function netLoad() {
   const lanCard = window.lanDevicesCard ? await window.lanDevicesCard() : null;
   const direct = window.directLinkCard ? await window.directLinkCard() : null;
   const power = window.wifiPowerCard ? await window.wifiPowerCard() : null;
-  const keyed = [[cards[0], "health"], [cards[1], "wifi"], [power, "wifipower"], [cards[2], "events"], [cards[3], "ifaces"], [cards[4], "tailscale"], [direct, "direct"], [lanCard, "lan"]].filter(([node]) => node);
+  const link = window.linkDiagCard ? await window.linkDiagCard() : null;
+  const keyed = [[cards[0], "health"], [link, "link"], [cards[1], "wifi"], [power, "wifipower"], [cards[2], "events"], [cards[3], "ifaces"], [cards[4], "tailscale"], [direct, "direct"], [lanCard, "lan"]].filter(([node]) => node);
   for (const [node, key] of keyed) node.dataset.ord = key;
   if (lanCard) lanCard.classList.add("wide");
   const grid = h("div", { class: "reorder", "data-reorder": "network" }, ...keyed.map(([node]) => node));

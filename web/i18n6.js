@@ -1,0 +1,34 @@
+"use strict";
+/* Ingilizce sozluk: kablo teshisi, hiz testi, yedek denemesi, haftalik ozet. */
+Object.assign(EN, {
+  "Kablo teşhisi": "Cable diagnosis",
+  "Hattın neden yavaş olduğunu Kablo teşhisi kartı gösterir.": "The Cable diagnosis card shows why the link is slow.",
+  "Bilinmiyor": "Unknown",
+  "Bağlandı": "Connected",
+  "Koptu": "Disconnected",
+  "Son olaylar": "Recent events",
+  "Sunucu kartının en yükseği": "Server adapter maximum",
+  "Karşı ucun önerdiği": "Offered by the other end",
+  "Son günlerdeki en yüksek hız": "Highest recent speed",
+  "Bir dakikadan kısa süren bağlantı": "Connections shorter than a minute",
+  "Hat beklenen hızda çalışıyor.": "The link runs at the expected speed.",
+  "Kablo takılı değil ya da karşı cihaz kapalı.": "No cable is plugged in, or the other device is off.",
+  "Karşı bilgisayar kapalı ya da uykuda görünüyor; 10 Mbps bu durumda normaldir.": "The other computer seems to be off or asleep; 10 Mbps is normal in that case.",
+  "Sunucunun kartı daha hızlısını destekliyor ama karşı uç düşük hız öneriyor. Kabloda ya da portta temassızlık varsa kart hızı kendisi düşürmüş olabilir.": "The server's adapter supports more, but the other end offers a lower speed. With a bad contact in the cable or port, an adapter may have lowered the speed by itself.",
+  "İki uç da daha hızlısını destekliyor ama hat düşük hızda kurulmuş: büyük olasılıkla kablo ya da port.": "Both ends support more, but the link came up slower: most likely the cable or a port.",
+  "Hat, sunucu kartının desteklediği hızın altında; karşı ucun önerdiği hız okunamadı.": "The link is below what the server's adapter supports; the other end's offer could not be read.",
+  "Bu ağ kartının en yüksek hızı bu; daha hızlısı için USB 3.0 gigabit ağ adaptörü gerekir.": "This is the adapter's maximum; going faster needs a USB 3.0 gigabit adapter.",
+  "Bağlantı bilgisi okunamadı (ethtool kurulu olmayabilir).": "Link details could not be read (ethtool may not be installed).",
+  "Sağlam bir Cat5e ya da Cat6 kabloyla deneyin; iki ucu da tık sesiyle oturmalı.": "Try a known-good Cat5e or Cat6 cable; both ends should click into place.",
+  "Aynı kabloyla karşı bilgisayarı başka bir gigabit porta (ör. modeme) takın: orada 1000 oluyorsa sorun bu sunucunun portunda, olmuyorsa karşı bilgisayardadır.": "With the same cable, plug the other computer into another gigabit port (e.g. the router): if it reaches 1000 there, this server's port is the problem; if not, the other computer is.",
+  "Sorunlu port hangisiyse o tarafa USB 3.0 gigabit ağ adaptörü takın.": "Fit a USB 3.0 gigabit adapter on whichever side has the bad port.",
+  "Hız geçmişi okunamadı: panel kullanıcısının sistem günlüğünü okuma izni yok.": "Speed history could not be read: the panel user may not read the system log.",
+  "Kabloyu değiştirdiğinizde sonuç birkaç saniyede kendiliğinden yenilenir. Bu kart hiçbir ayarı değiştirmez.": "After you swap the cable, the result refreshes by itself within seconds. This card changes no settings.",
+});
+{
+  const UNIT = { sn: "s", dk: "min", sa: "h" };
+  EN_PATTERNS.push(
+    [/^Son (\d+) günde hız değişimi kaydı yok\.$/, (m) => `No speed changes recorded in the last ${m[1]} days.`],
+    [/^(\d+) Mbps kurulmuş ama en uzun (\d+) (sn|dk|sa) tutunmuş\. .*$/, (m) => `${m[1]} Mbps was reached but held for at most ${m[2]} ${UNIT[m[3]]}. Both ends can do this speed; the problem is most likely a bad contact.`],
+  );
+}

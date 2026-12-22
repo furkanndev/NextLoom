@@ -1027,6 +1027,7 @@ def make_app():
     import net_ext
     import telegram_bot
     import hwinfo
+    import linkdiag
     features.register(app, sys.modules[__name__])
     backups_ext.register(app, sys.modules[__name__])
     catalog.register(app, sys.modules[__name__])
@@ -1047,6 +1048,7 @@ def make_app():
     net_ext.register(app, sys.modules[__name__])
     telegram_bot.register(app, sys.modules[__name__])
     hwinfo.register(app, sys.modules[__name__])
+    linkdiag.register(app, sys.modules[__name__])
     r.add_get("/", index)
     r.add_static("/", WEB, follow_symlinks=False)
     app.cleanup_ctx.append(sampler)

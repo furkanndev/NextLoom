@@ -23,7 +23,7 @@
     parts.push(tr(STATE[n.state] || n.state));
     const out = [h("b", {}, `${n.name} (${tr(NETKIND[n.kind] || n.kind)})`), " ", h("span", { class: "muted" }, parts.join(" · "))];
     // Gigabit kart 100 Mbps'de calisiyorsa kablo ya da karsi port sinirliyordur
-    if (n.kind === "ethernet" && n.state === "up" && n.speed && n.speed < 1000 && /gigabit|rtl81(11|68)|i21\d|i22\d/i.test(n.model || "")) {
+    if (n.kind === "ethernet" && n.state === "up" && n.speed > 10 && n.speed < 1000 && /gigabit|rtl81(11|68)|i21\d|i22\d/i.test(n.model || "")) {
       out.push(h("div", { class: "hw-warn" }, `Kart 1000 Mbps destekliyor ama ${n.speed} Mbps'de çalışıyor: kabloyu (Cat5e/Cat6, 8 telli) ve karşı portu kontrol edin.`));
     }
     return out;
