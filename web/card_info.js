@@ -276,6 +276,57 @@
       "Frequent drops often stem from Wi-Fi power-saving mode or channel interference."
     ),
     spec(
+      "Kablo teşhisi",
+      "Cable diagnosis",
+      CATS.net,
+      "Kablolu hattın kurulan hızını, sunucu kartının ve karşı ucun desteklediği hızı ve son 7 günün hız geçmişini gösterir; hat yavaşsa sırayla ne deneneceğini yazar.",
+      "Shows the wired link speed, what the server's adapter and the other end support, and seven days of speed history; if the link is slow, it lists what to try in order.",
+      [
+        "Yavaşlığın kablodan mı, porttan mı, karşı bilgisayardan mı geldiğini adım adım ayırırsınız.",
+        "Kısa süre kurulup kopan gigabit bağlantıyı, yani temassızlığı görürsünüz.",
+      ],
+      [
+        "Tell step by step whether the cable, a port or the other computer is slow.",
+        "Spot gigabit links that come up and drop again, a sign of a bad contact.",
+      ],
+      "10 Mbps, karşı bilgisayar kapalı ya da uykudayken normaldir.",
+      "10 Mbps is normal while the other computer is off or asleep."
+    ),
+    spec(
+      "Yerel hız testi",
+      "Local speed test",
+      CATS.net,
+      "Tarayıcınızla sunucu arasındaki gerçek indirme ve yükleme hızını ölçer ve trafiğin hangi yoldan geçtiğini yazar.",
+      "Measures real download and upload speed between your browser and the server, and names the path the traffic takes.",
+      [
+        "Dosya kopyalama yavaşsa sorunun ağda mı diskte mi olduğunu ayırırsınız: bu test diski kullanmaz.",
+        "Aynı testi telefondan yaparak evdeki Wi-Fi'ı oda oda karşılaştırabilirsiniz.",
+      ],
+      [
+        "If copying files is slow, tell the network from the disk: this test does not use the disk.",
+        "Run it from your phone to compare Wi-Fi room by room.",
+      ],
+      "Yalnızca paneli açtığınız adresin yolu ölçülür.",
+      "Only the path of the address you opened the panel with is measured."
+    ),
+    spec(
+      "Yedek denemesi",
+      "Backup test",
+      CATS.bk,
+      "Son yedeği geçici bir klasöre gerçekten açar; dosya boyutlarını, SQLite veritabanlarını ve panel ayarlarını denetler, sonra klasörü siler.",
+      "Really unpacks the latest backup into a temporary folder, checks file sizes, SQLite databases and panel settings, then deletes the folder.",
+      [
+        "Yedeğin bozuk olduğunu ihtiyaç duyduğunuz gün değil, önceden öğrenirsiniz.",
+        "Ayda bir kendiliğinden çalışır; sorun çıkarsa seçtiğiniz bildirim kanalına haber verir.",
+      ],
+      [
+        "Learn that a backup is damaged before the day you need it.",
+        "Runs once a month by itself and notifies your chosen channel on a problem.",
+      ],
+      "Uygulamaları yedekten başlatmaz; dosyaların sağlam olduğunu gösterir.",
+      "It does not start apps from the backup; it shows that the files are intact."
+    ),
+    spec(
       "Arayüzler",
       "Interfaces",
       CATS.net,
