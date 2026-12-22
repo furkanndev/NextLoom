@@ -89,7 +89,7 @@ def build_weekly(d: dict) -> str:
              f"Disk kullanımı: %{d['disk_pct']} ({'bu hızla ~%d gün sonra dolar' % d['days_left'] if d['days_left'] is not None else 'dolma riski yok'})"]
     b = d["backup"]
     if b:
-        lines.append(f"Son yedek: {_ago(now, b['mtime'])}" + ("" if d["backup_status"].get("ok", True) else ", SON DENEME BAŞARISIZ"))
+        lines.append(f"Son yedek: {_ago(now, b['mtime'])}" + ("" if d["backup_status"].get("ok", True) else ", son yedekleme BAŞARISIZ"))
     else:
         lines.append("Son yedek: YOK" + ("" if d["auto_backup"] else " (otomatik yedek kapalı)"))
     t = d["test"]

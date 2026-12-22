@@ -80,7 +80,7 @@ class Message(unittest.TestCase):
         t = self.text(days_left=9, backup={"mtime": self.now - 5 * DAY, "size": 1}, backup_status={"ok": False}, test={"ok": False, "reason": "content", "at": self.now},
                       outages=[{"name": "İnternet", "count": 2, "secs": 3900, "open": True}], apt=12, security=3, services=["jellyfin"],
                       alerts=[{"title": "Sıcaklık yüksek"}])
-        for part in ("~9 gün", "5 gün önce, SON DENEME BAŞARISIZ", "SORUN BULUNDU", "İnternet: 2 kez, toplam 1 sa 5 dk (sürüyor)", "12 paket (3 güvenlik)", "jellyfin", "Sıcaklık yüksek"):
+        for part in ("~9 gün", "5 gün önce, son yedekleme BAŞARISIZ", "SORUN BULUNDU", "İnternet: 2 kez, toplam 1 sa 5 dk (sürüyor)", "12 paket (3 güvenlik)", "jellyfin", "Sıcaklık yüksek"):
             self.assertIn(part, t)
 
     def test_no_backup_and_unknown_updates(self):

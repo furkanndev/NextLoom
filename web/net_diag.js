@@ -28,7 +28,7 @@
     if (!s.last.length) return [note(`Son ${days} günde hız değişimi kaydı yok.`)];
     const out = [row("Son günlerdeki en yüksek hız", mbps(s.best), x.supported && s.best < Math.min(1000, x.supported) ? "warn" : "ok")];
     if (s.best > (x.speed || 0) && x.speed > 10) {
-      out.push(note(`${s.best} Mbps kurulmuş ama en uzun ${fmtSecs(s.best_held)} tutunmuş. İki uç da bu hızı yapabiliyor; sorun büyük olasılıkla temassızlık.`));
+      out.push(note(`${s.best} Mbps kurulmuş ama en uzun ${fmtSecs(s.best_held)} tutunmuş. O sırada aynı bilgisayar takılıysa iki uç da bu hızı yapabiliyor demektir; temassızlıktan şüphelenin.`));
     }
     if (s.drops) out.push(row("Bir dakikadan kısa süren bağlantı", String(s.drops), s.drops > 3 ? "warn" : "info"));
     out.push(h("details", {}, h("summary", { class: "muted small" }, "Son olaylar"),
@@ -133,11 +133,11 @@
       running = false; btn.disabled = false;
     } }, "Testi başlat");
     return card("Yerel hız testi",
-      row("Ölçülen yol", PATHS[info.kind] || PATHS.unknown, info.kind === "ethernet" ? "ok" : "info"),
+      row("Sunucunun kullandığı bağlantı", PATHS[info.kind] || PATHS.unknown, info.kind === "ethernet" ? "ok" : "info"),
       h("div", { class: "kv" }, h("span", { class: "k" }, "İndirme (sunucudan bu cihaza)"), down),
       h("div", { class: "kv" }, h("span", { class: "k" }, "Yükleme (bu cihazdan sunucuya)"), up),
       msg, h("div", { class: "acts-row" }, btn),
-      info.cable_idle ? note("Paneli Wi-Fi adresinden açtınız: bu test kabloyu ölçmez. Kablonun hızı Kablo teşhisi kartındadır.") : null,
+      info.cable_idle ? note("Bu test sunucunun Wi-Fi bağlantısından geçiyor, kabloyu ölçmez. Kablonun hızı Kablo teşhisi kartındadır.") : null,
       note("Bu cihaz ile sunucu arasını yaklaşık 16 saniye ölçer; internet hızınızı göstermez ve diske bir şey yazmaz."));
   };
 })();

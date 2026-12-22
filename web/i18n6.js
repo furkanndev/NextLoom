@@ -29,14 +29,14 @@ Object.assign(EN, {
   const UNIT = { sn: "s", dk: "min", sa: "h" };
   EN_PATTERNS.push(
     [/^Son (\d+) günde hız değişimi kaydı yok\.$/, (m) => `No speed changes recorded in the last ${m[1]} days.`],
-    [/^(\d+) Mbps kurulmuş ama en uzun (\d+) (sn|dk|sa) tutunmuş\. .*$/, (m) => `${m[1]} Mbps was reached but held for at most ${m[2]} ${UNIT[m[3]]}. Both ends can do this speed; the problem is most likely a bad contact.`],
+    [/^(\d+) Mbps kurulmuş ama en uzun (\d+) (sn|dk|sa) tutunmuş\. .*$/, (m) => `${m[1]} Mbps was reached but held for at most ${m[2]} ${UNIT[m[3]]}. If the same computer was plugged in then, both ends can do this speed; suspect a bad contact.`],
   );
 }
 
 Object.assign(EN, {
   "Yerel hız testi": "Local speed test",
   "Testi başlat": "Start test",
-  "Ölçülen yol": "Measured path",
+  "Sunucunun kullandığı bağlantı": "Server-side connection",
   "Kablo": "Cable",
   "Sunucunun kendisi": "The server itself",
   "İndirme (sunucudan bu cihaza)": "Download (server to this device)",
@@ -47,7 +47,7 @@ Object.assign(EN, {
   "Bağlantı koptu; yeniden deneyin.": "The connection dropped; try again.",
   "Hız testi başlatılamadı.": "The speed test could not start.",
   "Başka bir hız testi sürüyor.": "Another speed test is running.",
-  "Paneli Wi-Fi adresinden açtınız: bu test kabloyu ölçmez. Kablonun hızı Kablo teşhisi kartındadır.": "You opened the panel over its Wi-Fi address, so this test does not measure the cable. The cable's speed is on the Cable diagnosis card.",
+  "Bu test sunucunun Wi-Fi bağlantısından geçiyor, kabloyu ölçmez. Kablonun hızı Kablo teşhisi kartındadır.": "This test goes through the server's Wi-Fi and does not measure the cable. The cable's speed is on the Cable diagnosis card.",
   "Bu cihaz ile sunucu arasını yaklaşık 16 saniye ölçer; internet hızınızı göstermez ve diske bir şey yazmaz.": "Measures between this device and the server for about 16 seconds; it does not show your internet speed and writes nothing to disk.",
 });
 EN_PATTERNS.push(

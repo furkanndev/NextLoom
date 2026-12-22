@@ -54,6 +54,21 @@ def parse_link_events(text: str) -> dict[str, list[dict]]:
     return out
 
 
+def _power_change(events: list[dict], i: int) -> bool:
+    """i. olay, karsi bilgisayarin kapanma/uyanma aninin parcasi mi: 10 Mbps'e arka arkaya olaylarla bagli."""
+    for step in (1, -1):
+        j = i
+        while 0 <= j + step < len(events):
+            gap = abs(events[j + step]["t"] - events[j]["t"])
+            j += step
+            if events[j]["up"] and events[j]["speed"] == 10:
+                # geriye giderken 10 Mbps saatlerce surmus olabilir; onemli olan hemen ardindan gelen kopma
+                return True
+            if gap >= SHORT_UP:
+                break
+    return False
+
+
 def summarize(events: list[dict], now: float) -> dict:
     """best: kurulan en yuksek hiz, best_held: o hizda en uzun kalinan sure (sn), drops: tutunamayan baglanti sayisi."""
     best = held = drops = 0
@@ -66,7 +81,7 @@ def summarize(events: list[dict], now: float) -> dict:
             best, held = e["speed"], secs
         elif e["speed"] == best:
             held = max(held, secs)
-        if ended and secs < SHORT_UP and e["speed"] > 10:   # 10 Mbps: karsi bilgisayar kapali ya da uykuda
+        if ended and secs < SHORT_UP and e["speed"] > 10 and not _power_change(events, i):
             drops += 1
     return {"best": best or None, "best_held": held, "drops": drops, "last": events[::-1][:6]}
 

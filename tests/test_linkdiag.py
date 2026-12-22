@@ -64,6 +64,14 @@ class Parsers(unittest.TestCase):
         ev = [{"t": 0, "up": True, "speed": 10}, {"t": 5, "up": False, "speed": None}, {"t": 6, "up": True, "speed": 100}]
         self.assertEqual(L.summarize(ev, now=9)["drops"], 0)
 
+    def test_flicker_while_the_computer_powers_down_or_wakes_is_not_a_drop(self):
+        U, D = lambda t, s: {"t": t, "up": True, "speed": s}, lambda t: {"t": t, "up": False, "speed": None}  # noqa: E731
+        off = [U(0, 100), D(5000), U(5002, 100), D(5003), U(5005, 10)]
+        wake = [D(9000), U(9005, 1000), D(9006), U(9019, 100)]
+        self.assertEqual(L.summarize(off + wake, now=20000)["drops"], 0)
+        real = [D(12000), U(12005, 100), D(12006), U(12012, 100)]
+        self.assertEqual(L.summarize(off + wake + real, now=20000)["drops"], 1)
+
     def test_verdict(self):
         v = lambda **k: L.verdict({"supported": 1000, "partner": 1000, "speed": 1000, "link": True, **k})  # noqa: E731
         self.assertEqual(v(), "ok")

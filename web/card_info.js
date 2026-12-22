@@ -296,15 +296,15 @@
       "Yerel hız testi",
       "Local speed test",
       CATS.net,
-      "Tarayıcınızla sunucu arasındaki gerçek indirme ve yükleme hızını ölçer ve trafiğin hangi yoldan geçtiğini yazar.",
-      "Measures real download and upload speed between your browser and the server, and names the path the traffic takes.",
+      "Tarayıcınızla sunucu arasındaki gerçek indirme ve yükleme hızını ölçer ve sunucunun hangi bağlantıyı (kablo, Wi-Fi, VPN) kullandığını yazar.",
+      "Measures real download and upload speed between your browser and the server, and names the connection the server uses (cable, Wi-Fi, VPN).",
       [
         "Dosya kopyalama yavaşsa sorunun ağda mı diskte mi olduğunu ayırırsınız: bu test diski kullanmaz.",
-        "Aynı testi telefondan yaparak evdeki Wi-Fi'ı oda oda karşılaştırabilirsiniz.",
+        "Aynı testi farklı cihazlardan ya da odalardan yapıp sonuçları karşılaştırabilirsiniz.",
       ],
       [
         "If copying files is slow, tell the network from the disk: this test does not use the disk.",
-        "Run it from your phone to compare Wi-Fi room by room.",
+        "Run it from different devices or rooms and compare the results.",
       ],
       "Yalnızca paneli açtığınız adresin yolu ölçülür.",
       "Only the path of the address you opened the panel with is measured."
