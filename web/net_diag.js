@@ -69,4 +69,75 @@
     }, LINK_EVERY);
     return card("Kablo teşhisi", body, note("Kabloyu değiştirdiğinizde sonuç birkaç saniyede kendiliğinden yenilenir. Bu kart hiçbir ayarı değiştirmez."));
   };
+
+  /* ---------- Yerel hiz testi ---------- */
+  const TEST_SECS = 8, WARMUP = 1000;   // ilk saniye (baglantinin hizlanmasi) sayilmaz
+  const PATHS = { ethernet: "Kablo", wifi: "Wi-Fi", vpn: "Tailscale / VPN", local: "Sunucunun kendisi", unknown: "Bilinmiyor" };
+  let running = false;
+
+  async function measureDown(show) {
+    const r = await fetch(`/api/network/speed/down?s=${TEST_SECS}`, { cache: "no-store" });
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Hız testi başlatılamadı.");
+    const reader = r.body.getReader(), t0 = performance.now();
+    let bytes = 0, from = 0, rate = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      const t = performance.now();
+      if (t - t0 < WARMUP) continue;
+      if (!from) { from = t; continue; }
+      bytes += value.length;
+      if (t > from) { rate = bytes * 8 / 1000 / (t - from); show(rate); }
+    }
+    return rate;
+  }
+
+  async function measureUp(show) {
+    const seed = new Uint8Array(1 << 16); crypto.getRandomValues(seed);
+    const t0 = performance.now();
+    let size = 1 << 20, bytes = 0, ms = 0, rate = 0;
+    while (performance.now() - t0 < TEST_SECS * 1000) {
+      const body = new Blob(Array(size / seed.length).fill(seed)), t = performance.now();
+      const r = await fetch("/api/network/speed/up", { method: "POST", body });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || "Hız testi başlatılamadı.");
+      const took = performance.now() - t;
+      if (t - t0 > WARMUP || !rate) { bytes += size; ms += took; rate = bytes * 8 / 1000 / ms; show(rate); }
+      if (took < 500 && size < 32 << 20) size *= 2;   // hizli hatta istekler arasi bosluk sonucu dusurmesin
+    }
+    return rate;
+  }
+
+  const busiest = (a, b) => Math.max(0, ...b.map((c, i) => (a[i] && c[1] > a[i][1] ? Math.round(100 * (c[0] - a[i][0]) / (c[1] - a[i][1])) : 0)));
+  const rateText = (r) => `${r < 10 ? r.toFixed(1) : Math.round(r)} Mbps (${(r / 8).toFixed(1)} MB/sn)`;
+
+  window.speedTestCard = async function () {
+    const info = await getJson("/api/network/speed");
+    if (!info) return null;
+    const down = h("span", { class: "v" }, "-"), up = h("span", { class: "v" }, "-"), msg = h("p", { class: "muted small", role: "status" });
+    const btn = h("button", { class: "btn small primary", disabled: running, onclick: async () => {
+      if (running) return;
+      running = true; btn.disabled = true; down.textContent = up.textContent = "-";
+      try {
+        const a = await getJson("/api/network/speed");
+        msg.textContent = "İndirme ölçülüyor...";
+        down.textContent = rateText(await measureDown((r) => { down.textContent = rateText(r); }));
+        const b = await getJson("/api/network/speed");
+        msg.textContent = "Yükleme ölçülüyor...";
+        up.textContent = rateText(await measureUp((r) => { up.textContent = rateText(r); }));
+        const c = await getJson("/api/network/speed");
+        const load = a && b && c ? Math.max(busiest(a.cores, b.cores), busiest(b.cores, c.cores)) : 0;
+        msg.textContent = load >= 90 ? `Test sırasında bir işlemci çekirdeği %${load} doldu: sonucu hat değil, şifreli bağlantıyı işleyen sunucu işlemcisi sınırlıyor olabilir.` : "Test bitti.";
+      } catch (e) {
+        msg.textContent = e instanceof TypeError ? "Bağlantı koptu; yeniden deneyin." : e.message;
+      }
+      running = false; btn.disabled = false;
+    } }, "Testi başlat");
+    return card("Yerel hız testi",
+      row("Ölçülen yol", PATHS[info.kind] || PATHS.unknown, info.kind === "ethernet" ? "ok" : "info"),
+      h("div", { class: "kv" }, h("span", { class: "k" }, "İndirme (sunucudan bu cihaza)"), down),
+      h("div", { class: "kv" }, h("span", { class: "k" }, "Yükleme (bu cihazdan sunucuya)"), up),
+      msg, h("div", { class: "acts-row" }, btn),
+      info.cable_idle ? note("Paneli Wi-Fi adresinden açtınız: bu test kabloyu ölçmez. Kablonun hızı Kablo teşhisi kartındadır.") : null,
+      note("Bu cihaz ile sunucu arasını yaklaşık 16 saniye ölçer; internet hızınızı göstermez ve diske bir şey yazmaz."));
+  };
 })();

@@ -32,3 +32,25 @@ Object.assign(EN, {
     [/^(\d+) Mbps kurulmuş ama en uzun (\d+) (sn|dk|sa) tutunmuş\. .*$/, (m) => `${m[1]} Mbps was reached but held for at most ${m[2]} ${UNIT[m[3]]}. Both ends can do this speed; the problem is most likely a bad contact.`],
   );
 }
+
+Object.assign(EN, {
+  "Yerel hız testi": "Local speed test",
+  "Testi başlat": "Start test",
+  "Ölçülen yol": "Measured path",
+  "Kablo": "Cable",
+  "Sunucunun kendisi": "The server itself",
+  "İndirme (sunucudan bu cihaza)": "Download (server to this device)",
+  "Yükleme (bu cihazdan sunucuya)": "Upload (this device to server)",
+  "İndirme ölçülüyor...": "Measuring download...",
+  "Yükleme ölçülüyor...": "Measuring upload...",
+  "Test bitti.": "Test finished.",
+  "Bağlantı koptu; yeniden deneyin.": "The connection dropped; try again.",
+  "Hız testi başlatılamadı.": "The speed test could not start.",
+  "Başka bir hız testi sürüyor.": "Another speed test is running.",
+  "Paneli Wi-Fi adresinden açtınız: bu test kabloyu ölçmez. Kablonun hızı Kablo teşhisi kartındadır.": "You opened the panel over its Wi-Fi address, so this test does not measure the cable. The cable's speed is on the Cable diagnosis card.",
+  "Bu cihaz ile sunucu arasını yaklaşık 16 saniye ölçer; internet hızınızı göstermez ve diske bir şey yazmaz.": "Measures between this device and the server for about 16 seconds; it does not show your internet speed and writes nothing to disk.",
+});
+EN_PATTERNS.push(
+  [/^([\d.]+ Mbps) \(([\d.]+) MB\/sn\)$/, (m) => `${m[1]} (${m[2]} MB/s)`],
+  [/^Test sırasında bir işlemci çekirdeği %(\d+) doldu: .*$/, (m) => `One processor core reached ${m[1]}% during the test: the server's processor handling the encrypted connection may be the limit, not the link.`],
+);
