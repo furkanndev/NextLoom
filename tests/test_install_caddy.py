@@ -19,7 +19,8 @@ except ImportError:
 STUBS = {
     "getent": 'echo "yeni:x:1000:1000::$FAKE_HOME:/bin/bash"',
     # docker disindaki root komutlari yalnizca yutulur: test /etc'ye dokunmaz
-    "sudo": '[ "$1" = -n ] && shift; case "$1" in docker) shift; exec docker "$@";; tee) cat >/dev/null;; esac; exit 0',
+    # borudan gelen veri okunmali: okunmazsa betikteki sed ara sira SIGPIPE (141) alir ve pipefail kurulumu durdurur
+    "sudo": '[ "$1" = -n ] && shift; case "$1" in docker) shift; exec docker "$@";; tee) cat >/dev/null;; install) case " $* " in *" /dev/stdin "*) cat >/dev/null;; esac;; esac; exit 0',
     "docker": 'echo "docker $*" >> "$LOG"; exit 0',
     "systemctl": "exit 0",
     "ip": 'echo "1.1.1.1 via 10.0.0.1 dev e0 src 192.168.1.50"',
