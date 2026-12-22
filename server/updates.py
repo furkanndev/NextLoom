@@ -75,6 +75,12 @@ def register(app, core):
                 pk.append({"name": m.group(1), "version": m.group(3), "security": "-security" in m.group(2)})
         return pk
 
+    async def pending_apt() -> list[dict] | None:
+        """Haftalik ozet icin; apt yoksa None (bilinmiyor)."""
+        return await listing() if core.shutil.which("apt-get") else None
+
+    core.pending_apt = pending_apt
+
     async def api_updates(request):
         if not core.shutil.which("apt-get"):
             return F.bad("Bu sunucuda apt yok.", 404)

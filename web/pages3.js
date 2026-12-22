@@ -168,7 +168,8 @@ async function notifyCard() {
     h("label", { class: "fld" }, h("span", {}, "Panel parolası (doğrulama)"), pw), msg,
     h("div", { class: "row-gap wrap" },
       h("button", { class: "btn primary", onclick: async () => { msg.textContent = ""; const r = await postJson("/api/settings/notify", body()); if (r.ok) { toast("Kaydedildi"); pw.value = token.value = ""; } else msg.textContent = r.error || "Başarısız."; } }, "Kaydet"),
-      h("button", { class: "btn", onclick: async () => { msg.textContent = ""; const r = await postJson("/api/settings/notify/test", { password: pw.value }); if (r.error) msg.textContent = r.error; else toast(r.ok ? "Test bildirimi gönderildi" : "Gönderilemedi: " + r.info); } }, "Test gönder")));
+      h("button", { class: "btn", onclick: async () => { msg.textContent = ""; const r = await postJson("/api/settings/notify/test", { password: pw.value }); if (r.error) msg.textContent = r.error; else toast(r.ok ? "Test bildirimi gönderildi" : "Gönderilemedi: " + r.info); } }, "Test gönder"),
+      h("button", { class: "btn", onclick: async () => { msg.textContent = ""; const r = await postJson("/api/settings/notify/weekly", { password: pw.value }); if (r.ok) toast("Haftalık özet gönderildi"); else msg.textContent = r.error || "Başarısız."; } }, "Özeti şimdi gönder")));
 }
 
 /* ---------- Servis parolasi (Servisler sayfasi, "Parola" dugmesi) ---------- */

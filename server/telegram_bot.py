@@ -204,6 +204,7 @@ def register(app, core) -> None:
     async def digest_and_ssh_loop(app_):
         async def loop():
             nonlocal ssh_primed
+            last_err = None
             await asyncio.sleep(20)
             while True:
                 try:
@@ -237,27 +238,18 @@ def register(app, core) -> None:
                         wk_key = now_dt.strftime("%G-W%V")
                         st = _load_json(state_file, {})
                         if now_dt.weekday() == wday and now_dt.hour == whour and st.get("last_weekly") != wk_key:
-                            m = core.METRICS.latest or {}
-                            disk_pct = round(100 * m["disk_used"] / m["disk_total"], 1) if m.get("disk_total") else 0
-                            up_d = int((m.get("uptime") or 0) // 86400)
-                            fc = core.disk_forecast() if hasattr(core, "disk_forecast") else None
-                            fc_line = f"Disk tahmini: ~{fc['days_left']} gün kaldı" if (fc and fc.get("days_left") is not None) else "Disk dolma riski yok"
-                            alerts = await core.compute_alerts() if hasattr(core, "compute_alerts") else []
-                            msg = (
-                                f"Haftalık Özet ({wk_key})\n"
-                                f"Çalışma süresi: {up_d} gün\n"
-                                f"Disk kullanımı: %{disk_pct} ({fc_line})\n"
-                                f"Etkin uyarı sayısı: {len(alerts)}"
-                            )
                             if hasattr(core, "notify_send"):
-                                ok = await core.notify_send("Haftalık Sunucu Özeti", msg, urgent=True)
+                                ok = await core.notify_send("Haftalık Sunucu Özeti", await core.weekly_text(), urgent=True)
                                 if ok:
                                     st["last_weekly"] = wk_key
                                     _save_json(state_file, st)
                 except asyncio.CancelledError:
                     raise
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as e:  # noqa: BLE001
+                    err = (str(e) or type(e).__name__)[:150]
+                    if err != last_err:   # 45 sn'de bir ayni satir yazilmasin
+                        last_err = err
+                        core.audit_sys("bildirim.ozet_hata", err)
                 await asyncio.sleep(45)
 
         t = asyncio.create_task(loop())

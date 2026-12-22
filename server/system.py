@@ -14,6 +14,7 @@ from pathlib import Path
 from aiohttp import ClientSession, ClientTimeout, TCPConnector, WSMsgType, web
 
 import features as F
+from weekly import OutageLog
 from procparse import (
     parse_crontab_lines,
     parse_du_bytes,
@@ -56,6 +57,7 @@ class Monitors:
         self.core = core
         self.hist: dict[str, deque] = {}
         self.items: list[dict] = []
+        self.outages = OutageLog(lambda: core.DATA / "outages.json")
 
     def file(self) -> Path:
         return self.core.DATA / "monitors.json"
@@ -106,6 +108,8 @@ class Monitors:
         except Exception:  # noqa: BLE001
             ok = False
         self.hist.setdefault(m["id"], deque(maxlen=120)).append((int(t0), ok, round(ms, 1) if ms else None))
+        if m in self.items and not m.get("paused"):   # olcum surerken silinmis ya da duraklatilmis olabilir
+            self.outages.note(m["id"], m["name"], ok, int(t0))
 
     async def run_all(self):
         await asyncio.gather(*(self.check(m) for m in list(self.items) if not m.get("paused")))
@@ -174,6 +178,7 @@ def register(app, core):
             if m["id"] == b.get("id"):
                 m.update(name=name, type=typ, target=target)
                 mon.hist.pop(m["id"], None)   # hedef degisti; eski gecmis anlamsiz
+                mon.outages.close(m["id"], int(time.time()))
                 mon.save()
                 asyncio.create_task(mon.check(m))
                 audit(request, "izleme.duzenlendi", f"{name} ({typ})")
@@ -199,6 +204,7 @@ def register(app, core):
         mid = (await request.json()).get("id")
         mon.items = [m for m in mon.items if m["id"] != mid]
         mon.hist.pop(mid, None)
+        mon.outages.close(str(mid), int(time.time()))
         mon.save()
         audit(request, "izleme.silindi", str(mid))
         return web.json_response({"ok": True})
@@ -209,6 +215,8 @@ def register(app, core):
         for m in mon.items:
             if m["id"] == b.get("id"):
                 m["paused"] = bool(b.get("paused"))
+                if m["paused"]:
+                    mon.outages.close(m["id"], int(time.time()))
                 mon.save()
                 audit(request, "izleme.duraklat" if m["paused"] else "izleme.surdur", m["name"])
                 return web.json_response({"ok": True})
