@@ -1077,6 +1077,23 @@
       "Disable if running 24/7 downloads, or restrict to an empty early-morning maintenance window."
     ),
     spec(
+      "Dışa aktarma (Prometheus / Home Assistant)",
+      "Export (Prometheus / Home Assistant)",
+      CATS.set,
+      "Sunucunun anlık durumunu Prometheus metin biçiminde ve Home Assistant'ın okuyabileceği JSON olarak, salt okunur bir anahtarla verir.",
+      "Exposes the server's current status as Prometheus text and as JSON for Home Assistant, protected by a read-only key.",
+      [
+        "Grafana'da uzun dönem grafik tutar, Home Assistant'ta 'disk dolunca bildir' gibi otomasyonlar kurarsınız.",
+        "Kopyala düğmesi, anahtarı içeren hazır ayarı panoya alır.",
+      ],
+      [
+        "Keep long-term graphs in Grafana, or build automations like 'notify when the disk fills' in Home Assistant.",
+        "The Copy button puts a ready config, key included, on the clipboard.",
+      ],
+      "Anahtar sızarsa 'Anahtarı yenile'ye basın; eskisi hemen geçersiz olur.",
+      "If the key leaks, press 'Renew key'; the old one stops working at once."
+    ),
+    spec(
       "Uyarı eşikleri ve bildirimler",
       "Alert thresholds and notifications",
       CATS.set,

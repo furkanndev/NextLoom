@@ -185,7 +185,8 @@ def same_origin(request: web.Request) -> bool:
     return urlparse(origin).netloc == request.host
 
 
-PUBLIC = {"/api/ping", "/api/login", "/api/me", "/api/status-summary"}
+PUBLIC = {"/api/ping", "/api/login", "/api/me", "/api/status-summary",
+          "/api/export/prometheus", "/api/export/json"}   # disa aktarma: kendi anahtarini dogrular (export.py)
 TOTP_CHALLENGES: dict[str, tuple[str, float]] = {}
 
 
@@ -517,19 +518,30 @@ SVC_UPDATES: dict[str, dict] = {}   # konteyner adi -> {"state": available|curre
 _cache_lock = asyncio.Lock()
 
 
+async def _refresh_ps(now: float):
+    if now - _cache["ps"][0] > 3:
+        rc, out = await run("docker", "ps", "-a", "--format", "{{json .}}")
+        items = []
+        if rc == 0:
+            for line in out.splitlines():
+                try:
+                    items.append(json.loads(line))
+                except ValueError:
+                    pass
+        _cache["ps"] = (now, items)
+
+
+async def docker_ps():
+    """Yalnizca konteyner listesi: 'docker stats' (birkac saniye surer) calistirilmaz; disa aktarma icin."""
+    async with _cache_lock:
+        await _refresh_ps(time.time())
+        return _cache["ps"][1]
+
+
 async def docker_state():
     async with _cache_lock:
         now = time.time()
-        if now - _cache["ps"][0] > 3:
-            rc, out = await run("docker", "ps", "-a", "--format", "{{json .}}")
-            items = []
-            if rc == 0:
-                for line in out.splitlines():
-                    try:
-                        items.append(json.loads(line))
-                    except ValueError:
-                        pass
-            _cache["ps"] = (now, items)
+        await _refresh_ps(now)
         if now - _cache["stats"][0] > 10:
             rc, out = await run("docker", "stats", "--no-stream", "--format", "{{json .}}", timeout=25)
             stats = {}
@@ -1033,6 +1045,7 @@ def make_app():
     import backup_test
     import backup_inc
     import weekly
+    import export
     features.register(app, sys.modules[__name__])
     backups_ext.register(app, sys.modules[__name__])
     catalog.register(app, sys.modules[__name__])
@@ -1058,6 +1071,7 @@ def make_app():
     backup_inc.register(app, sys.modules[__name__])
     backup_test.register(app, sys.modules[__name__])
     weekly.register(app, sys.modules[__name__])
+    export.register(app, sys.modules[__name__])
     r.add_get("/", index)
     r.add_static("/", WEB, follow_symlinks=False)
     app.cleanup_ctx.append(sampler)

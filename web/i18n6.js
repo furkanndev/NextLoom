@@ -13,6 +13,24 @@ Object.assign(EN, {
   "Esc kapat": "Esc close",
   "Eşleşen komut yok.": "No matching command.",
   "Yeniden başlatana kadar bu servise erişilemez.": "This service will be unavailable until you start it again.",
+  "Dışa aktarma (Prometheus / Home Assistant)": "Export (Prometheus / Home Assistant)",
+  "CPU, RAM, disk, sıcaklık, ağ, konteynerler, kesinti kontrolleri, bekleyen güncellemeler ve son yedeğin sonucu salt okunur olarak dışarı verilir. Bu anahtarla hiçbir işlem yapılamaz.": "CPU, RAM, disk, temperature, network, containers, uptime checks, pending updates and the last backup result are exposed read-only. Nothing can be changed with this key.",
+  "Dışa aktarma açılsın mı?": "Turn on export?",
+  "Salt okunur bir anahtar üretilir. Anahtarı bilen, ev ağınızdan sunucunun durumunu okuyabilir.": "A read-only key is created. Anyone who knows it can read the server's status from your home network.",
+  "Anahtar": "Key",
+  "Göster": "Show",
+  "Gizle": "Hide",
+  "Anahtar kopyalandı": "Key copied",
+  "Ayar kopyalandı (anahtarla birlikte)": "Config copied (key included)",
+  "Panel kendi sertifikasını kullandığı için örneklerde sertifika doğrulaması kapalı. Yalnızca ev ağınızda ya da Tailscale üzerinden kullanın.": "The panel uses its own certificate, so the examples skip certificate checks. Use them only on your home network or over Tailscale.",
+  "Anahtarı yenile": "Renew key",
+  "Anahtar yenilensin mi?": "Renew the key?",
+  "Eski anahtarı kullanan Prometheus ve Home Assistant ayarları çalışmayı bırakır; yeni anahtarı oraya yapıştırmanız gerekir.": "Prometheus and Home Assistant setups using the old key stop working; paste the new key there.",
+  "Dışa aktarma kapatılsın mı?": "Turn off export?",
+  "Anahtar silinir; Prometheus ve Home Assistant veri alamaz.": "The key is deleted; Prometheus and Home Assistant get no data.",
+  "Dışa aktarma kapatıldı": "Export turned off",
+  "Dışa aktarma açıldı": "Export turned on",
+  "Anahtar yenilendi": "Key renewed",
   "Büyük sürüm": "Major version",
   "Sürüm notları": "Release notes",
   "Ayarlar veya veriler değişebilir; güncellemeden önce sürüm notlarını okuyun.": "Settings or data may change; read the release notes before updating.",
@@ -154,6 +172,7 @@ Object.assign(EN, {
   "Haftalık özet gönderildi": "Weekly summary sent",
   "Gönderilemedi; kanal ayarlarını 'Test gönder' ile sınayın.": "Could not send; check the channel with 'Send test'.",
 });
+EN_PATTERNS.push([/^Adresler: (\S+) ve (\S+)\. İstekte 'Authorization: Bearer <anahtar>' başlığı gerekir\.$/, (m) => `Addresses: ${m[1]} and ${m[2]}. Requests need an 'Authorization: Bearer <key>' header.`]);
 EN_PATTERNS.push([/^(.+) · sürüm notları$/, (m) => `${m[1]} · release notes`]);
 EN_PATTERNS.push([/^(\d+) kopya$/, (m) => (m[1] === "1" ? "1 copy" : `${m[1]} copies`)]);
 EN_PATTERNS.push([/^(photos|downloads) kopyalanıyor\.\.\.$/, (m) => `Copying ${m[1]}...`]);

@@ -487,7 +487,8 @@ PAGES.settings = async () => {
     card("Oturumlar", row("Açık oturum sayısı", String(info.sessions ?? "-")), ...sessionRows(info.session_list || []), h("p", { class: "muted small" }, "Oturumlar 12 saat sonra kendiliğinden kapanır. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve panel parolasını değiştirin."), rev),
     window.totpCard ? await window.totpCard() : null,
     await certCard(),
-    appearanceCard(), powerCard(), window.hwPowerCard ? await window.hwPowerCard(() => PAGES.settings()) : null, await autoUpdateCard(), await autoRebootCard(), await notifyCard()));
+    appearanceCard(), powerCard(), window.hwPowerCard ? await window.hwPowerCard(() => PAGES.settings()) : null, await autoUpdateCard(), await autoRebootCard(), await notifyCard(),
+    window.exportCard ? await window.exportCard() : null));
   makeCollapsible($("#setBody"));
 };
 
@@ -503,6 +504,7 @@ const SET_SUB = () => Object.fromEntries(Object.entries({
   "Donanım ve UPS pil koruması": T("Elektrik kesintisi, pil şarj sınırı, işlemci profili ve kapak", "Power outage protection, battery limit, CPU profile and lid"),
   "Boşta otomatik yeniden başlatma": T("Seçtiğiniz gün ve saatte, sunucu boştaysa", "On the days and time you pick, if the server is idle"),
   "Uyarı eşikleri ve bildirimler": T("Ne zaman uyarılsın, telefona bildirim gitsin mi", "When to warn and whether to notify your phone"),
+  "Dışa aktarma (Prometheus / Home Assistant)": T("Sunucu verilerini Grafana'ya veya akıllı eve aktarın", "Send server data to Grafana or your smart home"),
 }).map(([k, v]) => [tr(k), v]));   // basliklar h() ile cevrilmis olabilir
 function makeCollapsible(root) {
   const subs = SET_SUB();
