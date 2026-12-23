@@ -71,16 +71,73 @@
   }
 
   /* ---------- gosterge pencereleri ---------- */
+  // Satirdaki dugme canli pencereyi "proc" degeriyle kapatir; islem pencere disinda yapilir, sonra pencere yeniden acilir.
+  let pickedProc = null;
+  function procBtn(p) {
+    if (p.protected) return h("span", { class: "badge muted", title: "Sistemin ya da panelin çalışması için gerekli; panelden kapatılamaz." }, "korumalı");
+    const pick = () => { pickedProc = p; $("#dlg").close("proc"); };
+    return p.container
+      ? h("button", { type: "button", class: "btn small ghost danger", title: "Bu işlem bir Docker servisine ait; tek işlemi değil servisin tamamını durdurur.", onclick: pick }, "Servisi durdur")
+      : h("button", { type: "button", class: "btn small ghost danger", onclick: pick }, "Sonlandır");
+  }
+
   function procTable(procs, key) {
     const rows = procs.filter((p) => !p.kthread && (p[key] || 0) > 0).sort((a, b) => (b[key] || 0) - (a[key] || 0)).slice(0, 15);
     if (!rows.length) return h("p", { class: "muted" }, "İşlem listesi henüz hazır değil; birkaç saniye sonra yenilenir.");
     return h("div", { class: "scroll" }, h("table", { class: "mini hw-procs" },
-      h("thead", {}, h("tr", {}, h("th", {}, "İşlem adı"), h("th", {}, "Ait olduğu"), h("th", { class: "num" }, "CPU"), h("th", { class: "num" }, "Bellek"))),
+      h("thead", {}, h("tr", {}, h("th", {}, "İşlem adı"), h("th", {}, "Ait olduğu"), h("th", { class: "num" }, "CPU"), h("th", { class: "num" }, "Bellek"), h("th", {}, ""))),
       h("tbody", {}, ...rows.map((p) => h("tr", {},
         h("td", { title: p.cmd || p.name }, h("b", {}, p.name), " ", h("span", { class: "muted small" }, "#" + p.pid)),
         h("td", {}, p.label || p.user || "-"),
         h("td", { class: "num" }, `${(p.cpu || 0).toFixed(1)}%`),
-        h("td", { class: "num" }, fmtBytes(p.rss || 0)))))));
+        h("td", { class: "num" }, fmtBytes(p.rss || 0)),
+        h("td", { class: "hw-act" }, procBtn(p)))))));
+  }
+
+  async function stopContainer(p) {
+    const svcs = (await getJson("/api/services")) || [];
+    const x = svcs.find((s) => s.name === p.container) || {};
+    const label = x.label || p.container;
+    const note = (x.critical ? x.critical + " " : "") + "Servis durdurulur; istediğinizde Servisler sayfasından yeniden başlatabilirsiniz.";
+    if (!(await confirmBox(`${label} durdurulsun mu?`, note, "Durdur"))) return;
+    const r = await api(`/api/services/${encodeURIComponent(p.container)}/stop`, { method: "POST" }).catch(() => null);
+    toast(r && r.ok ? `${label} durduruldu` : "Durdurulamadı");
+  }
+
+  async function sendSignal(p, sig) {
+    const strong = sig === "kill";
+    const note = strong ? "İşlem beklemeden, hemen sonlandırılır. Açık dosyalarındaki kaydedilmemiş veriler kaybolabilir."
+      : (p.kind === "service" ? `Bu işlem bir sistem servisine (${p.label}) ait; sistem onu yeniden başlatabilir. Servisi kalıcı durdurmak için Sistem sayfasını kullanın. ` : "")
+        + "İşleme kapanma isteği gönderilir; çoğu uygulama işini bitirip kapanır.";
+    const pw = await askPassword(`${p.name} (#${p.pid}) ${strong ? "zorla sonlandırılsın mı?" : "sonlandırılsın mı?"}`, note);
+    if (!pw) return false;
+    const r = await postJson(`/api/procs/${p.pid}/signal`, { starttime: p.starttime, sig, password: pw });
+    if (!r.ok) { toast(r.error || "Sonlandırılamadı"); return false; }
+    return true;
+  }
+
+  async function procAction(p) {
+    if (p.container) { await stopContainer(p); return; }
+    if (!(await sendSignal(p, "term"))) return;
+    toast("Kapanma isteği gönderildi");
+    await new Promise((ok) => setTimeout(ok, 2500));
+    const d = await getJson(`/api/procs/${p.pid}`);
+    if (d && d.starttime === p.starttime && d.state !== "Z") {   // Z (zombi): kapanmis, yalnizca kaydi duruyor
+      if (await confirmBox(`${p.name} hâlâ çalışıyor`, "Kapanma isteğine yanıt vermedi. Zorla sonlandırmak ister misiniz?", "Zorla sonlandır")) {
+        if (await sendSignal(p, "kill")) toast("İşlem zorla sonlandırıldı");
+      }
+    } else toast(`${p.name} kapandı`);
+  }
+
+  // Canli pencereyi acar; satirdan bir islem secilirse onu yapar ve pencereyi yeniden acar.
+  async function procLoop(open) {
+    for (;;) {
+      const r = await open();
+      if (r !== "proc" || !pickedProc) return r;
+      const p = pickedProc;
+      pickedProc = null;
+      await procAction(p);
+    }
   }
 
   // Pencere acikken her 3 sn'de yeniler; pencere kapaninca (ya da baska pencere acilinca) durur.
@@ -117,7 +174,7 @@
 
   async function openCpu() {
     if (!hw) loadHw();
-    const r = await liveModal("İşlemci (CPU)", async () => {
+    const r = await procLoop(() => liveModal("İşlemci (CPU)", async () => {
       const [live, pr] = await Promise.all([getJson("/api/system/cpu-live"), getJson("/api/procs")]);
       if (!live) return [h("p", { class: "muted" }, "Veri alınamadı.")];
       const total = live.cores.length ? live.cores.reduce((a, b) => a + b, 0) / live.cores.length : 0;
@@ -136,12 +193,12 @@
         procTable(pr ? pr.procs : [], "cpu"),
         h("p", { class: "muted small" }, `İşlem yüzdeleri Görevler sayfasındaki gibi tek çekirdeğe göredir: ${live.ncpu} iş parçacıklı bu işlemcide bir işlem en çok %${live.ncpu * 100} olabilir.`),
       ];
-    }, [closeAct, tasksAct]);
+    }, [closeAct, tasksAct]));
     goTasks(r);
   }
 
   async function openMem() {
-    const r = await liveModal("Bellek (RAM)", async () => {
+    const r = await procLoop(() => liveModal("Bellek (RAM)", async () => {
       const [m, pr] = await Promise.all([getJson("/api/system/mem-live"), getJson("/api/procs")]);
       if (!m || !m.total) return [h("p", { class: "muted" }, "Veri alınamadı.")];
       const seg = (cls, v, label) => (v > 0 ? h("i", { class: cls, style: `width:${(100 * v / m.total).toFixed(2)}%`, title: `${tr(label)}: ${fmtBytes(v)}` }) : null);
@@ -160,7 +217,7 @@
         procTable(pr ? pr.procs : [], "rss"),
         h("p", { class: "muted small" }, "Önbellek, diskten okunan dosyaların kopyasıdır; bir uygulama belleğe ihtiyaç duyunca Linux onu kendiliğinden boşaltır. Asıl dikkat edilecek değer 'Kullanılabilir' ve swap kullanımıdır."),
       ];
-    }, [closeAct, tasksAct]);
+    }, [closeAct, tasksAct]));
     goTasks(r);
   }
 

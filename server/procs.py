@@ -383,6 +383,7 @@ class Collector:
                     "kind": info["kind"],
                     "key": info["key"],
                     "label": info["label"],
+                    "container": self.names.get(info["key"]) if info["kind"] == "docker" else None,   # Genel Bakis: "Servisi durdur"
                     "protected": is_protected(pid, info["name"], info["kind"], info["key"], self._panel_pids, kthread),
                     "kthread": kthread,
                     "cmd": cmd,
@@ -431,6 +432,7 @@ class Collector:
             "label": info["label"],
             "protected": info["protected"],
             "kthread": info["kthread"],
+            "state": info["state"],          # "Z": kapanmis, ust islemin toplamasini bekliyor
             "cmd": cmd,
             "threads": info["threads"],
             "nice": info["nice"],

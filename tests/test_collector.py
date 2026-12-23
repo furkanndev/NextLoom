@@ -62,6 +62,30 @@ class TestCollector(unittest.TestCase):
             g = {x["label"]: x for x in c.groups()}
             self.assertAlmostEqual(g["immich_server (Docker)"]["cpu"], 100.0)
 
+    def test_full_list_names_container(self):
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            root, cg, store = td_p / "proc", td_p / "cg", BlackboxStore(td_p / "bb")
+            make_proc(root, 4121, comm="jellyfin", cg=f"0::/system.slice/docker-{CID}.scope\n")
+            make_proc(root, 4200, comm="sshd", cg="0::/system.slice/ssh.service\n")
+            make_proc(root, 4300, comm="ffmpeg", cg="0::/system.slice/docker-" + "b" * 64 + ".scope\n")
+            c = Collector(proc_root=root, cg_root=cg, store=store, hz=100)
+            c.names = {CID: "jellyfin"}
+            by = {p["pid"]: p for p in c.full_list()}
+            self.assertEqual(by[4121]["container"], "jellyfin")
+            self.assertIsNone(by[4200]["container"])
+            self.assertIsNone(by[4300]["container"])     # adi bilinmeyen konteyner: tahmin edilmez
+
+    def test_detail_reports_zombie_state(self):
+        with tempfile.TemporaryDirectory() as td:
+            td_p = Path(td)
+            root = td_p / "proc"
+            make_proc(root, 4400, comm="olu")
+            st = root / "4400" / "stat"
+            st.write_text(st.read_text(encoding="utf-8").replace(" S ", " Z ", 1), encoding="utf-8")
+            c = Collector(proc_root=root, cg_root=td_p / "cg", store=BlackboxStore(td_p / "bb"), hz=100)
+            self.assertEqual(c.proc_detail(4400)["state"], "Z")
+
     def test_sample_tolerates_vanished_pid(self):
         with tempfile.TemporaryDirectory() as td:
             td_p = Path(td)

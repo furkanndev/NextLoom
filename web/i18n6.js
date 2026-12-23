@@ -217,3 +217,23 @@ EN_PATTERNS.push([/^Şu an (.+) taranıyor\.$/, (m) => `${m[1]} is being scanned
 EN_PATTERNS.push([/^(.+) · güvenlik taraması$/, (m) => `${m[1]} · security scan`]);
 EN_PATTERNS.push([/^İlk (\d+) açık gösteriliyor \(toplam (\d+)\)\.$/, (m) => `Showing the first ${m[1]} (${m[2]} in total).`]);
 EN_PATTERNS.push([/^(\d+) tanesinin düzeltilmiş sürümü var\. .*$/, (m) => `${m[1]} have a fixed version. These usually go away when you update the image; try 'Update image'. For the rest, wait for the maker's update.`]);
+Object.assign(EN, {
+  "korumalı": "protected",
+  "Sistemin ya da panelin çalışması için gerekli; panelden kapatılamaz.": "Needed by the system or the panel; it cannot be ended from here.",
+  "Servisi durdur": "Stop service",
+  "Bu işlem bir Docker servisine ait; tek işlemi değil servisin tamamını durdurur.": "This process belongs to a Docker service; this stops the whole service, not just the process.",
+  "Servis durdurulur; istediğinizde Servisler sayfasından yeniden başlatabilirsiniz.": "The service is stopped; you can start it again from the Services page whenever you like.",
+  "Durduruldu": "Stopped", "Durdurulamadı": "Could not stop",
+  "İşlem beklemeden, hemen sonlandırılır. Açık dosyalarındaki kaydedilmemiş veriler kaybolabilir.": "The process is ended at once without waiting. Unsaved data in its open files may be lost.",
+  "İşleme kapanma isteği gönderilir; çoğu uygulama işini bitirip kapanır.": "The process is asked to close; most programs finish their work and exit.",
+  "Sonlandırılamadı": "Could not end", "Kapanma isteği gönderildi": "Close request sent",
+  "Kapanma isteğine yanıt vermedi. Zorla sonlandırmak ister misiniz?": "It did not respond to the close request. Do you want to force it to end?",
+  "İşlem zorla sonlandırıldı": "Process force-ended",
+});
+EN_PATTERNS.push([/^(.+) durdurulsun mu\?$/, (m) => `Stop ${m[1]}?`]);
+EN_PATTERNS.push([/^(.+) durduruldu$/, (m) => `${m[1]} stopped`]);
+EN_PATTERNS.push([/^(.+) \(#(\d+)\) zorla sonlandırılsın mı\?$/, (m) => `Force-end ${m[1]} (#${m[2]})?`]);
+EN_PATTERNS.push([/^(.+) \(#(\d+)\) sonlandırılsın mı\?$/, (m) => `End ${m[1]} (#${m[2]})?`]);
+EN_PATTERNS.push([/^(.+) hâlâ çalışıyor$/, (m) => `${m[1]} is still running`]);
+EN_PATTERNS.push([/^(.+) kapandı$/, (m) => `${m[1]} has closed`]);
+EN_PATTERNS.push([/^Bu işlem bir sistem servisine \((.+)\) ait; sistem onu yeniden başlatabilir\. Servisi kalıcı durdurmak için Sistem sayfasını kullanın\. İşleme kapanma isteği gönderilir; çoğu uygulama işini bitirip kapanır\.$/, (m) => `This process belongs to a system service (${m[1]}); the system may start it again. To stop the service for good, use the System page. The process is asked to close; most programs finish their work and exit.`]);

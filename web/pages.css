@@ -172,6 +172,7 @@ dialog.wide { width: min(860px, 96vw); }
 .hw-core-t { display: flex; gap: 8px; align-items: baseline; font-size: 12px; margin-bottom: 3px; font-variant-numeric: tabular-nums; } .hw-core-t .muted { margin-left: auto; }
 .hw-procs td.num, .hw-procs th.num, .hw-modal td.num, .hw-modal th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .hw-procs td:first-child { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
+.hw-procs td.hw-act { text-align: right; white-space: nowrap; }
 .hw-stack { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: var(--panel2); } .hw-stack i { display: block; height: 100%; }
 .hw-stack .u, .hw-legend .u::before { background: var(--c1); } .hw-stack .c, .hw-legend .c::before { background: var(--c2); } .hw-stack .f, .hw-legend .f::before { background: var(--line); }
 .hw-legend { display: flex; flex-wrap: wrap; gap: 14px; } .hw-legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
