@@ -1048,6 +1048,7 @@ def make_app():
     import weekly
     import export
     import statuspage
+    import energy
     features.register(app, sys.modules[__name__])
     backups_ext.register(app, sys.modules[__name__])
     catalog.register(app, sys.modules[__name__])
@@ -1075,6 +1076,7 @@ def make_app():
     weekly.register(app, sys.modules[__name__])
     export.register(app, sys.modules[__name__])
     statuspage.register(app, sys.modules[__name__])
+    energy.register(app, sys.modules[__name__])
     r.add_get("/", index)
     r.add_static("/", WEB, follow_symlinks=False)
     app.cleanup_ctx.append(sampler)

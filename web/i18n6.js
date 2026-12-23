@@ -189,3 +189,14 @@ Object.assign(EN, {
   "Çalışma oranı, öğe sayfaya eklendiği andan itibaren hesaplanır.": "Uptime is counted from the moment an item is added to the page.",
   "Adres kopyalandı": "Address copied",
 });
+Object.assign(EN, {
+  "Güç tüketimi ve maliyet": "Power use and cost",
+  "Bu işlemcide enerji sayacı (Intel RAPL) okunamadı; tüketim ölçülemiyor.": "The CPU energy counter (Intel RAPL) could not be read, so power use cannot be measured.",
+  "Şu an": "Now", "Ölçülüyor…": "Measuring…", "Bugün": "Today", "Bu ay": "This month",
+  "Ay sonu tahmini": "End-of-month estimate", "Biraz daha ölçüm gerekiyor": "Needs a bit more data",
+  "Maliyeti görmek için aşağıya elektrik faturanızdaki kWh fiyatını girin.": "Enter the kWh price from your electricity bill below to see the cost.",
+  "Son 30 gün": "Last 30 days", "Son 30 günün günlük tüketimi": "Daily use over the last 30 days",
+  "Tahmindir: işlemci kendi sayacıyla ölçülür, ekran, disk ve kart gibi geri kalan parçalar için sabit bir taban eklenir. Prizdeki gerçek tüketimi bir priz ölçeriyle karşılaştırıp tabanı ona göre ayarlayabilirsiniz.": "This is an estimate: the CPU is measured by its own counter, and a fixed base is added for the rest (screen, disk, board). Compare with a plug-in power meter and adjust the base to match.",
+  "Taban güç (W)": "Base power (W)", "kWh fiyatı": "Price per kWh", "Para birimi": "Currency", "örn. 3,20": "e.g. 3.20",
+});
+EN_PATTERNS.push([/^İşlemci (\S+) W \+ taban (\S+) W$/, (m) => `CPU ${m[1]} W + base ${m[2]} W`]);

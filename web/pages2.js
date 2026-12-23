@@ -200,6 +200,7 @@ async function sysLoad() {
     setTimeout(sysLoad, 1500);
   };
   const hwCardNode = window.hwPowerCard ? await window.hwPowerCard(() => sysLoad()) : null;
+  const energyNode = window.energyCard ? await window.energyCard(() => sysLoad()) : null;
   const journalNode = window.journalExplorerCard ? window.journalExplorerCard() : null;
   const ord = (key, node, wide) => { if (node) { node.dataset.ord = key; if (wide) node.classList.add("wide"); } return node; };
   let grid;
@@ -214,6 +215,7 @@ async function sysLoad() {
         !ac && !bat ? h("p", { class: "muted" }, "Güç bilgisi okunamadı.") : null,
         s.scheduled ? h("p", { class: "muted small" }, "Zamanlanmış işlem var: ayrıntı Ayarlar > Güç bölümünde.") : null,
         h("p", { class: "muted small" }, "Sunucu dizüstü bilgisayar olduğu için elektrik kesilirse pille çalışmaya devam eder; pil boşalırken uyarı için Çalışma Durumu'na bir izleme ekleyebilirsiniz."))),
+      ord("energy", energyNode),
       ord("ports", card("Dinlenen portlar", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Port", "Adres", "Süreç adı", ""].map((x) => h("th", {}, x)))),
         h("tbody", {}, ...ports.map((p) => h("tr", {}, h("td", {}, p.port), h("td", {}, p.host), h("td", {}, p.proc || "-"), h("td", {}, badge(p.public ? "warn" : "ok", p.public ? "Dışa açık" : "Yalnız bu makine"))))))),
         h("p", { class: "muted small" }, "'Dışa açık' olanlar ağdaki diğer cihazlardan görülebilir. Beklemediğiniz bir port görürseniz Güvenlik sayfasına bakın."))),

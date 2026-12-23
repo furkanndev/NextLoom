@@ -460,6 +460,23 @@
       "For automatic low-battery shutdown thresholds, open Settings > Hardware & UPS protection."
     ),
     spec(
+      "Güç tüketimi ve maliyet",
+      "Power use and cost",
+      CATS.sys,
+      "Sunucunun anlık watt değerini, günlük ve aylık kWh tüketimini ve girdiğiniz fiyata göre elektrik maliyetini gösterir.",
+      "Shows the server's current wattage, daily and monthly kWh use, and the electricity cost at the price you enter.",
+      [
+        "Sunucunun ayda faturaya ne kadar eklediğini görürsünüz.",
+        "Bir servisi kapatmanın ya da güç profilini değiştirmenin etkisini grafikte izlersiniz.",
+      ],
+      [
+        "See how much the server adds to your electricity bill each month.",
+        "Watch the effect of stopping a service or changing the power profile on the chart.",
+      ],
+      "İşlemci kendi sayacıyla ölçülür; geri kalanı için taban değeri bir priz ölçerle karşılaştırıp düzeltin.",
+      "The CPU is measured by its own counter; calibrate the base for everything else against a plug-in power meter."
+    ),
+    spec(
       "Dinlenen portlar",
       "Listening ports",
       CATS.sys,

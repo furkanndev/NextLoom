@@ -61,6 +61,8 @@ def snapshot(raw: dict) -> dict:
         "backup_ok": raw.get("backup_ok"),
         "backup_age_h": round((raw.get("now", time.time()) - at) / 3600, 1) if at else None,
         "alerts": raw.get("alerts"),
+        "power_w": (raw.get("energy") or {}).get("watts"),
+        "energy_today_kwh": (raw.get("energy") or {}).get("today_kwh"),
     }
 
 
@@ -121,6 +123,9 @@ def to_prometheus(raw: dict) -> str:
     g("nextloom_backup_last_success", "Son yedekleme basarili mi (1/0).", one(raw.get("backup_ok")))
     g("nextloom_backup_last_timestamp_seconds", "En yeni yedegin zamani.", one(raw.get("backup_at")))
     g("nextloom_alerts", "Panelde acik uyari sayisi.", one(raw.get("alerts")))
+    en = raw.get("energy") or {}
+    g("nextloom_power_watts", "Tahmini guc tuketimi (islemci olcumu + sabit taban).", one(en.get("watts")))
+    g("nextloom_energy_today_kwh", "Bugun tuketilen tahmini enerji.", one(en.get("today_kwh")))
     return "\n".join(out) + "\n"
 
 
@@ -172,7 +177,8 @@ def register(app, core):
         return {"hostname": core.socket.gethostname(), "version": core.VERSION, "m": core.METRICS.latest or {}, "ps": ps,
                 "monitors": mons, "apt": apt_value(), "svc_updates": dict(core.SVC_UPDATES),
                 "backup_ok": last.get("ok") if last.get("at") else None, "backup_at": items[0]["mtime"] if items else None,
-                "alerts": alerts, "now": time.time()}
+                "alerts": alerts, "now": time.time(),
+                "energy": core.energy_now() if hasattr(core, "energy_now") else None}
 
     def authorized(request) -> bool | None:
         want = token()

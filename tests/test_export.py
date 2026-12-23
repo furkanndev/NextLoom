@@ -30,6 +30,7 @@ RAW = {
                  {"name": "Durdu", "type": "tcp", "ok": False, "ms": None, "paused": True}],
     "apt": (7, 2), "svc_updates": {"jellyfin": {"state": "available"}, "x": {"state": "current"}},
     "backup_ok": True, "backup_at": 1797900000, "alerts": 1, "now": 1797907200,
+    "energy": {"watts": 18.5, "cpu_w": 8.5, "today_kwh": 0.21},
 }
 
 
@@ -48,6 +49,7 @@ class Pure(unittest.TestCase):
         self.assertIsNone(d["monitors"]["Durdu"]["up"])          # duraklatilmis kontrol "kapali" sayilmaz
         self.assertEqual((d["updates_apt"], d["updates_security"], d["updates_containers"]), (7, 2, 1))
         self.assertEqual(d["backup_age_h"], 2.0)
+        self.assertEqual((d["power_w"], d["energy_today_kwh"]), (18.5, 0.21))
 
     def test_zero_totals_and_unknowns(self):
         raw = {**RAW, "m": {"mem_used": 0, "mem_total": 0, "disk_used": 0, "disk_total": 0, "temp": None}, "apt": None, "backup_at": None, "backup_ok": None}
@@ -60,6 +62,7 @@ class Pure(unittest.TestCase):
         self.assertNotIn("nextloom_temperature_celsius", text)
         self.assertNotIn("nextloom_updates_pending", text)
         self.assertNotIn("nextloom_backup_last_success", text)
+        self.assertNotIn("nextloom_power_watts", E.to_prometheus({**raw, "energy": None}))
 
     def test_prometheus(self):
         text = E.to_prometheus(RAW)
@@ -78,6 +81,8 @@ class Pure(unittest.TestCase):
         self.assertIn('nextloom_updates_pending{kind="apt"} 7', lines)
         self.assertIn("nextloom_backup_last_success 1", lines)
         self.assertIn("nextloom_backup_last_timestamp_seconds 1797900000", lines)
+        self.assertIn("nextloom_power_watts 18.5", lines)
+        self.assertIn("nextloom_energy_today_kwh 0.21", lines)
         self.assertIn('nextloom_info{hostname="ev",version="1.7.2"} 1', lines)
         self.assertTrue(text.endswith("\n"))
         for ln in lines:                                           # her ornegin bir HELP/TYPE satiri olmali
