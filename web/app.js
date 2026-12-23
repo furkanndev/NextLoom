@@ -39,6 +39,7 @@ async function api(path, opts = {}) {
 function banner(msg) { const b = $("#banner"); b.hidden = !msg; if (msg) b.textContent = msg; }
 
 /* ---------- modal ---------- */
+const CLOSE_VALUES = ["no", "x", "close"];   // iptal / kapat anlamindaki dugme degerleri
 function modal(title, body, actions) {
   return new Promise((res) => {
     const d = $("#dlg");
@@ -46,7 +47,15 @@ function modal(title, body, actions) {
     const b = $("#dlgBody"); b.replaceChildren(...(Array.isArray(body) ? body : [body]));
     const a = $("#dlgActions"); a.replaceChildren();
     d.onclose = () => res(d.returnValue || null);
-    for (const act of actions) a.append(h("button", { class: "btn " + (act.kind || ""), value: act.value, type: "submit", formnovalidate: true }, act.label));
+    // Yazi alaninda Enter, formdaki ilk "submit" dugmesini secer. Tek onay secenegi varsa kapatma dugmesi "submit"
+    // olmaz, Enter onaylar. Birden cok secenekte (orn. yeniden baslat / kapat) Enter eskisi gibi iptal eder.
+    const isClose = (act) => CLOSE_VALUES.includes(act.value);
+    const single = actions.filter((act) => !isClose(act)).length === 1;
+    for (const act of actions) {
+      const plain = single && isClose(act);
+      a.append(h("button", { class: "btn " + (act.kind || ""), value: act.value, type: plain ? "button" : "submit", formnovalidate: true,
+        ...(plain ? { onclick: () => d.close(act.value) } : {}) }, act.label));
+    }
     d.returnValue = ""; d.showModal();
   });
 }
