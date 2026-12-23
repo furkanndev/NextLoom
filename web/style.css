@@ -169,3 +169,5 @@ ul.f-conf { margin: 6px 0; padding-left: 20px; overflow-wrap: anywhere; }
 .energy-bar { flex:1; min-width:3px; background:var(--accent, #4f8cff); border-radius:2px 2px 0 0; opacity:.85; }
 .energy-bar.empty { background:var(--line, #888); opacity:.35; }
 .energy-cur { width:6em; }
+.scan-list { max-height: 46vh; }
+.scan-list td { white-space: nowrap; }

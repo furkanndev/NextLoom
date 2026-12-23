@@ -515,6 +515,7 @@ async def run(*cmd, timeout=20):
 
 
 _cache = {"ps": (0.0, []), "stats": (0.0, {})}
+HIDDEN_CONTAINERS = {"nextloom-trivy"}   # panelin kendi gecici konteynerleri (imgscan.RUN_NAME): servis/uyari listelerine girmez
 SVC_UPDATES: dict[str, dict] = {}   # konteyner adi -> {"state": available|current|unknown, ...}; updates.py doldurur
 _cache_lock = asyncio.Lock()
 
@@ -529,6 +530,7 @@ async def _refresh_ps(now: float):
                     items.append(json.loads(line))
                 except ValueError:
                     pass
+        items = [c for c in items if c.get("Names") not in HIDDEN_CONTAINERS]
         _cache["ps"] = (now, items)
 
 
@@ -1049,6 +1051,7 @@ def make_app():
     import export
     import statuspage
     import energy
+    import imgscan
     features.register(app, sys.modules[__name__])
     backups_ext.register(app, sys.modules[__name__])
     catalog.register(app, sys.modules[__name__])
@@ -1077,6 +1080,7 @@ def make_app():
     export.register(app, sys.modules[__name__])
     statuspage.register(app, sys.modules[__name__])
     energy.register(app, sys.modules[__name__])
+    imgscan.register(app, sys.modules[__name__])
     r.add_get("/", index)
     r.add_static("/", WEB, follow_symlinks=False)
     app.cleanup_ctx.append(sampler)

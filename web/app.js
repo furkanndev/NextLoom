@@ -493,6 +493,7 @@ function svcCard(x, i) {
       h("button", { class: "btn small ghost", disabled: missing, onclick: () => showLogs(x) }, "Loglar"),
       on && window.openContainerShell ? h("button", { class: "btn small ghost", disabled: busy, onclick: () => window.openContainerShell(x.name) }, "Kabuk") : null,
       h("button", { class: "btn small ghost", disabled: missing, onclick: () => openSvcDetails(x) }, "Detay / Ayar"),
+      window.svcScan && !missing ? h("button", { class: "btn small ghost", onclick: () => window.svcScan(x) }, "Güvenlik taraması") : null,
       x.compose ? h("button", { class: "btn small " + (x.update === "available" ? "primary" : "ghost"), disabled: busy, onclick: () => svcImageUpdate(x) }, "İmajı güncelle") : null,
       x.name !== "samba" && PAGES.svcPassword ? h("button", { class: "btn small ghost", disabled: missing, onclick: () => PAGES.svcPassword(x) }, "Parola") : null),
     x.removable ? h("div", { class: "acts danger-row" },

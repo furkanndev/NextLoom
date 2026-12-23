@@ -200,3 +200,20 @@ Object.assign(EN, {
   "Taban güç (W)": "Base power (W)", "kWh fiyatı": "Price per kWh", "Para birimi": "Currency", "örn. 3,20": "e.g. 3.20",
 });
 EN_PATTERNS.push([/^İşlemci (\S+) W \+ taban (\S+) W$/, (m) => `CPU ${m[1]} W + base ${m[2]} W`]);
+Object.assign(EN, {
+  "Güvenlik taraması": "Security scan", "Kritik": "Critical", "Yüksek": "High", "Önem": "Severity",
+  "Paket": "Package", "Kurulu": "Installed", "Düzeltildiği sürüm": "Fixed in", "Düzeltme yok": "No fix yet",
+  "Trivy ile imajdaki paketlerde bilinen güvenlik açıkları (CVE) aranır; yalnızca kritik ve yüksek önemdekiler listelenir. Tarama sunucunuzda yapılır, imaj dışarı gönderilmez.": "Trivy looks for known vulnerabilities (CVEs) in the image's packages; only critical and high ones are listed. The scan runs on your server and the image is not sent anywhere.",
+  "Taranıyor…": "Scanning…",
+  "İlk taramada açık veritabanı indirildiği için birkaç dakika sürebilir. Pencereyi kapatabilirsiniz; tarama arka planda sürer.": "The first scan downloads the vulnerability database, so it may take a few minutes. You can close this window; the scan keeps running.",
+  "Bu servisin imajı henüz taranmadı.": "This service's image has not been scanned yet.",
+  "Tarama tamamlanamadı": "The scan did not finish",
+  "Kritik veya yüksek önemde bilinen açık bulunmadı.": "No known critical or high vulnerabilities found.",
+  "Yeniden tara": "Rescan", "Tara": "Scan", "Alınamadı.": "Could not load.",
+});
+EN_PATTERNS.push([/^(\d+) kritik$/, (m) => `${m[1]} critical`]);
+EN_PATTERNS.push([/^(\d+) yüksek$/, (m) => `${m[1]} high`]);
+EN_PATTERNS.push([/^Şu an (.+) taranıyor\.$/, (m) => `${m[1]} is being scanned right now.`]);
+EN_PATTERNS.push([/^(.+) · güvenlik taraması$/, (m) => `${m[1]} · security scan`]);
+EN_PATTERNS.push([/^İlk (\d+) açık gösteriliyor \(toplam (\d+)\)\.$/, (m) => `Showing the first ${m[1]} (${m[2]} in total).`]);
+EN_PATTERNS.push([/^(\d+) tanesinin düzeltilmiş sürümü var\. .*$/, (m) => `${m[1]} have a fixed version. These usually go away when you update the image; try 'Update image'. For the rest, wait for the maker's update.`]);
