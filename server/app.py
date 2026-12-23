@@ -221,7 +221,8 @@ async def api_ping(request):
 
 
 async def api_me(request):
-    return web.json_response({"authenticated": session_ok(request), "configured": auth_configured()})
+    # surum ve derleme numarasi giris ekraninda gosterilir; oturum gerekmez
+    return web.json_response({"authenticated": session_ok(request), "configured": auth_configured(), "version": VERSION, "build": BUILD})
 
 
 async def api_login(request):

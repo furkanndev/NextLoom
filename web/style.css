@@ -32,6 +32,7 @@ input[type=search]::placeholder, input[type=text]::placeholder, input[type=passw
 .row-gap input[type=search], .row-gap input[type=time], .row-gap input[type=date] { width: auto; }
 
 .login { min-height: 100%; display: grid; place-items: center; padding: 16px; }
+.login-ver { margin-top: -4px; font-variant-numeric: tabular-nums; opacity: .7; }
 .login-card { width: min(360px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 28px; display: grid; gap: 12px; box-shadow: var(--shadow); }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 16px; } .brand .muted { font-size: 12px; }
 .ver { font-size: 11px; text-align: center; margin-bottom: 6px; opacity: .8; }

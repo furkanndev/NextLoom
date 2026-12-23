@@ -77,6 +77,8 @@ async function boot() {
   translateStatic(document.body);
   const r = await fetch("/api/me", { credentials: "same-origin" }).then((x) => x.json()).catch(() => null);
   if (!r) { showLogin("Sunucuya ulaşılamıyor."); return; }
+  const lv = $("#loginVer");
+  if (lv && r.version) { lv.textContent = "NextLoom v" + r.version + (r.build ? " build " + r.build : ""); lv.hidden = false; }
   if (!r.configured) { showLogin("Panel parolası henüz belirlenmedi. Sunucuda 'set-password' komutunu çalıştırın."); return; }
   if (!r.authenticated) { showLogin(); return; }
   enter();
