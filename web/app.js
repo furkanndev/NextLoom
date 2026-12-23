@@ -466,7 +466,7 @@ function svcCard(x, i) {
       h("div", { class: "grow" }, h("b", { class: "ell" }, x.label), h("span", { class: "muted ell" }, x.desc)),
       h("span", { class: "state" }, h("span", { class: "dot " + (on ? "on" : x.state === "restarting" ? "bad" : "off") }), busy ? "işleniyor" : on ? "çalışıyor" : missing ? "yok" : "durdu")),
     x.update === "available" ? h("div", { class: "svc-upd", title: x.compose ? "Aşağıdaki 'İmajı güncelle' düğmesiyle güncelleyebilirsiniz." : "Bu konteyner docker compose ile yönetilmediği için panelden güncellenemez." },
-      h("span", { class: "dot warn" }), "Yeni sürüm var") : null,
+      h("span", { class: "dot warn" }), "Yeni sürüm var", ...svcUpdInfo(x)) : null,
     h("div", { class: "res" }, on && x.cpu ? [h("span", {}, "CPU " + x.cpu), h("span", {}, "RAM " + (x.mem || "-")), x.net_io ? h("span", {}, tr("Ağ") + " " + x.net_io) : null] : h("span", {}, x.status),
       x.version ? h("span", { class: "svc-ver", title: x.image || "Sürüm" }, x.version) : null,
       x.port ? h("span", { class: "svc-port" }, "Port " + x.port) : null),
@@ -495,8 +495,25 @@ $("#svCheck").onclick = async () => {
   b.disabled = false; await loadServices();
   const n = document.querySelectorAll("#svcGrid .svc-upd").length; toast(n ? n + " serviste yeni sürüm var" : "Tüm servisler güncel");
 };
+function svcUpdInfo(x) {
+  const u = x.update_info; if (!u) return [];
+  return [u.to ? h("span", { class: "svc-upd-ver" }, (u.from ? u.from + " → " : "") + u.to) : null,
+    u.major ? h("span", { class: "svc-upd-tag", title: "Ayarlar veya veriler değişebilir; güncellemeden önce sürüm notlarını okuyun." }, "Büyük sürüm") : null,
+    u.repo ? h("button", { class: "btn small ghost svc-upd-notes", onclick: () => svcNotes(x) }, "Sürüm notları") : null];
+}
+async function svcNotes(x) {
+  const u = x.update_info || {};
+  const n = await getJson("/api/svcupdate/" + x.name + "/notes");
+  if (!n) { toast("Sürüm notları alınamadı"); return; }
+  const link = n.url ? h("a", { href: n.url, target: "_blank", rel: "noopener" }, n.found ? "Tümünü GitHub'da aç" : "Sürümler sayfasını aç") : null;
+  const body = n.found
+    ? [n.title && n.title.replace(/^v/, "") !== String(u.to || "").replace(/^v/, "") ? h("p", {}, h("b", {}, n.title)) : null, n.body ? h("pre", { class: "relnotes" }, n.body) : h("p", { class: "muted" }, "Bu sürüm için not yazılmamış."), link]
+    : [h("p", { class: "muted" }, n.offline ? "GitHub'a şu an ulaşılamadı." : u.to ? "Bu sürümün notu GitHub'da bulunamadı ya da saatlik sorgu sınırı doldu." : "Bu imaj sürüm bilgisi yayınlamıyor."), link];
+  await modal(x.label + (u.to ? " " + u.to : "") + " · sürüm notları", body.filter(Boolean), [{ label: "Kapat", value: "ok" }]);
+}
 async function svcImageUpdate(x) {
-  const pw = await askPassword(x.label + " güncellensin mi?", "En yeni imaj indirilir ve servis yeni sürümle yeniden başlatılır. Verileriniz korunur; birkaç dakika sürebilir."); if (!pw) return;
+  const major = x.update_info && x.update_info.major;
+  const pw = await askPassword(x.label + " güncellensin mi?", "En yeni imaj indirilir ve servis yeni sürümle yeniden başlatılır. Verileriniz korunur; birkaç dakika sürebilir." + (major ? " Büyük sürüm atlaması: ayarlar veya veriler değişebilir; önce sürüm notlarını okuyun." : "")); if (!pw) return;
   const r = await postJson("/api/svcupdate/" + x.name, { password: pw }); if (!r.ok) { toast(r.error || "Başlatılamadı"); return; }
   toast("Güncelleme başladı"); svcBusy.add(x.name); loadServices();
   for (let i = 0; i < 180; i++) { await new Promise((ok) => setTimeout(ok, 5000)); const s = await getJson("/api/svcupdate/" + x.name); if (s && s.state !== "running") { svcBusy.delete(x.name); toast(s.state === "done" ? x.label + ": güncellendi" : "Güncelleme hatası: " + (s.out || "").slice(-120)); loadServices(); return; } }

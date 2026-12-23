@@ -589,6 +589,7 @@ async def api_services(request):
             "cpu": st.get("CPUPerc"), "mem": (st.get("MemUsage") or "").split("/")[0].strip() or None,
             "net_io": st.get("NetIO"), "block_io": st.get("BlockIO"), "pids": st.get("PIDs"),
             "update": SVC_UPDATES.get(name, {}).get("state"),
+            "update_info": {k: SVC_UPDATES[name].get(k) for k in ("from", "to", "major", "repo")} if SVC_UPDATES.get(name, {}).get("state") == "available" else None,
             **svcmanage.flags(c),
             "never": isinstance(left.get(name), dict) and bool(left[name].get("never")),
             "signups": name == "vaultwarden" and name in by and svcmanage.signups_open(),

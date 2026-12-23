@@ -13,6 +13,17 @@ Object.assign(EN, {
   "Esc kapat": "Esc close",
   "Eşleşen komut yok.": "No matching command.",
   "Yeniden başlatana kadar bu servise erişilemez.": "This service will be unavailable until you start it again.",
+  "Büyük sürüm": "Major version",
+  "Sürüm notları": "Release notes",
+  "Ayarlar veya veriler değişebilir; güncellemeden önce sürüm notlarını okuyun.": "Settings or data may change; read the release notes before updating.",
+  "Sürüm notları alınamadı": "Could not load release notes",
+  "Tümünü GitHub'da aç": "Open in full on GitHub",
+  "Sürümler sayfasını aç": "Open the releases page",
+  "Bu sürüm için not yazılmamış.": "No notes were written for this release.",
+  "GitHub'a şu an ulaşılamadı.": "GitHub cannot be reached right now.",
+  "Bu sürümün notu GitHub'da bulunamadı ya da saatlik sorgu sınırı doldu.": "No notes for this release were found on GitHub, or the hourly query limit was reached.",
+  "Bu imaj sürüm bilgisi yayınlamıyor.": "This image does not publish version information.",
+  "En yeni imaj indirilir ve servis yeni sürümle yeniden başlatılır. Verileriniz korunur; birkaç dakika sürebilir. Büyük sürüm atlaması: ayarlar veya veriler değişebilir; önce sürüm notlarını okuyun.": "The newest image is downloaded and the service restarts with it. Your data is kept; this may take a few minutes. Major version jump: settings or data may change; read the release notes first.",
   "Artımlı yedek (USB disk)": "Incremental backup (USB disk)",
   "Durum": "Status",
   "Gece yedeği": "Nightly backup",
@@ -143,6 +154,7 @@ Object.assign(EN, {
   "Haftalık özet gönderildi": "Weekly summary sent",
   "Gönderilemedi; kanal ayarlarını 'Test gönder' ile sınayın.": "Could not send; check the channel with 'Send test'.",
 });
+EN_PATTERNS.push([/^(.+) · sürüm notları$/, (m) => `${m[1]} · release notes`]);
 EN_PATTERNS.push([/^(\d+) kopya$/, (m) => (m[1] === "1" ? "1 copy" : `${m[1]} copies`)]);
 EN_PATTERNS.push([/^(photos|downloads) kopyalanıyor\.\.\.$/, (m) => `Copying ${m[1]}...`]);
 EN_PATTERNS.push([/^(\d+) dosya, (\d+) veritabanı$/, (m) => `${m[1]} files, ${m[2]} databases`]);

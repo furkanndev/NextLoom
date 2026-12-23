@@ -1,13 +1,16 @@
 """NextLoom - sistem guncellemeleri (apt), konteyner imaji guncelleme ve zamanli otomatik guncelleme.
 
-Konteyner guncelleme denetimi imaji indirmez: kayit defterine (Docker Hub, ghcr.io ...) yalnizca HEAD istegi
+Konteyner guncelleme denetimi imaji indirmez: kayit defterine (Docker Hub, ghcr.io ...) once HEAD istegi
 gider ve etiketin guncel ozeti (digest), konteynerin calistirdigi imajin ozetleriyle karsilastirilir.
+Yeni surum varsa, surum notu icin yeni imajin yapilandirmasi (birkac KB) GET ile okunur; Docker Hub bunu
+girissiz cekme kotasindan sayar, bu yuzden ayni ozet icin bir kez okunur (relnotes.py).
 Otomatik guncelleme, otomatik yeniden baslatma gibi secilen gun/saatte "beklemeye" alinir ve sunucu
 bosta kalinca calisir. Konteynerler yalnizca kullanici tek tek isaretlediyse otomatik guncellenir.
 """
 import asyncio
 import datetime as dt
 import json
+import platform
 import re
 import time
 from pathlib import Path
@@ -16,6 +19,7 @@ from aiohttp import ClientSession, ClientTimeout, web
 
 import autoreboot as AR
 import features as F
+import relnotes as RN
 
 ENV = ("env", "DEBIAN_FRONTEND=noninteractive")
 CHECK_EVERY = 12 * 3600                     # sn: arka planda guncelleme denetimi sikligi
@@ -26,6 +30,7 @@ ACCEPT = ", ".join(("application/vnd.oci.image.index.v1+json", "application/vnd.
 HOST_RE = re.compile(r"^[A-Za-z0-9.-]+(:\d+)?$")
 REPO_RE = re.compile(r"^[a-z0-9]+(?:[._/-]+[a-z0-9]+)*$")
 TAG_RE = re.compile(r"^\w[\w.-]{0,127}$")
+ARCH = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64", "armv7l": "arm"}.get(platform.machine().lower(), "amd64")
 
 
 def parse_ref(ref: str):
@@ -53,6 +58,7 @@ def register(app, core):
     r = app.router
     job = {"state": "idle", "started": 0, "kind": ""}
     svc_jobs: dict[str, dict] = {}
+    label_cache: dict[str, dict] = {}       # uzak ozet -> yeni imajin etiketleri; ayni surum icin kota harcanmaz
     chk = {"running": False, "at": 0, "apt_at": 0}
     au = {"pending_since": 0, "last_fire": "", "idle_since": 0.0, "reasons": [], "running": False, "last_result": "", "last_at": 0, "notified": {}}
     au_file = core.DATA / "autoupdate.json"
@@ -222,11 +228,16 @@ def register(app, core):
                     info[n] = (iid, ref)
             ids = sorted({v[0] for v in info.values()})
             digs: dict[str, set] = {}
+            labels: dict[str, dict] = {}
             if ids:
-                rc, out = await F.sh("docker", "image", "inspect", "--format", '{{.Id}}|{{join .RepoDigests ","}}', *ids, timeout=30)
+                rc, out = await F.sh("docker", "image", "inspect", "--format", '{{.Id}}|{{join .RepoDigests ","}}|{{json .Config.Labels}}', *ids, timeout=30)
                 for ln in out.splitlines():
-                    iid, _, rd = ln.strip().partition("|")
+                    iid, rd, lab = (ln.strip().split("|", 2) + ["", ""])[:3]
                     digs[iid] = {x.rsplit("@", 1)[-1] for x in rd.split(",") if "@" in x}
+                    try:
+                        labels[iid] = json.loads(lab) or {}
+                    except ValueError:
+                        labels[iid] = {}
             refs = {n: parse_ref(ref) for n, (iid, ref) in info.items()}
             remote: dict[tuple, str | None] = {}
             sem = asyncio.Semaphore(4)
@@ -255,6 +266,28 @@ def register(app, core):
                     res[n] = {"state": "unknown", "image": ref, "why": "Kayıt defterine ulaşılamadı"}
                 else:
                     res[n] = {"state": "current" if remote[key] in local else "available", "image": ref, "remote": remote[key]}
+            # yeni surumu olanlar icin surum ve kaynak deposu, yeni imajin etiketlerinden (indirmeden)
+            avail = {refs[n] for n in names if res[n].get("state") == "available" and res[n]["remote"] not in label_cache}
+
+            async def labels_of(key, s):
+                async with sem:
+                    try:
+                        lab = await RN.remote_labels(s, *key, arch=ARCH)
+                    except Exception:  # noqa: BLE001
+                        lab = None
+                    if lab is not None:          # basarisiz okuma saklanmaz, sonraki denetimde yeniden denenir
+                        label_cache[remote[key]] = lab
+
+            if avail:
+                async with ClientSession(timeout=ClientTimeout(total=20)) as s:
+                    await asyncio.gather(*(labels_of(k, s) for k in avail))
+            for n in names:
+                if res[n].get("state") == "available":
+                    old, new = labels.get(info[n][0], {}), label_cache.get(res[n]["remote"]) or {}
+                    res[n].update(info_fields(old, new))
+            if only is None:
+                for d in set(label_cache) - {v.get("remote") for v in res.values()}:
+                    label_cache.pop(d, None)
             if only is None:
                 core.SVC_UPDATES.clear()
                 chk["at"] = int(time.time())
@@ -262,6 +295,39 @@ def register(app, core):
             await notify_new()
         finally:
             chk["running"] = False
+
+    def info_fields(old: dict, new: dict) -> dict:
+        a, b = RN.version_of(old), RN.version_of(new)
+        return {"from": a, "to": b if b != a else None, "major": RN.is_major(a, b), "repo": RN.source_repo(new) or RN.source_repo(old)}
+
+    core.update_info_fields = info_fields     # testler icin
+    core.check_containers = check_containers
+    notes_file = core.DATA / "relnotes.json"
+
+    async def api_svc_notes(request):
+        name = request.match_info["name"]
+        if not await core.known_container(name):
+            return F.bad("Geçersiz servis.")
+        v = core.SVC_UPDATES.get(name, {})
+        repo, ver = v.get("repo"), v.get("to")
+        if v.get("state") != "available" or not repo or not ver:
+            return web.json_response({"found": False, "title": "", "body": "", "url": f"https://github.com/{repo}/releases" if repo else ""})
+        cache = F.read_json(notes_file, {})
+        key, now = f"{repo}@{ver}", int(time.time())
+        hit = cache.get(key)
+        if isinstance(hit, dict) and now - int(hit.get("at", 0)) < int(hit.get("ttl", RN.NOTES_TTL)):
+            return web.json_response(hit["notes"])
+        try:
+            async with ClientSession(timeout=ClientTimeout(total=15)) as s:
+                notes = await RN.fetch_notes(s, repo, ver)
+        except Exception:  # noqa: BLE001  (ag hatasi: onbellege yazilmaz, sonra yeniden denenir)
+            return web.json_response({"found": False, "title": "", "body": "", "url": f"https://github.com/{repo}/releases", "offline": True})
+        if notes.get("limited"):             # GitHub sorgu siniri: saklanmaz, sinir kalkinca yeniden denenir
+            return web.json_response(notes)
+        cache = {k: c for k, c in cache.items() if isinstance(c, dict) and now - int(c.get("at", 0)) < int(c.get("ttl", RN.NOTES_TTL))}
+        cache[key] = {"at": now, "ttl": RN.NOTES_TTL if notes.get("found") else RN.MISS_TTL, "notes": notes}
+        F.write_json(notes_file, cache)
+        return web.json_response(notes)
 
     async def notify_new():
         """Yeni bulunan konteyner guncellemelerini (her surum icin bir kez) bildirim kanalina gonderir."""
@@ -501,3 +567,4 @@ def register(app, core):
     r.add_post("/api/updates/upgrade", api_upgrade)
     r.add_post("/api/svcupdate/{name}", api_svc_update)
     r.add_get("/api/svcupdate/{name}", api_svc_update_state)
+    r.add_get("/api/svcupdate/{name}/notes", api_svc_notes)
