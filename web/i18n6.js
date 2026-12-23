@@ -177,3 +177,15 @@ EN_PATTERNS.push([/^(.+) · sürüm notları$/, (m) => `${m[1]} · release notes
 EN_PATTERNS.push([/^(\d+) kopya$/, (m) => (m[1] === "1" ? "1 copy" : `${m[1]} copies`)]);
 EN_PATTERNS.push([/^(photos|downloads) kopyalanıyor\.\.\.$/, (m) => `Copying ${m[1]}...`]);
 EN_PATTERNS.push([/^(\d+) dosya, (\d+) veritabanı$/, (m) => `${m[1]} files, ${m[2]} databases`]);
+Object.assign(EN, {
+  "Durum sayfası": "Status page",
+  "Giriş gerektirmeyen, salt okunur bir sayfa: seçtiğiniz kontrol ve servislerin çalışıp çalışmadığını ve son 24 saat / 7 günlük çalışma oranını gösterir. Kontrol hedefleri (IP, adres) ve sürümler gösterilmez; adlar sizin yazdığınız gibi görünür. Evdekilere ‘internet mi gitti, sunucu mu?’ sorusunun cevabı için.": "A read-only page that needs no login: shows whether the checks and services you pick are running, with uptime for the last 24 hours and 7 days. Check targets (IPs, addresses) and versions are not shown; names appear as you typed them. Handy when someone at home asks 'is it the internet or the server?'.",
+  "Durum sayfası açık": "Status page on",
+  "Sayfa başlığı": "Page title",
+  "İzleme kontrolleri": "Monitoring checks",
+  "Servisler": "Services",
+  "Henüz izleme kontrolü yok.": "No monitoring checks yet.",
+  "Konteyner bulunamadı.": "No containers found.",
+  "Çalışma oranı, öğe sayfaya eklendiği andan itibaren hesaplanır.": "Uptime is counted from the moment an item is added to the page.",
+  "Adres kopyalandı": "Address copied",
+});

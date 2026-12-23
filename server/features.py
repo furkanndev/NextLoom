@@ -52,7 +52,7 @@ DB_SERVICES = {
     "open-webui": ("cache/embedding", "cache/whisper"),   # cache/image uretilen resimlerdir, yedege girer
 }
 SYSTEM_ITEMS = [Path("/etc/ufw/user.rules"), Path("/etc/ufw/user6.rules")]   # panelin ekledigi guvenlik duvari kurallari
-PANEL_FILES = ("auth.json", "totp.json", "monitors.json", "servers.json", "settings.json", "apps.json", "custom_apps.json", "domains.json", "shares.json", "folders.json", "removed.json", "nextloom-manifest.json")   # apps.json: kurulu uygulamalar + portlari
+PANEL_FILES = ("auth.json", "totp.json", "monitors.json", "servers.json", "settings.json", "apps.json", "custom_apps.json", "domains.json", "shares.json", "folders.json", "removed.json", "statuspage.json", "nextloom-manifest.json")   # apps.json: kurulu uygulamalar + portlari
 CRITICAL = ("caddy", "samba", "adguardhome")
 
 

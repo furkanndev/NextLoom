@@ -186,7 +186,7 @@ def same_origin(request: web.Request) -> bool:
 
 
 PUBLIC = {"/api/ping", "/api/login", "/api/me", "/api/status-summary",
-          "/api/export/prometheus", "/api/export/json"}   # disa aktarma: kendi anahtarini dogrular (export.py)
+          "/api/export/prometheus", "/api/export/json", "/api/status-page"}   # disa aktarma: kendi anahtarini dogrular (export.py)
 TOTP_CHALLENGES: dict[str, tuple[str, float]] = {}
 
 
@@ -1047,6 +1047,7 @@ def make_app():
     import backup_inc
     import weekly
     import export
+    import statuspage
     features.register(app, sys.modules[__name__])
     backups_ext.register(app, sys.modules[__name__])
     catalog.register(app, sys.modules[__name__])
@@ -1073,6 +1074,7 @@ def make_app():
     backup_test.register(app, sys.modules[__name__])
     weekly.register(app, sys.modules[__name__])
     export.register(app, sys.modules[__name__])
+    statuspage.register(app, sys.modules[__name__])
     r.add_get("/", index)
     r.add_static("/", WEB, follow_symlinks=False)
     app.cleanup_ctx.append(sampler)

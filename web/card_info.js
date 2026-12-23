@@ -1094,6 +1094,23 @@
       "If the key leaks, press 'Renew key'; the old one stops working at once."
     ),
     spec(
+      "Durum sayfası",
+      "Status page",
+      CATS.set,
+      "Panele giriş yapmadan açılan /status sayfasında seçtiğiniz kontrol ve servislerin durumunu gösterir.",
+      "Shows the state of the checks and services you pick on a /status page that opens without logging in.",
+      [
+        "Evdekiler bir şey çalışmadığında paneli açmadan neyin kapalı olduğunu görür.",
+        "Yalnızca ad, durum ve çalışma oranı görünür; adres ve sürüm bilgisi gizli kalır.",
+      ],
+      [
+        "Others at home can see what is down without opening the panel.",
+        "Only names, state and uptime are shown; addresses and versions stay hidden.",
+      ],
+      "Sayfa panelin adresinden açılır; ev ağı dışına açmadıysanız yalnızca evden erişilir.",
+      "The page uses the panel's address; unless you exposed it, it is reachable only from home."
+    ),
+    spec(
       "Uyarı eşikleri ve bildirimler",
       "Alert thresholds and notifications",
       CATS.set,

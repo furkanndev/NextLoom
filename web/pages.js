@@ -488,7 +488,8 @@ PAGES.settings = async () => {
     window.totpCard ? await window.totpCard() : null,
     await certCard(),
     appearanceCard(), powerCard(), window.hwPowerCard ? await window.hwPowerCard(() => PAGES.settings()) : null, await autoUpdateCard(), await autoRebootCard(), await notifyCard(),
-    window.exportCard ? await window.exportCard() : null));
+    window.exportCard ? await window.exportCard() : null,
+    window.statusPageCard ? await window.statusPageCard() : null));
   makeCollapsible($("#setBody"));
 };
 
@@ -505,6 +506,7 @@ const SET_SUB = () => Object.fromEntries(Object.entries({
   "Boşta otomatik yeniden başlatma": T("Seçtiğiniz gün ve saatte, sunucu boştaysa", "On the days and time you pick, if the server is idle"),
   "Uyarı eşikleri ve bildirimler": T("Ne zaman uyarılsın, telefona bildirim gitsin mi", "When to warn and whether to notify your phone"),
   "Dışa aktarma (Prometheus / Home Assistant)": T("Sunucu verilerini Grafana'ya veya akıllı eve aktarın", "Send server data to Grafana or your smart home"),
+  "Durum sayfası": T("Girişsiz, salt okunur çalışıyor/kapalı sayfası", "Public read-only up/down page, no login"),
 }).map(([k, v]) => [tr(k), v]));   // basliklar h() ile cevrilmis olabilir
 function makeCollapsible(root) {
   const subs = SET_SUB();
