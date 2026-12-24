@@ -1,5 +1,39 @@
 "use strict";
-/* Servis kartindan acilan pencereler: Samba ayarlari, kaldir, geri kur, varsayilana sifirla. */
+/* Servis kartindan acilan pencereler: ayarlar menusu, Samba ayarlari, kaldir, geri kur, varsayilana sifirla. */
+
+/* Ayarlar simgesindeki islemler (DOM'suz; tests/test_svc_menu.py). can: bu panelde bulunan ozellikler. */
+function svcMenuItems(x, can) {
+  const on = x.state === "running", missing = x.state === "missing", upd = x.update === "available";
+  return [
+    [can.help && { id: "help", label: "Nasıl kullanılır?", sub: T("Adım adım ilk kullanım", "First steps, one by one") },
+      x.name === "samba" && { id: "samba", label: "Samba ayarları", sub: T("Kullanıcı adı, parola, paylaşımlar", "Username, password, shares") },
+      x.name === "samba" && { id: "guide", label: "Windows'a bağla", sub: T("Hazır adres ve komut", "Ready address and command") }],
+    [x.signups && { id: "signups", label: "Üyeliği kapat", sub: T("Şu an herkes hesap açabilir", "Right now anyone can sign up"), mark: true },
+      x.compose && { id: "update", label: "İmajı güncelle", sub: upd ? T("Yeni sürüm var", "New version available") : T("En yeni sürümü indirir", "Downloads the newest version"), mark: upd },
+      !missing && { id: "details", label: "Detay / Ayar", sub: T("Bilgiler, ayar dosyası, önceki sürüme dönüş", "Information, configuration, roll back") },
+      !missing && can.password && x.name !== "samba" && { id: "password", label: "Parola", sub: T("Giriş parolasını değiştirme", "Changing the login password") }],
+    [!missing && { id: "logs", label: "Loglar", sub: T("Uygulamanın günlüğü", "The app's log") },
+      !missing && can.scan && { id: "scan", label: "Güvenlik taraması", sub: T("Bilinen açıkları arar", "Looks for known vulnerabilities") },
+      on && can.shell && { id: "shell", label: "Kabuk", sub: T("Konteynerin içinde komut satırı", "Command line inside the container") }],
+    [x.removable && x.resettable && { id: "reset", label: "Varsayılana sıfırla", sub: T("İlk kurulduğu hâle döner", "Returns it to its first-install state"), danger: true },
+      x.removable && { id: "remove", label: "Kaldır", sub: T("Verileriniz silinmez", "Your data is not deleted"), danger: true }],
+  ].map((g) => g.filter(Boolean)).filter((g) => g.length);
+}
+
+/* ---------- DOM ---------- */
+const SVC_MENU_ICON = { help: "help", samba: "set-gear", guide: "link", signups: "security", update: "updates", details: "set-gear", password: "vaultwarden", logs: "tasks", scan: "security", shell: "terminal", reset: "set-restore", remove: "set-trash" };
+const svcCan = (x) => ({ help: typeof helpFor === "function" && !!helpFor(x.name), shell: !!window.openContainerShell, scan: !!window.svcScan, password: !!PAGES.svcPassword });
+async function svcMenu(x) {
+  const run = {
+    help: () => helpGo(helpFor(x.name)), samba: () => sambaDialog(), guide: () => sambaGuide(), signups: () => svcCloseSignups(x), update: () => svcImageUpdate(x), details: () => openSvcDetails(x),
+    password: () => PAGES.svcPassword(x), logs: () => showLogs(x), scan: () => window.svcScan(x), shell: () => window.openContainerShell(x.name), reset: () => svcReset(x), remove: () => svcRemove(x),
+  };
+  let picked = null;
+  const item = (m) => h("button", { type: "button", class: "svc-mi" + (m.danger ? " danger" : m.mark ? " mark" : ""), onclick: () => { picked = m.id; $("#dlg").close("go"); } },
+    iconSvg(SVC_MENU_ICON[m.id]), h("span", {}, h("b", {}, m.label), h("small", {}, m.sub)));
+  await modal(tr(x.label) + " · " + tr("Ayarlar"), h("div", { class: "svc-menu" }, ...svcMenuItems(x, svcCan(x)).map((g) => h("div", {}, ...g.map(item)))), [{ label: "Kapat", value: "x" }]);
+  if (picked) run[picked]();
+}
 
 /* Hata olursa yazilanlar kaybolmadan pencere nedenle yeniden acilir. run() hata metni ya da "" dondurur. */
 async function formDialog(title, body, label, kind, run) {

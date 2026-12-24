@@ -71,7 +71,7 @@ Restart the browser, open the address again and log in with the panel password.
 
 ![Login page](screenshots/login.png)
 
-> Five wrong passwords lock the login for five minutes. You can turn on two-factor login later in **Settings > Two-factor authentication**.
+> Five wrong passwords lock the login for five minutes. You can turn on two-factor login later in **Settings > Account and security > Two-factor authentication**.
 
 ## 4. Read the Overview
 
@@ -115,7 +115,7 @@ Need the full picture? **Open in Tasks** shows every process, grouped by the ser
 
 1. Find an app by category or with the search box. Each card shows roughly how much memory it needs.
 2. Press **Install**. The panel creates the app's folder, starts its containers and gives it an HTTPS address through Caddy.
-3. When the card says it is running, press **Open**. The card's **How to use** button lists the first steps (for most apps: create the admin account right away).
+3. When the card says it is running, press **Open**. On the **Services** page, **How to use** under the card's settings icon lists the first steps (for most apps: create the admin account right away).
 
 Removing an app keeps its data unless you tick **Also permanently delete the app's data**.
 
@@ -138,7 +138,7 @@ Removing an app keeps its data unless you tick **Also permanently delete the app
 
 Press **Add monitor**, give it a name, pick a type and enter the target. A red bar means the target did not answer.
 
-To get alerts on your phone, open **Settings > Alert thresholds and notifications**, set the limits for disk, temperature and memory, and choose a channel: [ntfy](https://ntfy.sh), Telegram or a webhook.
+To get alerts on your phone, open **Settings > Notifications**, set the limits for disk, temperature and memory, and choose a channel: [ntfy](https://ntfy.sh), Telegram or a webhook.
 
 ![Settings](screenshots/settings.png)
 

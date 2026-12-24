@@ -456,8 +456,8 @@
         "Alerts you immediately if AC power drops or battery drains.",
         "Shows remaining battery charge cleanly in real time.",
       ],
-      "Gelişmiş UPS eşik ayarları için Ayarlar > Donanım ve UPS pil koruması bölümünü kullanabilirsiniz.",
-      "For automatic low-battery shutdown thresholds, open Settings > Hardware & UPS protection."
+      "Gelişmiş UPS eşik ayarları için Ayarlar > Güç ve bakım > UPS ve pil koruması bölümünü kullanabilirsiniz.",
+      "For automatic low-battery shutdown thresholds, open Settings > Power and upkeep > UPS and battery protection."
     ),
     spec(
       "Güç tüketimi ve maliyet",
@@ -935,7 +935,7 @@
         "Full audit trail of who changed what setting or service and from which IP.",
         "Helps detect unfamiliar device logins or unauthorized modifications quickly.",
       ],
-      "Tanımadığınız bir cihaz veya IP görürseniz Ayarlar > Oturumlar üzerinden tüm oturumları kapatıp parolanızı değiştirin.",
+      "Tanımadığınız bir cihaz veya IP görürseniz Ayarlar > Hesap ve güvenlik > Oturumlar üzerinden tüm oturumları kapatıp parolanızı değiştirin.",
       "If an unrecognized IP appears, revoke all sessions in Settings and rotate your password immediately."
     ),
 
@@ -1606,19 +1606,19 @@
   }
 
   /* ---------- Kart Tetikleyici Yerlestirme ---------- */
-  function createTrigger(compact) {
+  function createTrigger() {
     const icon = typeof iconSvg === "function"
       ? iconSvg("help", 14)
       : svgIcon("M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.6 9.4a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1.1 1-1.1 1.8 M12 17h.01");
 
     const btn = h("button", {
       type: "button",
-      class: "card-q" + (compact ? " compact" : ""),
+      class: "card-q",
       draggable: "false",
       "aria-expanded": "false",
       "aria-label": _c("Kart hakkında bilgi", "Card information"),
       title: _c("Bu kart ne iş yapar? Avantajları ve ipuçları", "What this card does, advantages & tips"),
-    }, icon, compact ? null : h("span", { class: "card-q-lbl" }, _c("Bilgi", "Info")));
+    }, icon);
 
     const stopOnly = (e) => e.stopPropagation();
     btn.addEventListener("mousedown", stopOnly);
@@ -1646,11 +1646,11 @@
     const directH3 = cardEl.querySelector(":scope > h3");
 
     if (sectHead) {
-      const btn = createTrigger(false);
+      const btn = createTrigger();
       btn.classList.add("in-sect");
       sectHead.append(btn);
     } else if (svcTop) {
-      const btn = createTrigger(true);
+      const btn = createTrigger();
       btn.classList.add("in-svc");
       if (!svcTop.querySelector(".state")) btn.classList.add("push-r");
       svcTop.append(btn);
@@ -1658,17 +1658,17 @@
       const label = cardEl.id === "fDrop"
         ? _c("Dosya tarayıcısı ve yükleme alanı", "File browser and drag-drop upload")
         : _c("Sistem ve panel etkinlik kayıtları", "System & panel audit records");
-      const btn = createTrigger(false);
+      const btn = createTrigger();
       const bar = h("div", { class: "card-files-hd" }, h("span", {}, label), btn);
       cardEl.prepend(bar);
     } else if (directRowHdr && directRowHdr.querySelector(":scope > h3")) {
-      const btn = createTrigger(false);
+      const btn = createTrigger();
       btn.classList.add("in-row");
       directRowHdr.append(btn);
     } else {
       cardEl.classList.add("has-cardq");
       if (!directH3) cardEl.classList.add("has-cardq-nohdr");
-      const btn = createTrigger(false);
+      const btn = createTrigger();
       btn.classList.add("abs");
       cardEl.append(btn);
     }

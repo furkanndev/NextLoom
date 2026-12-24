@@ -111,7 +111,7 @@ GUIDES.push(
       C("docker system df              # neler disk yiyor\ndocker builder prune -f        # derleme önbelleği\ndocker image prune -f          # etiketsiz imajlar"),
       W("'docker system prune -a --volumes' gibi her şeyi silen komutlardan kaçının; verileriniz gidebilir. Panelin Servisler sayfasındaki temizlik düğmeleri güvenli seçeneklerdir."),
       HH("Güncelleme nasıl yapılır?"),
-      P("Docker'da uygulama güncellemek imajı yeniden indirip konteyneri yeniden oluşturmaktır; verileriniz volume'da olduğu için korunur. Servisler sayfasında compose ile yönetilen servislerde 'İmajı güncelle' düğmesi de vardır. Önemli bir uygulamayı güncellemeden önce (özellikle Vaultwarden) yedek alın."),
+      P("Docker'da uygulama güncellemek imajı yeniden indirip konteyneri yeniden oluşturmaktır; verileriniz volume'da olduğu için korunur. Servisler sayfasında compose ile yönetilen servislerde kartın ayarlar simgesinde 'İmajı güncelle' de vardır. Önemli bir uygulamayı güncellemeden önce (özellikle Vaultwarden) yedek alın."),
     ] },
   { id: "linux", title: "Linux terminal temelleri", tags: "linux terminal komut cd ls nano systemctl journalctl df free apt sudo",
     blocks: [

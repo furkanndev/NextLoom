@@ -225,12 +225,10 @@
 
 /* ---------- Kart Aciklama Tetikleyicisi ve Paneli (.card-q / .card-pop) ---------- */
 .card.has-cardq { position: relative; }
-.card.has-cardq > h3, .card.has-cardq-nohdr > :first-child { padding-right: 84px; }
-.card-q { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: var(--pill, 999px); border: 1px solid var(--line); background: var(--panel2); color: var(--muted); font: inherit; font-size: 11.5px; font-weight: 600; cursor: pointer; flex: none; transition: background .15s, color .15s, border-color .15s; }
-.card-q svg { width: 14px; height: 14px; stroke-width: 2; }
-.card-q.compact { width: 26px; padding: 0; justify-content: center; }
-.card-q.abs { position: absolute; top: 12px; right: 14px; z-index: 2; }
-.card-q.in-sect { margin-left: auto; }
+.card.has-cardq > h3, .card.has-cardq-nohdr > :first-child { padding-right: 34px; }
+.card-q { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: var(--pill, 999px); border: 1px solid transparent; background: transparent; color: var(--muted); font: inherit; cursor: pointer; flex: none; transition: background .15s, color .15s, border-color .15s; }
+.card-q svg { width: 16px; height: 16px; stroke-width: 1.8; }
+.card-q.abs { position: absolute; top: 9px; right: 10px; z-index: 2; }
 .card-q.in-svc { margin-left: 2px; }
 .card-q.in-svc.push-r { margin-left: auto; }
 .card-q.in-row { margin-left: 4px; }
@@ -255,10 +253,4 @@
 .card-pop-tip { background: color-mix(in srgb, var(--accent) 9%, var(--panel2)); border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line)); border-radius: var(--radius, 8px); padding: 8px 10px; font-size: 12px; color: var(--text); margin-top: 8px; }
 .card-pop-tip span { color: var(--muted); }
 .card-pop-guide { position: sticky; bottom: -6px; margin-top: 10px; width: 100%; justify-content: center; }
-@media (max-width: 640px) {
-  .card-q-lbl { display: none; }
-  .card-q { width: 26px; padding: 0; justify-content: center; }
-  .card.has-cardq > h3, .card.has-cardq-nohdr > :first-child { padding-right: 38px; }
-  .card-q.abs { top: 10px; right: 10px; }
-}
 

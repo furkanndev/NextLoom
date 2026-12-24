@@ -262,7 +262,7 @@
         }),
         h("p", { class: "muted small" }, "Disk sağlığı (SMART), klasör boyutları ve bağlama işlemleri Sistem ve Dosyalar sayfalarındadır."),
       ];
-    }, [closeAct, { label: "Sistem sayfası", value: "system", kind: "primary" }]).then((r) => { if (r === "system") location.hash = "#system"; });
+    }, [closeAct, { label: "Sistem sayfası", value: "system", kind: "primary" }]).then((r) => { if (r === "system") { openTab("system", "disks"); location.hash = "#system"; } });
   }
 
   /* Genel Bakis gostergesinin anahtarina gore tiklama islevi (yoksa null). */

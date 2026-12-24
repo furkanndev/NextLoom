@@ -132,7 +132,6 @@ button.chip.pick.on { background: var(--accent); color: var(--accent-ink); borde
 .term-opt { font-size: 13px; color: var(--muted); margin-left: auto; }
 .svc { display: flex; flex-direction: column; gap: 10px; }
 .svc .acts { margin-top: auto; }
-.svc .acts.sub { margin-top: 0; padding-top: 8px; border-top: 1px solid var(--line); }
 .cards { align-items: stretch; }
 .cards .card, .stat, a.alert { will-change: auto; }
 #svcExtra { margin-top: 16px; }

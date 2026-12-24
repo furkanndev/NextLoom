@@ -466,6 +466,7 @@ function svcCard(x, i) {
   const on = x.state === "running", busy = svcBusy.has(x.name), missing = x.state === "missing";
   const url = svcUrl(x);
   const act = (a, label, kind) => h("button", { class: "btn small " + (kind || ""), disabled: busy || missing, onclick: () => svcAction(x, a) }, label);
+  const attn = x.update === "available" && x.compose ? "Ayarlar: yeni sürüm var" : x.signups ? "Ayarlar: üyelik herkese açık" : "";   // simgedeki nokta: bakilacak bir sey var
   if (x.state === "removed") return h("div", { class: "card svc removed", style: `--i:${i}`, draggable: "true", "data-name": x.name },
     h("div", { class: "svc-top" }, svcTile(x.name, x.label),
       h("div", { class: "grow" }, h("b", { class: "ell" }, x.label), h("span", { class: "muted ell" }, x.desc)),
@@ -476,7 +477,7 @@ function svcCard(x, i) {
     h("div", { class: "svc-top" }, svcTile(x.name, x.label),
       h("div", { class: "grow" }, h("b", { class: "ell" }, x.label), h("span", { class: "muted ell" }, x.desc)),
       h("span", { class: "state" }, h("span", { class: "dot " + (on ? "on" : x.state === "restarting" ? "bad" : "off") }), busy ? "işleniyor" : on ? "çalışıyor" : missing ? "yok" : "durdu")),
-    x.update === "available" ? h("div", { class: "svc-upd", title: x.compose ? "Aşağıdaki 'İmajı güncelle' düğmesiyle güncelleyebilirsiniz." : "Bu konteyner docker compose ile yönetilmediği için panelden güncellenemez." },
+    x.update === "available" ? h("div", { class: "svc-upd", title: x.compose ? "Ayarlar simgesindeki 'İmajı güncelle' ile güncelleyebilirsiniz." : "Bu konteyner docker compose ile yönetilmediği için panelden güncellenemez." },
       h("span", { class: "dot warn" }), "Yeni sürüm var", ...svcUpdInfo(x)) : null,
     h("div", { class: "res" }, on && x.cpu ? [h("span", {}, "CPU " + x.cpu), h("span", {}, "RAM " + (x.mem || "-")), x.net_io ? h("span", {}, tr("Ağ") + " " + x.net_io) : null] : h("span", {}, x.status),
       x.version ? h("span", { class: "svc-ver", title: x.image || "Sürüm" }, x.version) : null,
@@ -484,21 +485,8 @@ function svcCard(x, i) {
     h("div", { class: "acts" },
       url && on ? h("a", { class: "btn small primary", href: url, target: "_blank", rel: "noopener" }, "Aç") : null,
       on ? act("restart", "Yeniden başlat") : act("start", "Başlat", "primary"),
-      on ? act("stop", "Durdur", "danger") : null),
-    h("div", { class: "acts sub" },
-      typeof helpFor === "function" && helpFor(x.name) ? h("button", { class: "btn small", onclick: () => helpGo(helpFor(x.name)) }, "Nasıl kullanılır?") : null,
-      x.name === "samba" ? h("button", { class: "btn small primary", disabled: busy, onclick: () => sambaDialog() }, "Samba ayarları") : null,
-      x.name === "samba" ? h("button", { class: "btn small", onclick: () => sambaGuide() }, "Windows'a bağla") : null,
-      x.signups ? h("button", { class: "btn small primary", disabled: busy, onclick: () => svcCloseSignups(x) }, "Üyeliği kapat") : null,
-      h("button", { class: "btn small ghost", disabled: missing, onclick: () => showLogs(x) }, "Loglar"),
-      on && window.openContainerShell ? h("button", { class: "btn small ghost", disabled: busy, onclick: () => window.openContainerShell(x.name) }, "Kabuk") : null,
-      h("button", { class: "btn small ghost", disabled: missing, onclick: () => openSvcDetails(x) }, "Detay / Ayar"),
-      window.svcScan && !missing ? h("button", { class: "btn small ghost", onclick: () => window.svcScan(x) }, "Güvenlik taraması") : null,
-      x.compose ? h("button", { class: "btn small " + (x.update === "available" ? "primary" : "ghost"), disabled: busy, onclick: () => svcImageUpdate(x) }, "İmajı güncelle") : null,
-      x.name !== "samba" && PAGES.svcPassword ? h("button", { class: "btn small ghost", disabled: missing, onclick: () => PAGES.svcPassword(x) }, "Parola") : null),
-    x.removable ? h("div", { class: "acts danger-row" },
-      x.resettable ? h("button", { class: "btn small ghost", disabled: busy, onclick: () => svcReset(x) }, "Varsayılana sıfırla") : null,
-      h("button", { class: "btn small ghost danger", disabled: busy, onclick: () => svcRemove(x) }, "Kaldır")) : null);
+      on ? act("stop", "Durdur", "danger") : null,
+      svcMenuItems(x, svcCan(x)).length ? h("button", { type: "button", class: "btn small svc-gear", disabled: busy, "aria-haspopup": "dialog", "aria-label": tr(x.label) + ": " + tr("Ayarlar"), title: attn || "Ayarlar", onclick: () => svcMenu(x) }, iconSvg("set-gear"), attn ? h("span", { class: "gear-dot" }) : null) : null));
 }
 $("#svCheck").onclick = async () => {
   const r = await postJson("/api/svcupdates/check", {}); if (!r.ok) { toast(r.error || "Başarısız"); return; }

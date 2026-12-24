@@ -98,8 +98,8 @@
       tags: "bildirim bildirimler telegram bot botfather chat id sohbet kimligi ntfy webhook esik sessiz saatler haftalik ozet giris ssh notifications alerts quiet hours digest",
       blocks: [
         P(T(
-          "NextLoom; disk, sıcaklık, bellek ve Kara Kutu yavaşlama uyarılarını, yeni IP'den panel/SSH girişlerini, otomatik güncelleme sonuçlarını, UPS pil kesintilerini ve haftalık özetleri telefonunuza gönderebilir. Tüm ayarlar [[#settings|Ayarlar sayfası]]ndaki 'Uyarı eşikleri ve bildirimler' kartından yapılır ve kaydetmek/test etmek için panel parolanız sorulur.",
-          "NextLoom can send disk, temperature, memory, and Black Box slowdown alerts, new-IP panel/SSH logins, auto-update results, UPS battery events, and weekly summaries to your phone. Configure everything under 'Alert thresholds and notifications' on the [[#settings|Settings page]]; saving and testing require your panel password."
+          "NextLoom; disk, sıcaklık, bellek ve Kara Kutu yavaşlama uyarılarını, yeni IP'den panel/SSH girişlerini, otomatik güncelleme sonuçlarını, UPS pil kesintilerini ve haftalık özetleri telefonunuza gönderebilir. Tüm ayarlar [[#settings|Ayarlar sayfası]]nın Bildirimler bölümünden yapılır ve kaydetmek/test etmek için panel parolanız sorulur.",
+          "NextLoom can send disk, temperature, memory, and Black Box slowdown alerts, new-IP panel/SSH logins, auto-update results, UPS battery events, and weekly summaries to your phone. Configure everything under Notifications on the [[#settings|Settings page]]; saving and testing require your panel password."
         )),
         IMG("kBildirim", T(
           "Eşik aşılınca veya önemli bir olay oluşunca panel seçtiğiniz kanala bildirim gönderir.",
@@ -117,7 +117,7 @@
           T("@BotFather size '123456789:AAH...' biçiminde bir API Token verecektir; bunu kopyalayın ve kimseyle paylaşmayın.", "@BotFather replies with an API token like '123456789:AAH...'; copy it and keep it secret."),
           T("BotFather'ın verdiği 't.me/...' bağlantısına dokunup bota 'Start' (/start) diyerek ilk mesajı gönderin. Botu başlatmazsanız Telegram size mesaj atmasına izin vermez.", "Tap the 't.me/...' link BotFather sent and press 'Start' (/start). Telegram blocks bots from messaging you until you start them first."),
           T("Sohbet kimliğinizi (Chat ID) öğrenin: En kolay yol olarak Telegram'da '@userinfobot'a '/start' yazıp 'Id:' yanındaki KENDİ kullanıcı numaranızı alın; ya da bota mesaj attıktan sonra tarayıcıda/Terminal'de aşağıdaki Telegram API adresini açıp '\"chat\":{\"id\": ...}' sayısını kopyalayın. Önemli: Buraya botun ID'si değil, sizin kendi kullanıcı ID'niz yazılır (özel sohbette sohbet kimliği sizin kendi ID'nizdir; botlar kendine mesaj gönderemez). Grup bildirimi için botu gruba ekleyip eksi ('-100...') ile başlayan grup ID'sini alın.", "Find your Chat ID: either message '/start' to '@userinfobot' and copy YOUR OWN numeric 'Id:', or after messaging your bot open the Telegram API URL below and read '\"chat\":{\"id\": ...}'. Important: enter YOUR OWN user ID, NOT the bot's ID (in a private chat your user ID is the chat ID; bots cannot message themselves). For a group, add the bot to the group, send a message, and use the negative group ID ('-100...')."),
-          T("[[#settings|Ayarlar sayfası]] > 'Uyarı eşikleri ve bildirimler' bölümünde Bildirim kanalı olarak 'Telegram' seçin; Token ve Sohbet kimliği kutularını doldurun.", "On the [[#settings|Settings page]] > 'Alert thresholds and notifications', pick 'Telegram' and paste your Token and Chat ID."),
+          T("[[#settings|Ayarlar sayfası]] > Bildirimler > 'Nereye gönderilsin' bölümünde Bildirim kanalı olarak 'Telegram' seçin; Token ve Sohbet kimliği kutularını doldurun.", "On the [[#settings|Settings page]] > Notifications > 'Where to send', pick 'Telegram' and paste your Token and Chat ID."),
           T("İsterseniz 'İki yönlü Telegram bot komutları' kutusunu işaretleyin, panel parolanızı yazıp 'Kaydet'e, ardından 'Test gönder'e basın.", "Optionally check 'Two-way Telegram bot commands', enter your panel password, click 'Save', then click 'Send test'."),
         ]),
         C(T(
@@ -152,7 +152,7 @@
         S([
           T("Telefonunuza ntfy uygulamasını kurun (Android / iPhone) ve '+' düğmesine basın.", "Install the ntfy app on your phone (Android / iPhone) and tap '+'."),
           T("Kimsenin tahmin edemeyeceği uzun bir konu (topic) adı yazıp abone olun (örn. 'nextloom-ev-9x4k2m').", "Enter a hard-to-guess topic name and subscribe (e.g. 'nextloom-home-9x4k2m')."),
-          T("NextLoom'da Ayarlar > Uyarı eşikleri ve bildirimler altında Bildirim kanalı = 'ntfy', adres = 'https://ntfy.sh/nextloom-ev-9x4k2m' yapıp Kaydet ve Test gönder deyin.", "In NextLoom Settings > Notifications set channel = 'ntfy' and URL = 'https://ntfy.sh/nextloom-home-9x4k2m', then Save and Send test."),
+          T("NextLoom'da Ayarlar > Bildirimler altında Bildirim kanalı = 'ntfy', adres = 'https://ntfy.sh/nextloom-ev-9x4k2m' yapıp Kaydet ve Test gönder deyin.", "In NextLoom Settings > Notifications set channel = 'ntfy' and URL = 'https://ntfy.sh/nextloom-home-9x4k2m', then Save and Send test."),
         ]),
         W(T(
           "Genel ntfy.sh üzerinde konu adını bilen herkes mesajları okuyabilir. Bu yüzden konu adını mutlaka uzun ve rastgele seçin.",
@@ -203,11 +203,11 @@
       blocks: [
         ["p", "NextLoom; dizüstü ev sunucusu koruması, iki faktörlü doğrulama, şifreli yedekleme ve iki yönlü uzaktan kontrol araçlarını yerleşik olarak sunar:"],
         ["ul", [
-          "İki Faktörlü Doğrulama (2FA / TOTP): Ayarlar > İki faktörlü doğrulama bölümünden Google Authenticator/Bitwarden ile QR kod tarayıp açabilirsiniz. Üretilen tek kullanımlık kurtarma kodlarını güvenli bir yere kaydedin.",
+          "İki Faktörlü Doğrulama (2FA / TOTP): Ayarlar > Hesap ve güvenlik > İki faktörlü doğrulama bölümünden Google Authenticator/Bitwarden ile QR kod tarayıp açabilirsiniz. Üretilen tek kullanımlık kurtarma kodlarını güvenli bir yere kaydedin.",
           "Dizüstü / UPS Pil Koruması: Sistem > Donanım ve UPS pil koruması bölümünde elektrik kesilince uyarı, pil %80 şarj tavanı (pil şişmesini önler), kapak kapanınca uykuya geçmeme ve düşük pilde otomatik güvenli kapatma ayarlanabilir.",
           "Dosya Yöneticisi ve Paylaşım: Dosyalar sayfasında medya önizleme, metin dosyası düzenleme, çoklu Zip indirme, arşiv açma ve süreli/parolalı paylaşım bağlantısı (QR kodlu) bulunur. Dosya ve klasörleri fareyle bir klasörün, yol çubuğundaki bir adın ya da bir disk kutusunun üzerine sürükleyip taşıyabilir (Ctrl basılıysa kopyalayabilir), bilgisayarınızdan dosya ve klasör sürükleyip yükleyebilirsiniz ('Klasör yükle' düğmesi de var). Liste, sıkı liste ve ızgara görünümleri; ada, boyuta, tarihe ve türe göre sıralama; tür süzgeci ve gizli dosya anahtarı vardır. Shift ile aralık, Ctrl ile tek tek seçersiniz; sağ tık menüsü ile Ctrl+A, Esc, Delete, F2, Enter ve Backspace kısayolları çalışır. Aynı adlı öğe varsa üzerine yaz, atla ya da ikisini de tut seçeneği sorulur.",
-          "Konteyner Kabuğu ve Yerel Alan Adları: Servisler sayfasında çalışan herhangi bir konteynere 'Kabuk' ile bağlanabilir, 'Detay / Ayar'dan önceki imaja geri dönebilir (rollback) ve yerel .local/.ev alan adları tanımlayabilirsiniz.",
-          "İki Yönlü Telegram Botu: Ayarlar > Uyarı eşikleri ve bildirimler altında bot komutlarını açarsanız /durum, /uyarilar, /servisler, /yedekle ve /yeniden_baslat komutlarıyla Telegram'dan sunucuyu yönetebilirsiniz.",
+          "Konteyner Kabuğu ve Yerel Alan Adları: Servisler sayfasında kartın ayarlar simgesinden çalışan herhangi bir konteynere 'Kabuk' ile bağlanabilir, 'Detay / Ayar'dan önceki imaja geri dönebilir (rollback) ve yerel .local/.ev alan adları tanımlayabilirsiniz.",
+          "İki Yönlü Telegram Botu: Ayarlar > Bildirimler altında bot komutlarını açarsanız /durum, /uyarilar, /servisler, /yedekle ve /yeniden_baslat komutlarıyla Telegram'dan sunucuyu yönetebilirsiniz.",
           "Şifreli Yedekleme ve Medya Eşitleme: Yedekler sayfasından yedekleri AES-256 ile şifreleyebilir ve büyük photos/downloads klasörlerini harici USB diske rsync ile artımlı kopyalayabilirsiniz.",
         ]],
       ],
@@ -220,10 +220,10 @@
       tx: [
         "NextLoom includes built-in protection for laptop home servers, two-factor authentication, encrypted backups, and two-way remote control:",
         [
-          "Two-Factor Authentication (2FA / TOTP): Enable it in Settings > Two-factor authentication by scanning the QR code with an authenticator app. Store the generated one-time recovery codes safely.",
+          "Two-Factor Authentication (2FA / TOTP): Enable it in Settings > Account and security > Two-factor authentication by scanning the QR code with an authenticator app. Store the generated one-time recovery codes safely.",
           "Laptop / UPS Battery Protection: In System > Hardware and UPS battery protection you can configure AC-loss alerts, an 80% charge limit, lid-close ignore, and automatic safe shutdown at low battery.",
           "File Manager & Sharing: Preview media and PDFs, edit text/config files, download multiple items as Zip, extract archives, and create expiring/password-protected share links with QR codes. Drag files and folders with the mouse onto a folder, a name in the path bar or a disk box to move them (hold Ctrl to copy), and drag files and folders from your computer to upload them (there is also an 'Upload folder' button). Choose list, compact or grid view, sort by name, size, date or type, filter by type and toggle hidden files. Shift selects a range and Ctrl picks single items; the right-click menu and the Ctrl+A, Esc, Delete, F2, Enter and Backspace shortcuts work. When a name already exists you are asked to overwrite, skip or keep both.",
-          "Container Shell & Local Domains: Open a one-click shell inside running containers, roll back to the previous image in Details, and map local .local or custom domains over Caddy HTTPS.",
+          "Container Shell & Local Domains: From the card's settings icon open a shell inside running containers, roll back to the previous image in Details, and map local .local or custom domains over Caddy HTTPS.",
           "Two-Way Telegram Bot: Enable bot commands in Settings > Notifications to run /durum, /uyarilar, /servisler, /yedekle, and /yeniden_baslat directly from your authorized Telegram chat.",
           "Encrypted Backups & Media Sync: Encrypt backups with AES-256 (.tar.gz.enc) and incrementally rsync large photos/downloads folders to an external USB drive.",
         ],

@@ -237,3 +237,23 @@ EN_PATTERNS.push([/^(.+) \(#(\d+)\) sonlandırılsın mı\?$/, (m) => `End ${m[1
 EN_PATTERNS.push([/^(.+) hâlâ çalışıyor$/, (m) => `${m[1]} is still running`]);
 EN_PATTERNS.push([/^(.+) kapandı$/, (m) => `${m[1]} has closed`]);
 EN_PATTERNS.push([/^Bu işlem bir sistem servisine \((.+)\) ait; sistem onu yeniden başlatabilir\. Servisi kalıcı durdurmak için Sistem sayfasını kullanın\. İşleme kapanma isteği gönderilir; çoğu uygulama işini bitirip kapanır\.$/, (m) => `This process belongs to a system service (${m[1]}); the system may start it again. To stop the service for good, use the System page. The process is asked to close; most programs finish their work and exit.`]);
+Object.assign(EN, {
+  "Genel": "General", "Hesap ve güvenlik": "Account and security", "Güç ve bakım": "Power and upkeep", "Bağlantılar": "Connections", "Ayar sekmeleri": "Settings tabs",
+  "Bildirimler": "Notifications", "İki faktörlü doğrulama": "Two-factor authentication", "UPS ve pil koruması": "UPS and battery protection", "Otomatik yeniden başlatma": "Automatic restart", "Sunucu parolası": "Server password", "Cihaza sertifika kur": "Install certificate on device", "Dışa aktarma": "Export",
+  "Başarısız.": "Failed.", "Sunucu parolası değişsin mi?": "Change the server password?",
+  "Oturumlar 12 saat sonra kendiliğinden kapanır. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve panel parolasını değiştirin.": "Sessions end by themselves after 12 hours. If you see a device you do not know, close its session and change the panel password.",
+  "Bekliyor": "Waiting", "Koruma açık": "Protection on", "Koruma kapalı": "Protection off", "Pilde": "On battery", "AC Bağlı": "Plugged in", "Pil ve UPS ayarları →": "Battery and UPS settings →",
+  "Nereye gönderilsin": "Where to send", "Ne zaman haber verilsin": "When to notify", "Uyarı eşikleri": "Alert thresholds", "Gelişmiş: kara kutu": "Advanced: black box",
+  "Bir kanal seçerseniz uyarılar ve Kara Kutu yavaşlama teşhisleri telefonunuza gönderilir. Seçmezseniz yalnızca Genel Bakış'ta görünür.": "Pick a channel to get alerts and Black Box slowdown findings on your phone. Without one they only appear on Overview.",
+  "Değer bu sınırı aşınca Genel Bakış'ta uyarı çıkar.": "An alert appears on Overview when a value goes over its limit.",
+});
+EN_PATTERNS.push([/^Haftada (\d+) gün$/, (m) => `${m[1]} days a week`]);
+EN_PATTERNS.push([/^Pilde · %(\d+)$/, (m) => `On battery · ${m[1]}%`]);
+/* Sistem ve Yedekler sekmeleri, servis karti ayarlar penceresi */
+Object.assign(EN, {
+  "Sistem sekmeleri": "System tabs", "Yedek sekmeleri": "Backup tabs", "Diskler": "Disks", "Günlükler": "Logs", "Portlar ve işlemler": "Ports and processes",
+  "Harici kopyalar": "Off-site copies", "Geri yükleme": "Restore", "Neler yedekleniyor?": "What is backed up?",
+  "Ayarlar: yeni sürüm var": "Settings: new version available", "Ayarlar: üyelik herkese açık": "Settings: anyone can sign up",
+  "Ayarlar simgesindeki 'İmajı güncelle' ile güncelleyebilirsiniz.": "You can update it with 'Update image' under the settings icon.",
+  "Bilgisayarınıza indirdiğiniz yedeği yükleyin, ardından Yedekler sekmesindeki listede 'Tamamını geri yükle'ye basın. Kullanıcı adı farklıysa yollar otomatik çevrilir. Mevcut dosyalar silinmez, kenara taşınır.": "Upload a backup you downloaded to your computer, then press 'Restore everything' in the list on the Backups tab. If the username differs, paths are converted automatically. Existing files are not deleted; they are moved aside.",
+});

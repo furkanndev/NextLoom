@@ -125,7 +125,7 @@ const GUIDE_EN = {
     "Seeing the state", "Managing", "With Compose (in the compose folder)", "Cleaning up",
     "Avoid commands that delete everything, such as 'docker system prune -a --volumes'; your data can be lost. The cleanup buttons on the panel's Services page are the safe options.",
     "How do you update?",
-    "Updating an app in Docker means downloading the image again and recreating the container; your data is kept because it lives in a volume. The Services page also has an 'Update image' button for compose-managed services. Take a backup before updating an important app (especially Vaultwarden)."] },
+    "Updating an app in Docker means downloading the image again and recreating the container; your data is kept because it lives in a volume. The Services page also has 'Update image' under the card's settings icon for compose-managed services. Take a backup before updating an important app (especially Vaultwarden)."] },
   linux: { title: "Linux terminal basics", tags: "linux terminal command cd ls nano systemctl journalctl df free apt sudo", tx: [
     "The terminal looks scary but most everyday work is a few commands. The panel's Terminal page opens directly on the server.",
     "Moving around and files", "System state", "Services (systemd)", "Packages", "Golden rules",

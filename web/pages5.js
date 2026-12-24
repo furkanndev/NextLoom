@@ -79,22 +79,24 @@
   };
 
   /* ---------- 2. Donanim, Pil Siniri ve UPS Politikasi ---------- */
+  /* Dusuk pilde acil kapatma geri sayimi: Sistem sayfasinda ve Ayarlar'da ayni uyari; geri sayim yoksa null */
+  const upsBanner = (us, onDone) => (us && us.shutdown_in > 0
+    ? h("div", { class: "alert bad" },
+        h("span", { class: "dot bad" }),
+        h("b", {}, `Düşük pil: sunucu ${us.shutdown_in} sn içinde kapatılacak!`),
+        h("button", { class: "btn small", onclick: async () => {
+          await postJson("/api/power/ups/cancel", {});
+          toast("Acil kapatma iptal edildi");
+          if (onDone) onDone();
+        } }, "Kapatmayı iptal et"))
+    : null);
+  window.upsAlert = async (onDone) => { const hw = await getJson("/api/power/hw"); return hw ? upsBanner(hw.ups_state, onDone) : null; };
+
   window.hwPowerCard = async function (onDone) {
     const hw = await getJson("/api/power/hw");
     if (!hw) return null;
     const u = hw.ups || {};
     const us = hw.ups_state || {};
-
-    const upsBanner = us.shutdown_in > 0
-      ? h("div", { class: "alert bad" },
-          h("span", { class: "dot bad" }),
-          h("b", {}, `Düşük pil: sunucu ${us.shutdown_in} sn içinde kapatılacak!`),
-          h("button", { class: "btn small", onclick: async () => {
-            await postJson("/api/power/ups/cancel", {});
-            toast("Acil kapatma iptal edildi");
-            if (onDone) onDone();
-          } }, "Kapatmayı iptal et"))
-      : null;
 
     const upsEn = h("input", { type: "checkbox", checked: !!u.enabled });
     const warnAc = h("input", { type: "checkbox", checked: u.warn_on_ac_loss !== false });
@@ -160,8 +162,8 @@
         if (r.ok && onDone) onDone();
       } }, "Kaydet"));
 
-    return card("Donanım ve UPS pil koruması",
-      upsBanner,
+    return withStatus(card("Donanım ve UPS pil koruması",
+      upsBanner(us, onDone),
       h("div", { class: "kv" }, h("span", { class: "k" }, "Şebeke / Pil"),
         h("span", { class: "v" }, hw.ac_online === true ? "AC Bağlı" : hw.ac_online === false ? "Pilde" : "-",
           hw.battery_pct != null ? ` · %${hw.battery_pct} (${hw.battery_status || ""})` : "")),
@@ -171,7 +173,8 @@
       h("label", { class: "inline" }, "Sunucuyu güvenle kapat (pil %): ", shutPct, " bekleme (sn): ", grace),
       h("div", { class: "acts-row" }, h("button", { class: "btn small primary", onclick: saveUps }, "UPS korumasını kaydet")),
       h("hr", { class: "sep-line" }),
-      limRow, govRow, lidRow);
+      limRow, govRow, lidRow),
+      hw.ac_online === false ? setStatus("Pilde" + (hw.battery_pct != null ? ` · %${hw.battery_pct}` : ""), "warn") : u.enabled ? setStatus("Koruma açık", "ok") : setStatus("Koruma kapalı"));
   };
 
   /* ---------- 3. Docker Volume Gezgini ve Yerel Alan Adlari ---------- */
@@ -726,6 +729,8 @@
           } }, running ? "Eşitleniyor..." : "Şimdi eşitle")));
     })() : null;
 
+    if (encCard) encCard.dataset.tab = "files";
+    if (mediaCard) mediaCard.dataset.tab = "copies";
     return [encCard, mediaCard].filter(Boolean);
   };
 })();

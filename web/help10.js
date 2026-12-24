@@ -67,7 +67,7 @@ function helpFor(name) {
     L([T("Ayarlar > DNS ayarları > Üst sunucular: https://dns.quad9.net/dns-query ve https://cloudflare-dns.com/dns-query, 'Paralel istekler'. Yedek DNS: 9.9.9.9 ve 1.1.1.1.", "Settings > DNS settings > Upstreams: https://dns.quad9.net/dns-query and https://cloudflare-dns.com/dns-query, 'Parallel requests'. Fallback: 9.9.9.9 and 1.1.1.1."),
       T("Aynı sayfada hız sınırı (rate limit): 0. Önbellek: 16 MB, 'iyimser önbellek' açık.", "On the same page rate limit: 0. Cache: 16 MB, 'optimistic caching' on."),
       T("Filtreler > DNS engelleme listeleri: AdGuard DNS filter, HaGeZi Pro, TUR: turk-adlist, URLHaus. Daha fazlası site bozar.", "Filters > DNS blocklists: AdGuard DNS filter, HaGeZi Pro, TUR: turk-adlist, URLHaus. More lists tend to break sites."),
-      T("Servisler sayfasından 'Varsayılana sıfırla' derseniz bu ayarlar silinir; buradan yeniden girin. Yedekten geri yüklemede korunur.", "'Reset to default' on the Services page erases these settings; enter them again. A backup restore keeps them.")]),
+      T("Servisler sayfasında kartın ayarlar simgesinden 'Varsayılana sıfırla' derseniz bu ayarlar silinir; buradan yeniden girin. Yedekten geri yüklemede korunur.", "'Reset to default' on the Services page erases these settings; enter them again. A backup restore keeps them.")]),
     HH("Pi-hole"),
     P(T("Pi-hole aynı işi yapar ve aynı 53 numaralı portu kullanır. AdGuard varken kurmayın.", "Pi-hole does the same job on the same port 53. Do not install it alongside AdGuard.")),
     W(T("Sunucu kapanır ya da Wi-Fi'ı koparsa, DNS'i {ip} olan cihazlarda internet siteleri açılmaz. Böyle olursa cihazın ya da modemin DNS ayarını 'Otomatik' yapın. İkinci DNS olarak 1.1.1.1 eklemek interneti ayakta tutar, ama o zaman bazı reklamlar geçer.", "If the server is off or loses Wi-Fi, devices using {ip} as DNS cannot open sites. Set their DNS (or the router's) back to 'Automatic'. Adding 1.1.1.1 as a second DNS keeps the internet working, but some ads then get through.")),
@@ -106,7 +106,7 @@ function helpFor(name) {
   add("qbittorrent", T("qBittorrent: indirme merkezi", "qBittorrent: download centre"), "qbittorrent torrent indirme", [
     P(T("İndirmeleri bilgisayarınız yerine sunucu yapar; siz kapatsanız da sürer.", "The server downloads instead of your PC, even when the PC is off.")),
     P(open(18085)),
-    S([T("Kullanıcı adı çoğunlukla admin. İlk parolayı bilmiyorsanız karttaki 'Loglar'da 'temporary password' satırına bakın.", "The username is usually admin. If you do not know the first password, look for 'temporary password' in the card's 'Logs'."),
+    S([T("Kullanıcı adı çoğunlukla admin. İlk parolayı bilmiyorsanız kartın ayarlar simgesindeki 'Loglar'da 'temporary password' satırına bakın.", "The username is usually admin. If you do not know the first password, look for 'temporary password' in 'Logs' under the card's settings icon."),
       T("Girdikten sonra Araçlar > Seçenekler > WebUI'den kalıcı parola belirleyin.", "After signing in set a permanent password under Tools > Options > WebUI."),
       T("Bağlantı ya da .torrent dosyası ekleyin. İnen dosyalar Dosyalar sayfasında ve Samba sürücüsünde görünür.", "Add a link or .torrent file. Downloads appear on the Files page and the Samba drive.")]),
   ]);

@@ -161,7 +161,15 @@ async function removeApp(a) {
 }
 
 /* ---------- Sistem ---------- */
-PAGES.system = () => { sysLoad(); };
+const SYS_TABS = [
+  { id: "services", title: "Sistem servisleri", icon: "services" },
+  { id: "disks", title: "Diskler", icon: "database" },
+  { id: "power", title: "Güç", icon: "set-power" },
+  { id: "logs", title: "Günlükler", icon: "tasks" },
+  { id: "ports", title: "Portlar ve işlemler", icon: "network" },
+];
+const SYS_CARD_TAB = { units: "services", timers: "services", disks: "disks", smart: "disks", usage: "disks", power: "power", energy: "power", journal: "logs", boots: "logs", ports: "ports", top: "ports" };
+PAGES.system = () => { if (!$("#sysBody").children.length) $("#sysBody").replaceChildren(h("p", { class: "muted" }, "Yükleniyor...")); sysLoad(); };
 async function sysLoad() {
   const s = await getJson("/api/system"); if (!s) { $("#sysBody").textContent = "Veri alınamadı."; return; }
   $("#sysMeta").textContent = `${s.os} | çekirdek ${s.kernel}`;
@@ -209,22 +217,21 @@ async function sysLoad() {
     toast(r.ok ? "SMART testi başlatıldı" : (r.error || "Başlatılamadı"));
     setTimeout(sysLoad, 1500);
   };
-  const hwCardNode = window.hwPowerCard ? await window.hwPowerCard(() => sysLoad()) : null;
+  const upsNode = window.upsAlert ? await window.upsAlert(() => sysLoad()) : null;
   const energyNode = window.energyCard ? await window.energyCard(() => sysLoad()) : null;
   const journalNode = window.journalExplorerCard ? window.journalExplorerCard() : null;
-  const ord = (key, node, wide) => { if (node) { node.dataset.ord = key; if (wide) node.classList.add("wide"); } return node; };
-  let grid;
-  $("#sysBody").replaceChildren(
-    s.failed.length ? h("div", { class: "alert bad" }, h("span", { class: "dot bad" }), h("b", {}, "Başarısız systemd servisleri"), h("span", { class: "muted" }, s.failed.join(", "))) : null,
-    s.reboot_required ? h("div", { class: "alert warn" }, h("span", { class: "dot bad" }), h("b", {}, "Yeniden başlatma gerekli"), h("span", { class: "muted" }, "Güncellemeler için sunucunun yeniden başlatılması gerekiyor.")) : null,
-    grid = h("div", { class: "reorder", "data-reorder": "system" }, ...[
+  const ord = (key, node, wide) => { if (node) { node.dataset.ord = key; node.dataset.tab = SYS_CARD_TAB[key]; if (wide) node.classList.add("wide"); } return node; };
+  const grid = h("div", { class: "reorder", "data-reorder": "system" });
+  const tabs = pageTabs("system", "Sistem sekmeleri", SYS_TABS, [grid]);
+  grid.append(...[
       ord("units", card("Sistem servisleri", ...s.units.map(unitRow))),
-      ord("power", hwCardNode || card("Güç ve batarya",
+      ord("power", card("Güç ve batarya",
         ac ? row("Şebeke (AC)", ac.online ? "Bağlı" : "Bağlı değil", ac.online ? "ok" : "warn") : null,
         bat ? row("Pil", `%${bat.pct} · ${({ Charging: "Şarj oluyor", Discharging: "Boşalıyor", Full: "Dolu" })[bat.status] || bat.status}`, bat.status === "Discharging" ? "warn" : "ok") : null,
         !ac && !bat ? h("p", { class: "muted" }, "Güç bilgisi okunamadı.") : null,
-        s.scheduled ? h("p", { class: "muted small" }, "Zamanlanmış işlem var: ayrıntı Ayarlar > Güç bölümünde.") : null,
-        h("p", { class: "muted small" }, "Sunucu dizüstü bilgisayar olduğu için elektrik kesilirse pille çalışmaya devam eder; pil boşalırken uyarı için Çalışma Durumu'na bir izleme ekleyebilirsiniz."))),
+        s.scheduled ? h("p", { class: "muted small" }, "Zamanlanmış işlem var: ayrıntı Ayarlar > Güç ve bakım bölümünde.") : null,
+        bat ? h("p", { class: "muted small" }, "Sunucu dizüstü bilgisayar olduğu için elektrik kesilirse pille çalışmaya devam eder; pil boşalırken uyarı için Çalışma Durumu'na bir izleme ekleyebilirsiniz.") : null,
+        h("a", { class: "btn small", href: "#settings", onclick: () => openSetting("ups") }, "Pil ve UPS ayarları →"))),
       ord("energy", energyNode),
       ord("ports", card("Dinlenen portlar", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Port", "Adres", "Süreç adı", ""].map((x) => h("th", {}, x)))),
         h("tbody", {}, ...ports.map((p) => h("tr", {}, h("td", {}, p.port), h("td", {}, p.host), h("td", {}, p.proc || "-"), h("td", {}, badge(p.public ? "warn" : "ok", p.public ? "Dışa açık" : "Yalnız bu makine"))))))),
@@ -233,7 +240,7 @@ async function sysLoad() {
         h("a", { class: "btn small", href: "#tasks" }, "Tüm işlemler için Görevler →")), true),
       ord("disks", card("Diskler", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Bağlantı noktası", "Tür", "Boyut", "Kullanılan", "Doluluk"].map((x) => h("th", {}, x)))),
         h("tbody", {}, ...s.disks.map((d) => h("tr", {}, h("td", {}, d.mount), h("td", {}, d.type), h("td", {}, d.size), h("td", {}, d.used), h("td", {}, d.pct)))))),
-        h("p", { class: "muted small" }, "Fiziksel sürücüler: " + (s.drives.map((d) => `${d.name} ${d.size} ${d.rota ? "(mekanik)" : "(SSD)"} ${d.model}`).join("; ") || "-")))),
+        h("p", { class: "muted small" }, "Fiziksel sürücüler: " + (s.drives.map((d) => `${d.name} ${d.size} ${d.rota ? "(mekanik)" : "(SSD)"} ${d.model}`).join("; ") || "-"))), true),
       ord("smart", card("Disk sağlığı (SMART)", sm.installed
         ? (sm.drives.length ? sm.drives.map((d) => h("div", { class: "check" },
             h("div", { class: "grow" },
@@ -255,7 +262,13 @@ async function sysLoad() {
       ord("journal", journalNode, true),
       ord("boots", card("Son açılış/kapanışlar", h("pre", { class: "log small" }, s.boots.join("\n") || "-")), true),
       ord("usage", h("div", { id: "sysDiskBox" }, card("Yer kaplayanlar", h("p", { class: "muted" }, "Yükleniyor...")))),
-      ord("timers", h("div", { id: "sysTimersBox" }, card("Zamanlanmış görevler", h("p", { class: "muted" }, "Yükleniyor..."))))].filter(Boolean)));
+      ord("timers", h("div", { id: "sysTimersBox" }, card("Zamanlanmış görevler", h("p", { class: "muted" }, "Yükleniyor..."))))].filter(Boolean));
+  $("#sysBody").replaceChildren(
+    upsNode,
+    s.failed.length ? h("div", { class: "alert bad" }, h("span", { class: "dot bad" }), h("b", {}, "Başarısız systemd servisleri"), h("span", { class: "muted" }, s.failed.join(", "))) : null,
+    s.reboot_required ? h("div", { class: "alert warn" }, h("span", { class: "dot bad" }), h("b", {}, "Yeniden başlatma gerekli"), h("span", { class: "muted" }, "Güncellemeler için sunucunun yeniden başlatılması gerekiyor.")) : null,
+    tabs.bar, grid);
+  tabs.pick();
   await cardOrder.apply(grid);
   loadDiskUsage("/", false, true);
   loadTimers();

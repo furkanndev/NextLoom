@@ -128,7 +128,7 @@ function secUpdCard(s, reload) {
 }
 $("#updRefresh").onclick = async () => { const r = await postJson("/api/updates/check", {}); toast(r.ok ? "Denetleniyor" : r.error || "Başarısız"); updLoad(); };
 
-/* ---------- Bildirim ve esik ayarlari (Ayarlar sayfasina eklenir) ---------- */
+/* ---------- Bildirim ve esik ayarlari (Ayarlar > Bildirimler): dort bolum, tek istek ---------- */
 async function notifyCard() {
   const c = await getJson("/api/settings/notify") || { thresholds: {}, kind: "" };
   const th = c.thresholds;
@@ -154,22 +154,32 @@ async function notifyCard() {
     notify_login: nLogin.checked, weekly_enabled: wEn.checked, weekly_day: +wDay.value, weekly_hour: +wHour.value,
     thresholds: { disk_warn: dw.value, disk_bad: db.value, temp_warn: tw.value, temp_bad: tb.value, mem_warn: mw.value, bb_cpu_on: bcpu.value, bb_io_on: bio.value, bb_mem_avail_on: bmem.value, bb_start_after: bdur.value, bb_keep_days: bdays.value },
   });
-  return card("Uyarı eşikleri ve bildirimler",
-    h("p", { class: "muted small" }, "Eşik aşılınca Genel Bakış'ta uyarı çıkar. Bir bildirim kanalı seçerseniz aynı uyarılar ile Kara Kutu yavaşlama/OOM teşhisleri (suçlusuyla birlikte) telefonunuza gönderilir."),
-    r1, r2, r3, r4, r5, r6, r7, r8, r9, r10,
-    h("label", { class: "fld" }, h("span", {}, "Bildirim kanalı"), kind),
-    h("label", { class: "fld" }, h("span", {}, "ntfy / webhook adresi"), url), h("label", { class: "fld" }, h("span", {}, "Telegram bot token"), token), h("label", { class: "fld" }, h("span", {}, "Telegram sohbet kimliği"), chat),
-    h("label", { class: "inline" }, botEn, " İki yönlü Telegram bot komutları (/durum, /uyarilar, /servisler, /yedekle, /yeniden_baslat)"),
+  const fld = (label, input) => h("label", { class: "fld" }, h("span", {}, label), input);
+  // Yalnizca secilen kanalin alanlari gorunur; gizli alanin kayitli degeri istekte aynen gider
+  const urlFld = fld("ntfy / webhook adresi", url), tgFlds = h("div", {}, fld("Telegram bot token", token), fld("Telegram sohbet kimliği", chat),
+    h("label", { class: "inline" }, botEn, " İki yönlü Telegram bot komutları (/durum, /uyarilar, /servisler, /yedekle, /yeniden_baslat)"));
+  const sync = () => { urlFld.hidden = !["ntfy", "webhook"].includes(kind.value); tgFlds.hidden = kind.value !== "telegram"; };
+  kind.onchange = sync; sync();
+  const kinds = { ntfy: "ntfy", telegram: "Telegram", webhook: "Webhook" };
+  const send = async (path, json, done) => { msg.textContent = ""; const r = await postJson("/api/settings/notify" + path, json); if (r.error) msg.textContent = r.error; else done(r); };
+  const sub = (title) => h("h3", { class: "sub" }, title);
+  const node = card("Uyarı eşikleri ve bildirimler",
+    sub("Nereye gönderilsin"),
+    h("p", { class: "muted small" }, "Bir kanal seçerseniz uyarılar ve Kara Kutu yavaşlama teşhisleri telefonunuza gönderilir. Seçmezseniz yalnızca Genel Bakış'ta görünür."),
+    fld("Bildirim kanalı", kind), urlFld, tgFlds,
+    sub("Ne zaman haber verilsin"),
     h("label", { class: "inline" }, nLogin, " Yeni IP'den panel veya SSH girişi olduğunda anında bildir"),
-    h("div", { class: "row-gap wrap", style: "margin:6px 0;align-items:center" },
-      h("label", { class: "inline" }, qEn, " Sessiz saatler (kritik dışı uyarıları sustur)"), qStart, h("span", { class: "muted" }, "–"), qEnd),
-    h("div", { class: "row-gap wrap", style: "margin:6px 0;align-items:center" },
-      h("label", { class: "inline" }, wEn, " Haftalık özet raporu"), wDay, wHour),
-    h("label", { class: "fld" }, h("span", {}, "Panel parolası (doğrulama)"), pw), msg,
-    h("div", { class: "row-gap wrap" },
-      h("button", { class: "btn primary", onclick: async () => { msg.textContent = ""; const r = await postJson("/api/settings/notify", body()); if (r.ok) { toast("Kaydedildi"); pw.value = token.value = ""; } else msg.textContent = r.error || "Başarısız."; } }, "Kaydet"),
-      h("button", { class: "btn", onclick: async () => { msg.textContent = ""; const r = await postJson("/api/settings/notify/test", { password: pw.value }); if (r.error) msg.textContent = r.error; else toast(r.ok ? "Test bildirimi gönderildi" : "Gönderilemedi: " + r.info); } }, "Test gönder"),
-      h("button", { class: "btn", onclick: async () => { msg.textContent = ""; const r = await postJson("/api/settings/notify/weekly", { password: pw.value }); if (r.ok) toast("Haftalık özet gönderildi"); else msg.textContent = r.error || "Başarısız."; } }, "Özeti şimdi gönder")));
+    h("div", { class: "row-gap wrap" }, h("label", { class: "inline" }, qEn, " Sessiz saatler (kritik dışı uyarıları sustur)"), qStart, h("span", { class: "muted" }, "–"), qEnd),
+    h("div", { class: "row-gap wrap" }, h("label", { class: "inline" }, wEn, " Haftalık özet raporu"), wDay, wHour),
+    sub("Uyarı eşikleri"),
+    h("p", { class: "muted small" }, "Değer bu sınırı aşınca Genel Bakış'ta uyarı çıkar."), r1, r2, r3, r4, r5,
+    h("details", { class: "set-more" }, h("summary", {}, "Gelişmiş: kara kutu"), r6, r7, r8, r9, r10),
+    h("div", { class: "set-foot" }, fld("Panel parolası (doğrulama)", pw), msg,
+      h("div", { class: "row-gap wrap" },
+        h("button", { class: "btn primary", type: "button", onclick: () => send("", body(), (r) => { if (r.ok) { toast("Kaydedildi"); PAGES.settings(); } else msg.textContent = "Başarısız."; }) }, "Kaydet"),
+        h("button", { class: "btn", type: "button", onclick: () => send("/test", { password: pw.value }, (r) => toast(r.ok ? "Test bildirimi gönderildi" : "Gönderilemedi: " + r.info)) }, "Test gönder"),
+        h("button", { class: "btn", type: "button", onclick: () => send("/weekly", { password: pw.value }, (r) => { if (r.ok) toast("Haftalık özet gönderildi"); else msg.textContent = "Başarısız."; }) }, "Özeti şimdi gönder"))));
+  return withStatus(node, kinds[c.kind] ? setStatus(T(`${kinds[c.kind]} açık`, `${kinds[c.kind]} on`), "ok") : setStatus("Kapalı"));
 }
 
 /* ---------- Servis parolasi (Servisler sayfasi, "Parola" dugmesi) ---------- */

@@ -1,5 +1,5 @@
 "use strict";
-/* Ek sayfalar: uyarilar, Docker bakim, Guvenlik, Ag, Yedekler, Etkinlik, Ayarlar. Sunucu verisi yalnizca DOM dugumleri olarak yazilir. */
+/* Ek sayfalar: uyarilar, Docker bakim, Guvenlik, Ag, Yedekler, Etkinlik, Ayarlar kartlari. Sunucu verisi yalnizca DOM dugumleri olarak yazilir. */
 
 const card = (title, ...kids) => h("div", { class: "card sect" }, title ? h("h3", {}, title) : null, ...kids);
 const badge = (level, text) => h("span", { class: "badge " + level }, text);
@@ -27,7 +27,8 @@ PAGES.loadAlerts = async () => {
   const a = await getJson("/api/alerts"); if (!a) return;
   const box = $("#alerts");
   if (!a.length) { box.replaceChildren(h("div", { class: "alert ok" }, h("span", { class: "dot on" }), "Her şey yolunda görünüyor.")); return; }
-  box.replaceChildren(...a.map((x) => h(x.view ? "a" : "div", { class: "alert " + x.level, href: x.view ? "#" + x.view : null },
+  const tab = (x) => (x.view === "system" ? "disks" : x.view === "backups" ? (x.title.startsWith("Uzak") ? "copies" : "files") : null);   // uyarinin konusu olan sekme
+  box.replaceChildren(...a.map((x) => h(x.view ? "a" : "div", { class: "alert " + x.level, href: x.view ? "#" + x.view : null, ...(tab(x) ? { onclick: () => openTab(x.view, tab(x)) } : {}) },
     h("span", { class: "dot " + (x.level === "bad" ? "bad" : "warn") }), h("b", {}, x.title), x.detail ? h("span", { class: "muted" }, x.detail) : null)));
 };
 
@@ -181,6 +182,7 @@ PAGES.__secRefresh = () => secLoad(true);
 /* ---------- Ag ---------- */
 PAGES.network = () => { netLoad(); };
 async function netLoad() {
+  if (!$("#netBody").children.length) $("#netBody").replaceChildren(h("p", { class: "muted" }, "Yükleniyor..."));
   const n = await getJson("/api/network"); if (!n) { $("#netBody").textContent = "Veri alınamadı."; return; }
   const p = n.ping, w = n.wifi, ev = n.wifi_events;
   const wifiBad = ev.counts.beacon_loss + ev.counts.disconnect;
@@ -221,13 +223,25 @@ async function netLoad() {
 }
 
 /* ---------- Yedekler ---------- */
+const BK_TABS = [
+  { id: "files", title: "Yedekler", icon: "backups" },
+  { id: "copies", title: "Harici kopyalar", icon: "copy" },
+  { id: "restore", title: "Geri yükleme", icon: "set-restore" },
+  { id: "scope", title: "Neler yedekleniyor?", icon: "files" },
+];
+const bkIn = (tab, node, wide) => { if (node) { node.dataset.tab = tab; if (wide) node.classList.add("wide"); } return node; };
+let bkTabs = null;
 PAGES.backups = () => {
-  $("#bkBody").replaceChildren(h("div", { id: "bkMain" }), h("div", { id: "bkExtra" }));
+  // bkMain 4 sn'de bir yenilenir; bkExtra'daki formlara yazilanlar silinmesin diye ayri durur
+  const main = h("div", { id: "bkMain", class: "reorder" }, h("p", { class: "muted" }, "Yükleniyor...")), extra = h("div", { id: "bkExtra", class: "reorder" });
+  bkTabs = pageTabs("backups", "Yedek sekmeleri", BK_TABS, [main, extra]);
+  $("#bkBody").replaceChildren(h("div", { id: "bkAlerts" }), bkTabs.bar, main, extra);
+  bkTabs.pick();
   every(bkLoad, 4000);
   if (window.bkEncryptionAndMediaCards) {
     window.bkEncryptionAndMediaCards().then((cards) => {
       const ex = $("#bkExtra");
-      if (ex && cards && cards.length) ex.replaceChildren(h("div", { class: "grid2", style: "margin-top:12px" }, ...cards));
+      if (ex && cards && cards.length) { ex.replaceChildren(...cards); bkTabs.apply(); }
     });
   }
 };
@@ -235,8 +249,7 @@ const bkItem = (a) => h("li", {}, h("b", {}, a.name), h("span", { class: "muted 
   a.skipped.length ? h("div", { class: "muted small" }, h("span", {}, "Yedeğe girmeyen:"), " " + a.skipped.join(", ")) : null);
 async function bkLoad() {
   const b = await getJson("/api/backups"); if (!b) return;
-  const target = $("#bkMain") || $("#bkBody");
-  const mig = await getJson("/api/backups/migrate/status") || { state: "none" };
+    const mig = await getJson("/api/backups/migrate/status") || { state: "none" };
   const trial = await getJson("/api/backups/test");
   const inc = await getJson("/api/backups/inc");
   const running = b.job.state === "running";
@@ -245,33 +258,36 @@ async function bkLoad() {
   const ret = h("select", { onchange: async (e) => { await postJson("/api/backups/settings", { retention: +e.target.value }); toast("Kaydedildi"); } },
     ...[3, 7, 14, 30].map((n) => h("option", { value: n, selected: n === b.retention }, n + " yedek")));
   const auto = h("input", { type: "checkbox", checked: b.auto_backup, onchange: async (e) => { await postJson("/api/backups/settings", { auto_backup: e.target.checked }); toast(e.target.checked ? "Otomatik yedek açıldı" : "Otomatik yedek kapatıldı"); } });
-  target.replaceChildren(
+  if (!$("#bkMain")) return;
+  $("#bkAlerts").replaceChildren(
     b.job.state === "error" ? h("div", { class: "alert bad" }, h("span", { class: "dot bad" }), h("b", {}, "Son yedek başarısız"), h("span", { class: "muted" }, b.job.error)) : null,
-    card("Zamanlama", h("label", { class: "inline" }, auto, " Otomatik yedekle, her gece saat "), h("select", { "aria-label": "Yedek saati", onchange: async (e) => { const r = await postJson("/api/backups/settings", { auto_hour: +e.target.value }); toast(r.ok ? "Kaydedildi" : r.error || "Başarısız"); } }, ...Array.from({ length: 24 }, (_, i) => h("option", { value: i, selected: i === b.auto_hour }, String(i).padStart(2, "0") + ":00"))),
+    (b.job.warnings || []).length ? h("div", { class: "alert warn" }, h("span", { class: "dot warn" }), h("b", {}, "Son yedek uyarıları"), ...b.job.warnings.map((w) => h("span", { class: "muted" }, w))) : null);
+  $("#bkMain").replaceChildren(
+    bkIn("files", card("Zamanlama", h("div", { class: "row-gap wrap" }, h("label", { class: "inline" }, auto, " Otomatik yedekle, her gece saat "), h("select", { "aria-label": "Yedek saati", onchange: async (e) => { const r = await postJson("/api/backups/settings", { auto_hour: +e.target.value }); toast(r.ok ? "Kaydedildi" : r.error || "Başarısız"); } }, ...Array.from({ length: 24 }, (_, i) => h("option", { value: i, selected: i === b.auto_hour }, String(i).padStart(2, "0") + ":00")))),
       h("label", { class: "inline" }, "Saklanacak yedek sayısı: ", ret),
-      h("p", { class: "muted small" }, "Yedekler " + b.dir + " klasöründe tutulur (yalnızca sizin kullanıcınız okuyabilir). Bu klasör sunucunun diskindedir; sunucu bozulursa kaybolur. Önemli yedekleri düzenli olarak indirip başka yere saklayın.")),
-    card("Yedek dosyaları", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Ad", "Boyut", "Tarih", ""].map((x) => h("th", {}, x)))),
+      h("p", { class: "muted small" }, "Yedekler " + b.dir + " klasöründe tutulur (yalnızca sizin kullanıcınız okuyabilir). Bu klasör sunucunun diskindedir; sunucu bozulursa kaybolur. Önemli yedekleri düzenli olarak indirip başka yere saklayın."))),
+    bkIn("files", card("Yedek dosyaları", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Ad", "Boyut", "Tarih", ""].map((x) => h("th", {}, x)))),
       h("tbody", {}, ...(b.items.length ? b.items.map((it) => h("tr", {}, h("td", {}, it.name, it.name.endsWith(".enc") ? [" ", badge("ok", "şifreli")] : null), h("td", {}, fmtSize(it.size)), h("td", {}, fmtTime(it.mtime)),
         h("td", { class: "acts" },
           h("button", { class: "btn small ghost", onclick: () => bkInspect(it.name) }, "İçerik / Geri yükle"), " ",
           it.name.endsWith(".enc") ? null : [h("button", { class: "btn small ghost", onclick: () => bkMigrate(it.name) }, "Tamamını geri yükle"), " "],
           h("button", { class: "btn small", onclick: () => bkDownload(it.name) }, "İndir"), " ",
-          h("button", { class: "btn small danger", onclick: () => bkDelete(it.name) }, "Sil")))) : [h("tr", {}, h("td", { colspan: 4, class: "muted" }, "Henüz yedek yok."))]))))),
-    trial && window.backupTestCard ? window.backupTestCard(trial) : null,
-    inc && window.backupIncCard ? window.backupIncCard(inc) : null,
-    bkMoveCard(mig),
-    bkRemoteCard(b),
-    (b.job.warnings || []).length ? h("div", { class: "alert warn" }, h("span", { class: "dot warn" }), h("b", {}, "Son yedek uyarıları"), ...b.job.warnings.map((w) => h("span", { class: "muted" }, w))) : null,
-    card("Bu yedekte neler var?",
+          h("button", { class: "btn small danger", onclick: () => bkDelete(it.name) }, "Sil")))) : [h("tr", {}, h("td", { colspan: 4, class: "muted" }, "Henüz yedek yok."))]))))), true),
+    bkIn("copies", bkRemoteCard(b)),
+    bkIn("copies", inc && window.backupIncCard ? window.backupIncCard(inc) : null),
+    bkIn("restore", bkMoveCard(mig)),
+    bkIn("restore", trial && window.backupTestCard ? window.backupTestCard(trial) : null),
+    bkIn("scope", card("Bu yedekte neler var?",
       h("b", {}, "Servis ayarları ve panel"), h("ul", { class: "list" }, ...b.includes.map((p) => h("li", {}, p))),
       (b.services || []).length ? [h("b", {}, "Temel servislerin verisi"), h("ul", { class: "list" }, ...b.services.map(bkItem))] : null,
       h("b", {}, "Uygulamalar sayfasından kurulan uygulamalar"),
       (b.apps || []).length ? h("ul", { class: "list" }, ...b.apps.map(bkItem))
         : h("p", { class: "muted small" }, "Katalogdan kurulu uygulama yok."),
       h("p", { class: "muted small" }, "Bu servisler ve verisi olan uygulamalar, verileri tutarlı kopyalanabilsin diye yedek sırasında kısa süre durdurulur ve hemen yeniden başlatılır."),
-      h("p", { class: "muted small" }, "Yedek; parola kasası veritabanını, Caddy sertifika anahtarlarını ve Samba parolasını (.env) içerir. İndirmek için panel parolası gerekir; dosyayı güvenli bir yerde saklayın. Geri yükleme adımları Yardım > Yedekleme bölümündedir.")),
-    card("Bu yedekte neler YOK?", h("ul", { class: "list" }, ...(b.excludes || []).map((x) => h("li", {}, h("b", {}, x.path), h("div", { class: "muted small" }, x.why)))),
-      h("p", { class: "muted small" }, "Bunlar büyük olduğu için yedeğe bilerek alınmaz. Fotoğraflarınızı ve önemli dosyalarınızı ayrıca harici bir diske ya da başka bir bilgisayara kopyalayın (ör. Samba ağ sürücüsünden sürükleyip bırakarak).")));
+      h("p", { class: "muted small" }, "Yedek; parola kasası veritabanını, Caddy sertifika anahtarlarını ve Samba parolasını (.env) içerir. İndirmek için panel parolası gerekir; dosyayı güvenli bir yerde saklayın. Geri yükleme adımları Yardım > Yedekleme bölümündedir."))),
+    bkIn("scope", card("Bu yedekte neler YOK?", h("ul", { class: "list" }, ...(b.excludes || []).map((x) => h("li", {}, h("b", {}, x.path), h("div", { class: "muted small" }, x.why)))),
+      h("p", { class: "muted small" }, "Bunlar büyük olduğu için yedeğe bilerek alınmaz. Fotoğraflarınızı ve önemli dosyalarınızı ayrıca harici bir diske ya da başka bir bilgisayara kopyalayın (ör. Samba ağ sürücüsünden sürükleyip bırakarak)."))));
+  bkTabs.apply();
 }
 let bkUploadText = "";
 function bkUpload(file) {
@@ -280,7 +296,7 @@ function bkUpload(file) {
   x.upload.onprogress = (e) => { bkUploadText = `${file.name}: %${Math.round(100 * e.loaded / e.total)}`; const el = $("#bkUpText"); if (el) el.textContent = bkUploadText; };
   x.onloadend = () => {
     let r = {}; try { r = JSON.parse(x.responseText); } catch {}
-    bkUploadText = ""; toast(x.status === 200 ? "Yedek yüklendi: " + r.name : r.error || "Yedek yüklenemedi"); bkLoad();
+    bkUploadText = ""; toast(x.status === 200 ? "Yedek yüklendi: " + r.name : r.error || "Yedek yüklenemedi"); if (x.status === 200 && bkTabs) bkTabs.pick("files"); bkLoad();
   };
   x.send(fd);
 }
@@ -288,7 +304,7 @@ function bkMoveCard(mig) {
   const inp = h("input", { type: "file", accept: ".gz,.tar,.enc", style: "display:none", onchange: (e) => { if (e.target.files[0]) bkUpload(e.target.files[0]); } });
   const label = { running: "Geri yükleme sürüyor. Panel bir süre kapanıp açılabilir.", done: "Son geri yükleme tamamlandı.", error: "Son geri yükleme başarısız ya da eksik." }[mig.state];
   return card("Başka sunucudan geri yükleme",
-    h("p", { class: "muted small" }, "Bilgisayarınıza indirdiğiniz yedeği yükleyin, ardından listede 'Tamamını geri yükle'ye basın. Kullanıcı adı farklıysa yollar otomatik çevrilir. Mevcut dosyalar silinmez, kenara taşınır."),
+    h("p", { class: "muted small" }, "Bilgisayarınıza indirdiğiniz yedeği yükleyin, ardından Yedekler sekmesindeki listede 'Tamamını geri yükle'ye basın. Kullanıcı adı farklıysa yollar otomatik çevrilir. Mevcut dosyalar silinmez, kenara taşınır."),
     inp, h("button", { class: "btn small", onclick: () => inp.click() }, "Yedek yükle"), " ", h("span", { class: "muted small", id: "bkUpText" }, bkUploadText),
     label ? h("p", {}, h("b", {}, label)) : null,
     label ? h("pre", { class: "mono small", style: "max-height:220px;overflow:auto;white-space:pre-wrap" }, mig.log || "") : null);
@@ -311,6 +327,7 @@ async function bkMigrate(name) {
   if (!pw) return;
   const r = await postJson(`/api/backups/${encodeURIComponent(name)}/migrate`, { services, stopped, password: pw });
   toast(r.ok ? "Geri yükleme başladı" : r.error || "Başlatılamadı");
+  if (r.ok && bkTabs) bkTabs.pick("restore");   // surec oradaki kartta yazar
   bkLoad();
 }
 async function bkDownload(name) {
@@ -450,81 +467,7 @@ PAGES.audit = async () => {
     : [h("tr", {}, h("td", { colspan: 5, class: "muted" }, "Henüz kayıt yok."))]));
 };
 
-/* ---------- Ayarlar ---------- */
-PAGES.settings = async () => {
-  const info = await getJson("/api/settings/info") || {};
-  const field = (label, type, ph, ac) => { const i = h("input", { type, placeholder: ph || "", autocomplete: ac || "off" }); return [h("label", { class: "fld" }, h("span", {}, label), i), i]; };
-  const msg = () => h("p", { class: "err", role: "alert" });
-
-  // panel parolasi
-  const [l1, cur] = field("Mevcut panel parolası", "password", "", "current-password");
-  const [l2, nw] = field("Yeni panel parolası (en az 10 karakter)", "password", "", "new-password");
-  const [l3, nw2] = field("Yeni parola (tekrar)", "password", "", "new-password");
-  const m1 = msg();
-  const b1 = h("button", { class: "btn primary", type: "button", onclick: async () => {
-    m1.textContent = ""; if (nw.value !== nw2.value) { m1.textContent = "Parolalar eşleşmiyor."; return; }
-    const r = await postJson("/api/settings/panel-password", { current: cur.value, new: nw.value });
-    if (r.ok) { toast("Panel parolası değişti. Diğer oturumlar kapatıldı."); cur.value = nw.value = nw2.value = ""; } else m1.textContent = r.error || "Başarısız.";
-  } }, "Panel parolasını değiştir");
-
-  // linux parolasi
-  const [l4, pp] = field("Panel parolası (doğrulama)", "password", "", "current-password");
-  const [l5, lp] = field("Yeni sunucu parolası (en az 8 karakter)", "password", "", "new-password");
-  const m2 = msg();
-  const b2 = h("button", { class: "btn primary", type: "button", onclick: async () => {
-    m2.textContent = ""; if (!(await confirmBox("Sunucu parolası değişsin mi?", `"${info.linux_user}" kullanıcısının parolası değişir. SSH, Uzak Masaüstü ve Cockpit için yeni parola gerekir.`, "Değiştir", "danger"))) return;
-    const r = await postJson("/api/settings/linux-password", { panel_password: pp.value, new: lp.value });
-    if (r.ok) { toast("Sunucu parolası değişti"); pp.value = lp.value = ""; } else m2.textContent = r.error || "Başarısız.";
-  } }, "Sunucu parolasını değiştir");
-
-
-  const rev = h("button", { class: "btn", onclick: async () => { const r = await postJson("/api/settings/revoke-sessions", {}); toast(r.ok ? r.closed + " oturum kapatıldı" : "Başarısız"); PAGES.settings(); } }, "Diğer oturumları kapat");
-
-  $("#setBody").replaceChildren(h("div", { class: "grid2" },
-    card("Panel parolası", h("p", { class: "muted small" }, "Panele girişte kullandığınız parola. Değişince diğer tüm oturumlar kapanır."), l1, l2, l3, m1, b1),
-    card("Sunucu kullanıcı parolası", h("p", { class: "muted small" }, `Kullanıcı: ${info.linux_user || "-"}. SSH, Uzak Masaüstü (RDP) ve Cockpit girişi için geçerlidir.`), l4, l5, m2, b2,
-      h("p", { class: "muted small" }, "Kullanıcı adı panelden değiştirilemez: panel, otomatik giriş, Samba ve Docker yolları bu ada bağlıdır. Güvenli adımlar için Yardım > Hesap yönetimi bölümüne bakın.")),
-    card("Oturumlar", row("Açık oturum sayısı", String(info.sessions ?? "-")), ...sessionRows(info.session_list || []), h("p", { class: "muted small" }, "Oturumlar 12 saat sonra kendiliğinden kapanır. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve panel parolasını değiştirin."), rev),
-    window.totpCard ? await window.totpCard() : null,
-    await certCard(),
-    appearanceCard(), powerCard(), window.hwPowerCard ? await window.hwPowerCard(() => PAGES.settings()) : null, await autoUpdateCard(), await autoRebootCard(), await notifyCard(),
-    window.exportCard ? await window.exportCard() : null,
-    window.statusPageCard ? await window.statusPageCard() : null));
-  makeCollapsible($("#setBody"));
-};
-
-/* Ayarlar kartlari: tek sutunlu liste; basliga tiklayinca acilir/kapanir, durum bu tarayicida hatirlanir (varsayilan: kapali) */
-const SET_SUB = () => Object.fromEntries(Object.entries({
-  "Panel parolası": T("Panele giriş parolanızı değiştirin", "Change the password you use to log in to the panel"),
-  "Sunucu kullanıcı parolası": T("SSH, Uzak Masaüstü ve Cockpit girişi", "SSH, Remote Desktop and Cockpit login"),
-  "Oturumlar": T("Panele giren cihazlar; tanımadığınızı kapatın", "Devices logged in to the panel; close any you do not know"),
-  "İki faktörlü doğrulama (2FA / TOTP)": T("Authenticator uygulamasıyla 6 haneli ek doğrulama", "6-digit authenticator verification on login"),
-  "Cihaza sertifika kur (Android / iPhone)": T("Telefondaki 'bağlantı gizli değil' uyarısını kaldırır", "Removes the 'connection is not private' warning on a phone"),
-  "Görünüm ve dil": T("Tema, renk, yoğunluk, açılış sayfası, dil", "Theme, colour, density, start page, language"),
-  "Güç": T("Sunucuyu kapat / yeniden başlat ya da zamanla", "Shut down / restart the server or schedule it"),
-  "Donanım ve UPS pil koruması": T("Elektrik kesintisi, pil şarj sınırı, işlemci profili ve kapak", "Power outage protection, battery limit, CPU profile and lid"),
-  "Boşta otomatik yeniden başlatma": T("Seçtiğiniz gün ve saatte, sunucu boştaysa", "On the days and time you pick, if the server is idle"),
-  "Uyarı eşikleri ve bildirimler": T("Ne zaman uyarılsın, telefona bildirim gitsin mi", "When to warn and whether to notify your phone"),
-  "Dışa aktarma (Prometheus / Home Assistant)": T("Sunucu verilerini Grafana'ya veya akıllı eve aktarın", "Send server data to Grafana or your smart home"),
-  "Durum sayfası": T("Girişsiz, salt okunur çalışıyor/kapalı sayfası", "Public read-only up/down page, no login"),
-}).map(([k, v]) => [tr(k), v]));   // basliklar h() ile cevrilmis olabilir
-function makeCollapsible(root) {
-  const subs = SET_SUB();
-  const cards = [...root.querySelectorAll(".card.sect")].filter((c) => c.firstElementChild && c.firstElementChild.tagName === "H3");
-  const set = (c, open, save = true) => { c.classList.toggle("open", open); c._head.setAttribute("aria-expanded", open ? "true" : "false"); if (save) store.set(c._key, open ? "1" : "0"); };
-  for (const c of cards) {
-    const rest = [...c.children].slice(1), title = c.firstElementChild, name = title.textContent; c._key = "hl_sect_" + name;
-    const head = h("div", { class: "sect-head", role: "button", tabindex: "0" }, h("div", { class: "sect-text" }, title, subs[name] ? h("p", { class: "sect-sub" }, subs[name]) : null));
-    const body = h("div", { class: "sect-body" }, ...rest);
-    c.replaceChildren(head, body); c._head = head; c.classList.add("collapsible");
-    head.onclick = () => set(c, !c.classList.contains("open"));
-    head.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); head.onclick(); } };
-    set(c, store.get(c._key) === "1", false);
-  }
-  root.prepend(h("div", { class: "set-tools" }, h("button", { class: "btn ghost small", type: "button", onclick: () => cards.forEach((c) => set(c, true)) }, "Tümünü aç"),
-    h("button", { class: "btn ghost small", type: "button", onclick: () => cards.forEach((c) => set(c, false)) }, "Tümünü kapat")));
-}
-
+/* ---------- Ayarlar kartlari (sayfanin duzeni: settings_ui.js) ---------- */
 function ago(t) {
   if (!t) return "-"; const d = Math.max(0, Date.now() / 1000 - t);
   return d < 60 ? "az önce" : d < 3600 ? Math.floor(d / 60) + " dk önce" : d < 86400 ? Math.floor(d / 3600) + " sa önce" : fmtTime(t);
@@ -625,7 +568,8 @@ async function autoUpdateCard() {
   else if (a.pending_since) status = h("div", { class: "alert warn" }, h("span", { class: "dot bad" }), h("b", {}, "Güncelleme bekliyor"),
     h("span", { class: "muted" }, a.reasons.length ? "Şu an kullanımda: " + a.reasons.join(", ") : `Sunucu boşta; ${Math.max(0, a.idle_minutes * 60 - a.idle_for)} sn sonra başlayacak.`));
   else status = h("p", { class: "muted small" }, a.enabled && a.next ? "Sonraki zamanlanan an: " + fmtDate(a.next) : "Kapalı.");
-  return card("Otomatik güncelleme",
+  const st = a.running || a.pending_since ? setStatus("Bekliyor", "warn") : setStatus(schedLabel(a.enabled, a.days, a.time), a.enabled ? "ok" : "");
+  return withStatus(card("Otomatik güncelleme",
     h("p", { class: "muted small" }, "Seçtiğiniz gün ve saatte, sunucu boştaysa sistem paketleri ve işaretlediğiniz servisler güncellenir. Sunucu kullanımdaysa beklenir (otomatik yeniden başlatmadaki ölçütlerle aynı). Sonuç, bildirim kanalınız varsa telefonunuza gönderilir."),
     status,
     a.last_at ? h("p", { class: "muted small" }, "Son çalışma (" + fmtDate(a.last_at) + "): " + a.last_result) : null,
@@ -640,7 +584,7 @@ async function autoUpdateCard() {
     h("div", { class: "row-gap" },
       h("button", { class: "btn primary", onclick: () => call({ enabled: en.checked, days: [...days].sort(), time: time.value, idle_minutes: +idle.value, apt: apt.checked, containers: [...picked].sort() }, "Kaydedildi") }, "Kaydet"),
       a.pending_since ? h("button", { class: "btn", onclick: () => call({ cancel: true }, "Bekleyen güncelleme iptal edildi") }, "Bekleyeni iptal et") : null),
-    h("p", { class: "muted small" }, "İpucu: güncellemeyi yeniden başlatmadan yaklaşık 1 saat önceye koyun (örn. 03:00 güncelleme, 04:00 yeniden başlatma) ve aşağıda 'Yalnızca güncelleme yeniden başlatma istiyorsa' seçeneğini açın. Böylece sunucu yalnızca gerektiğinde yeniden başlar."));
+    h("p", { class: "muted small" }, "İpucu: güncellemeyi yeniden başlatmadan yaklaşık 1 saat önceye koyun (örn. 03:00 güncelleme, 04:00 yeniden başlatma) ve Otomatik yeniden başlatma ayarında 'Yalnızca güncelleme yeniden başlatma istiyorsa' seçeneğini açın. Böylece sunucu yalnızca gerektiğinde yeniden başlar.")), st);
 }
 
 /* ---------- Bosta otomatik yeniden baslatma ---------- */
@@ -663,7 +607,8 @@ async function autoRebootCard() {
   else if (a.pending_since) status = h("div", { class: "alert warn" }, h("span", { class: "dot bad" }), h("b", {}, "Yeniden başlatma bekliyor"),
     h("span", { class: "muted" }, a.reasons.length ? "Şu an kullanımda: " + a.reasons.join(", ") : `Sunucu boşta; ${Math.max(0, a.idle_minutes * 60 - a.idle_for)} sn sonra yeniden başlayacak.`));
   else status = h("p", { class: "muted small" }, a.enabled && a.next ? "Sonraki zamanlanan an: " + fmtDate(a.next) : "Kapalı.");
-  return card("Boşta otomatik yeniden başlatma",
+  const st = a.firing || a.pending_since ? setStatus("Bekliyor", "warn") : setStatus(schedLabel(a.enabled, a.days, a.time), a.enabled ? "ok" : "");
+  return withStatus(card("Boşta otomatik yeniden başlatma",
     h("p", { class: "muted small" }, "Seçtiğiniz gün ve saatte sunucu kullanımda değilse yeniden başlatılır. Kullanımdaysa beklenir ve boşalır boşalmaz yeniden başlatılır. Kullanım: açık terminal, SSH/RDP/VNC bağlantısı, Samba'da açık dosya, yoğun işlemci ya da ağ trafiği, yedekleme veya güncelleme."),
     status,
     h("label", { class: "inline" }, en, " Otomatik yeniden başlatma açık"),
@@ -674,7 +619,7 @@ async function autoRebootCard() {
     h("div", { class: "row-gap" },
       h("button", { class: "btn primary", onclick: () => call({ enabled: en.checked, days: [...days].sort(), time: time.value, idle_minutes: +idle.value, only_if_required: need.checked }, "Kaydedildi") }, "Kaydet"),
       a.pending_since || a.firing ? h("button", { class: "btn", onclick: () => call({ cancel: true }, "Bekleyen yeniden başlatma iptal edildi") }, "Bekleyeni iptal et") : null),
-    h("p", { class: "muted small" }, "Disk şifrelemesi (LUKS) kullanıyorsanız açılışta parola istenir; bu durumda otomatik yeniden başlatma kullanmayın."));
+    h("p", { class: "muted small" }, "Disk şifrelemesi (LUKS) kullanıyorsanız açılışta parola istenir; bu durumda otomatik yeniden başlatma kullanmayın.")), st);
 }
 
 /* ---------- baglantilar ---------- */
