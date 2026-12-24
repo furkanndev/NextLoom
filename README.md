@@ -44,7 +44,7 @@ An old laptop or a mini PC makes a great home server, but keeping it healthy usu
 | :--- | :--- |
 | **Overview** | Live gauges and one-hour charts, alerts, a service summary and a hardware card (machine, BIOS, CPU, RAM modules and free slots, disks, GPU, network adapters and link speed). Click the CPU, Memory, Temperature or Disk gauge for a live detail window. |
 | **Services** | Every Docker container on the server is discovered automatically: start, stop, restart, live logs, shell, image updates for Compose services, disk cleanup. |
-| **Apps** | A catalog of 25 self-hosted apps (Immich, Paperless-ngx, Gitea, Navidrome, Actual Budget, FreshRSS…) installed with one click. HTTPS through Caddy and firewall rules are configured automatically. |
+| **Apps** | A catalog of 32 self-hosted apps (Immich, Paperless-ngx, Vikunja, Trilium, Navidrome, Actual Budget, FreshRSS…) installed with one click. HTTPS through Caddy and firewall rules are configured automatically. |
 | **Files** | Browse, upload (drag and drop), download, move, preview and share files; mount extra disks and share them over Samba. |
 | **Tasks** | A task manager grouped by service or container, with CPU, memory and disk I/O per process, and a "black box" history that explains past slowdowns. |
 | **Uptime** | Ping, TCP, HTTP and DNS monitors checked every 30 seconds, with history bars and alerts. |

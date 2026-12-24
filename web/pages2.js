@@ -78,7 +78,7 @@ PAGES.apps = () => { if ($("#customAppsBox") && window.renderCustomAppsBlock) wi
 async function loadApps() {
   const c = await getJson("/api/catalog"); if (!c) return;
   market.data = c;
-  $("#appMeta").textContent = `${c.apps.length} uygulama · ${c.apps.filter((a) => a.installed).length} kurulu` + (c.free_ram != null ? ` · Boş bellek: ${fmtBytes(c.free_ram * 1048576)}` : "");
+  $("#appMeta").textContent = `${c.apps.length} uygulama · ${c.apps.filter((a) => a.installed).length} kurulu` + (c.free_ram != null ? ` · Boş bellek: ${fmtBytes(c.free_ram * 1048576)}` : "") + (c.disk_free != null ? ` · Boş disk: ${fmtBytes(c.disk_free)}` : "");
   if (!$("#appBody .market-bar")) {
     const q = h("input", { type: "search", class: "market-q", placeholder: "Uygulama ara...", "aria-label": "Uygulama ara", oninput: (e) => { market.q = e.target.value; renderMarket(); } });
     $("#appBody").replaceChildren(
@@ -130,14 +130,24 @@ function appCard(a, free, busy, i) {
       a.version ? h("span", { class: "svc-ver" }, (a.installed ? "Sürüm: " : "Etiket: ") + a.version) : null,
       heavy ? h("span", { class: "warn-t" }, "boş belleğe göre ağır") : null),
     a.step && (run || a.job === "error") ? h("p", { class: "small " + (a.job === "error" ? "err" : "muted") }, a.step) : null,
+    a.retired ? h("div", { class: "callout warn" }, h("b", {}, "Dikkat"), h("span", {}, a.retired)) : null,
     a.installed ? h("p", { class: "muted small" }, a.first) : null,
     h("div", { class: "acts" },
       a.installed ? [h("a", { class: "btn small primary", href: `https://${location.hostname}:${a.port}`, target: "_blank", rel: "noopener" }, "Aç"),
+        a.login ? h("button", { class: "btn small", onclick: () => showAppLogin(a) }, "İlk giriş bilgisi") : null,
         h("button", { class: "btn small danger", disabled: run, onclick: () => removeApp(a) }, "Kaldır")]
         : h("button", { class: "btn small primary", disabled: run || busy, onclick: () => installApp(a, heavy) }, "Kur")));
 }
+async function showAppLogin(a) {
+  const pw = await askPassword("Panel parolası", null); if (!pw) return;
+  const r = await postJson(`/api/catalog/${a.id}/login`, { password: pw });
+  if (!r.user) { toast(r.error || "Başarısız"); return; }
+  await modal(a.name, [h("p", {}, "Kullanıcı adı"), h("pre", {}, r.user), h("p", {}, "Parola"), h("pre", {}, r.password),
+    h("p", { class: "muted small" }, "Bu, kurulumda üretilen ilk paroladır. Uygulamada değiştirdiyseniz yeni parolanız geçerlidir.")], [{ label: "Kapat", value: "no" }]);
+}
 async function installApp(a, heavy) {
-  const pw = await askPassword(a.name + " kurulsun mu?", `İmaj indirilir ve uygulama başlatılır (birkaç dakika sürebilir). Caddy kısa süre yeniden başlar; panel bağlantısı bir an kesilebilir. ${heavy ? "Dikkat: boş belleğiniz bu uygulama için az olabilir. " : ""}İlk açılış notu: ${a.first}`); if (!pw) return;
+  const lowDisk = market.data && market.data.disk_free != null && market.data.disk_free < ((a.disk || 2) + 3) * 1024 ** 3;   // imaj + sunucuya kalmasi gereken 3 GB pay
+  const pw = await askPassword(a.name + " kurulsun mu?", `İmaj indirilir ve uygulama başlatılır (birkaç dakika sürebilir). Caddy kısa süre yeniden başlar; panel bağlantısı bir an kesilebilir. ${heavy ? "Dikkat: boş belleğiniz bu uygulama için az olabilir. " : ""}${lowDisk ? "Dikkat: boş disk alanınız bu uygulama için az; kurulum yarıda kalabilir. " : ""}İlk açılış notu: ${a.first}`); if (!pw) return;
   const r = await postJson(`/api/catalog/${a.id}/install`, { password: pw });
   toast(r.ok ? "Kurulum başladı" : r.error || "Başlatılamadı"); loadApps();
 }

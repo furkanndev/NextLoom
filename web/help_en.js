@@ -137,10 +137,10 @@ const GUIDE_EN = {
     "About memory",
     "Your server's memory is limited and part of it is already in use. If the total memory of the open apps exceeds the free memory the system moves to swap (the disk) and everything slows down. Watch the memory and swap bars on Overview; stop the services you do not use on the Services page.",
     "Heavier apps (deliberately not in the catalog)",
-    ["Home Assistant: smart home automation (~400 MB). Needs access to the device network and a reverse-proxy setup.", "Nextcloud: your own Google Drive (~500 MB+, needs a database).", "Immich: photo backup (a Google Photos alternative, 2 GB+ memory). Heavy for a small server.", "Gitea: your own Git server (~150 MB).", "Grafana + Prometheus: detailed charts (~500 MB). The panel's monitoring pages cover most needs."],
+    ["Home Assistant: smart home automation (~400 MB). Needs access to the device network and a reverse-proxy setup.", "Nextcloud: your own Google Drive (~500 MB+, needs a database).", "Grafana + Prometheus: detailed charts (~500 MB). The panel's monitoring pages cover most needs."],
     "For these, first think about a hardware upgrade (more RAM and an SSD). If you like, adding a new app to the catalog only needs one more entry in the CATALOG list in server/catalog.py.",
     "Security",
-    ["Every app is installed reachable only from your home network.", "Apps that ask for no account (IT-Tools, Excalidraw) store no data.", "Do not install an image you do not trust; use only official/well-known images."]] },
+    ["Every app is installed reachable only from your home network.", "Some apps ask for no password at first (such as LubeLogger and Changedetection): anyone on your home network can open them. Read the first-start note on the card.", "linkding and Radicale come with an account: 'First sign-in details' on the card shows it after your panel password.", "Do not install an image you do not trust; use only official/well-known images."]] },
   izleme: { title: "Uptime, alerts and the System page", tags: "monitoring uptime alert system smart disk health process", tx: [
     "The Uptime page tries the targets you chose every 30 seconds and shows the history with colored bars (green: answered, red: did not). If a target does not answer, an alert appears on Overview.",
     "What should you monitor?",

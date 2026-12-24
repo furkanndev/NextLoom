@@ -40,6 +40,14 @@ const ICON_PATHS = {
   chartfools: "M4 20V4 M4 20h16 M8 16l4-5 3 3 5-7",
   stashnode: "M12 3v12 M7 10l5 5 5-5 M4 20h16",
   "paperless-ngx": "M6 3h8l4 4v14H6z M14 3v4h4 M9 12h6 M9 16h6",
+  bentopdf: "M6 3h8l4 4v14H6z M14 3v4h4 M9 14l3 3 3-3 M12 10v7",
+  trilium: "M12 21V9 M12 9c0-4 3-6 7-6 0 4-3 6-7 6z M12 13c0-3-3-5-7-5 0 3 3 5 7 5z",
+  vikunja: "M4 6l2 2 3-3 M4 13l2 2 3-3 M4 20l2 2 3-3 M12 7h8 M12 14h8 M12 20h8",
+  linkding: "M6 3h12v18l-6-4-6 4z",
+  lubelogger: "M4 13l2-6h12l2 6v5H4z M4 13h16 M7 18v2 M17 18v2",
+  convertx: "M4 8h13l-3-3 M20 16H7l3 3",
+  privatebin: "M6 11h12v9H6z M8 11V8a4 4 0 0 1 8 0v3",
+  radicale: "M4 6h16v14H4z M4 10h16 M8 3v4 M16 3v4",
   database: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
   // arayuz
   copy: "M9 9h11v11H9z M5 15V4h11",
@@ -79,12 +87,13 @@ function iconSvg(name, size) {
 const SVC_COLORS = {
   "it-tools": "#475569", excalidraw: "#6965db", openspeedtest: "#f97316", memos: "#ca8a04", navidrome: "#0ea5e9", audiobookshelf: "#b45309", freshrss: "#ea580c", drawio: "#f08705",
   filebrowser: "#2563eb", heimdall: "#e11d48", homer: "#3b82f6", changedetection: "#0d9488", pairdrop: "#4f46e5", wallos: "#16a34a", actual: "#7c3aed", mealie: "#e11d48",
-  homebox: "#8b5cf6", grocy: "#65a30d", gitea: "#16a34a", kavita: "#4ac694", ntfy: "#338574", immich: "#4250af", chartfools: "#d97706", stashnode: "#db2777", "paperless-ngx": "#17541f", database: "#64748b",
+  homebox: "#8b5cf6", grocy: "#65a30d", gitea: "#16a34a", kavita: "#4ac694", ntfy: "#338574", immich: "#4250af", chartfools: "#d97706", stashnode: "#db2777", "paperless-ngx": "#17541f",
+  bentopdf: "#6366f1", trilium: "#a47b2a", vikunja: "#1973ff", linkding: "#5856e0", lubelogger: "#475569", convertx: "#65a30d", privatebin: "#b45309", radicale: "#b91c1c", database: "#64748b",
   adguardhome: "#16a34a", caddy: "#0d9488", samba: "#7c3aed", "stremio-server": "#7c4dff", jellyfin: "#6d5bd0", qbittorrent: "#2563eb",
   "open-webui": "#0891b2", vaultwarden: "#1d4ed8", "vault-sync": "#4f46e5", syncthing: "#0e7490", portainer: "#0284c7", "uptime-kuma": "#059669", tailscale: "#475569",
 };
 /* Gercek logolar (web/logos, kaynak: NOTICE.txt). Listede olmayanlar cizgi simgeyle gosterilir. */
-const LOGOS = {"actual": "actual.svg", "adguardhome": "adguardhome.svg", "audiobookshelf": "audiobookshelf.svg", "caddy": "caddy.svg", "changedetection": "changedetection.svg", "chartfools": "chartfools.svg", "drawio": "drawio.svg", "excalidraw": "excalidraw.svg", "filebrowser": "filebrowser.svg", "freshrss": "freshrss.svg", "gitea": "gitea.svg", "grocy": "grocy.svg", "heimdall": "heimdall.svg", "homebox": "homebox.svg", "homer": "homer.svg", "immich": "immich.svg", "it-tools": "it-tools.svg", "jellyfin": "jellyfin.svg", "kavita": "kavita.svg", "mealie": "mealie.svg", "memos": "memos.svg", "navidrome": "navidrome.svg", "ntfy": "ntfy.svg", "open-webui": "open-webui.svg", "openspeedtest": "openspeedtest.svg", "pairdrop": "pairdrop.png", "portainer": "portainer.svg", "qbittorrent": "qbittorrent.svg", "samba": "samba.svg", "stashnode": "stashnode.png", "stremio-server": "stremio-server.svg", "syncthing": "syncthing.svg", "tailscale": "tailscale.svg", "uptime-kuma": "uptime-kuma.svg", "vault-sync": "vault-sync.png", "vaultwarden": "vaultwarden.svg", "wallos": "wallos.png"};
+const LOGOS = {"actual": "actual.svg", "adguardhome": "adguardhome.svg", "audiobookshelf": "audiobookshelf.svg", "bentopdf": "bentopdf.svg", "caddy": "caddy.svg", "changedetection": "changedetection.svg", "chartfools": "chartfools.svg", "convertx": "convertx.png", "drawio": "drawio.svg", "excalidraw": "excalidraw.svg", "filebrowser": "filebrowser.svg", "freshrss": "freshrss.svg", "gitea": "gitea.svg", "grocy": "grocy.svg", "heimdall": "heimdall.svg", "homebox": "homebox.svg", "homer": "homer.svg", "immich": "immich.svg", "it-tools": "it-tools.svg", "jellyfin": "jellyfin.svg", "kavita": "kavita.svg", "linkding": "linkding.svg", "lubelogger": "lubelogger.png", "mealie": "mealie.svg", "memos": "memos.svg", "navidrome": "navidrome.svg", "ntfy": "ntfy.svg", "open-webui": "open-webui.svg", "openspeedtest": "openspeedtest.svg", "pairdrop": "pairdrop.png", "portainer": "portainer.svg", "privatebin": "privatebin.svg", "qbittorrent": "qbittorrent.svg", "radicale": "radicale.svg", "samba": "samba.svg", "stashnode": "stashnode.png", "stremio-server": "stremio-server.svg", "syncthing": "syncthing.svg", "tailscale": "tailscale.svg", "trilium": "trilium.svg", "uptime-kuma": "uptime-kuma.svg", "vault-sync": "vault-sync.png", "vaultwarden": "vaultwarden.svg", "vikunja": "vikunja.svg", "wallos": "wallos.png"};
 /* Konteyner adindan simge anahtari: hlapp-<kimlik> katalog uygulamasi; immich'in yan konteynerleri ve bilinmeyen veritabanlari da eslenir. */
 function svcKey(name) {
   const n = String(name || "").toLowerCase().replace(/^hlapp-/, "");
