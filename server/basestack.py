@@ -21,6 +21,7 @@ from types import SimpleNamespace
 
 import layout
 import sambacfg
+import svcports
 
 PROJECT = "services"          # restore.sh de compose'u bu proje adiyla calistirir (klasor adi)
 PLACEHOLDER_USER = "nextloom"  # Samba secilmediyse compose'daki hesap
@@ -161,11 +162,21 @@ def smb_conf(user: str) -> str:
     return "\n    ".join(["[global]", *general]) + "\n\n" + "\n    ".join([f"[{sambacfg.MAIN_SHARE}]", *share]) + "\n"
 
 
+def _live_ports() -> dict:
+    """Gecerli dis portlar: kullanici panelden degistirmis olabilir."""
+    import catalog as C
+    try:
+        text = C.CADDYFILE.read_text()
+    except OSError:
+        text = ""
+    return {sid: svcports.site_port(text, s["upstream"]) or s["pubport"] for sid, s in SERVICES.items() if s["pubport"]}
+
+
 def caddy_blocks(ip: str, current: str) -> str:
     """Var olan Caddyfile'a eksik servis bloklarini ekler (secimden bagimsiz hepsi: 'Kur' yalnizca konteyneri baslatsin)."""
     out = current
     for sid, s in SERVICES.items():
-        if not s["pubport"] or f":{s['pubport']} {{" in out:
+        if not s["pubport"] or svcports.site_port(out, s["upstream"]) or f":{s['pubport']} {{" in out:   # portu panelden degismis olabilir
             continue
         proxy = f"\treverse_proxy 127.0.0.1:{s['upstream']}"
         if sid == "qbittorrent":   # bu satirlar olmadan qBittorrent girisi reddeder
@@ -288,9 +299,9 @@ async def status() -> dict:
     if state == "partial":
         installed |= _also_installed((await _containers())[2])
     ip = await C.lan_ip()
-    out = []
+    out, ports = [], _live_ports()
     for sid, s in SERVICES.items():
-        url = f"https://{ip}:{s['pubport']}" if s["pubport"] else (f"\\\\{ip}\\{sambacfg.MAIN_SHARE}" if sid == "samba" else "")
+        url = f"https://{ip}:{ports[sid]}" if s["pubport"] else (f"\\\\{ip}\\{sambacfg.MAIN_SHARE}" if sid == "samba" else "")
         out.append({"id": sid, "label": s["label"], "desc": s["desc"], "next": s["next"].replace("SUNUCU", ip),
                     "installed": sid in installed, "url": url})
     return {"state": state, "services": out}
@@ -363,9 +374,10 @@ async def _firewall() -> None:
     if rc != 0:
         await F.sh("env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "-o", "DPkg::Lock::Timeout=600", "install", "-y", "ufw",
                    sudo=True, mut=True, timeout=900)
+    ports = _live_ports()
     for src in await C.lan_sources():
         for sid, s in SERVICES.items():
-            for port in s["ufw"]:
+            for port in (ports[sid],) if s["pubport"] else s["ufw"]:
                 rc, out = await F.sh("ufw", "allow", "from", src, "to", "any", "port", str(port), "proto", "tcp",
                                      "comment", f"NextLoom {sid}", sudo=True, mut=True)
                 if rc != 0:

@@ -261,3 +261,17 @@ Object.assign(EN, {
   "Yalnızca sunucuya gönderilen kopya silinir; bilgisayarınızdaki proje kalır.": "Only the copy sent to the server is deleted; the project on your computer stays.",
   "Kaynak kod sunucuda yok. Windows uygulamasında Kurulum Sihirbazı > Projelerim adımından proje klasörünü gönderin, sonra yeniden 'Kur' deyin.": "The source code is not on the server. In the Windows app, send the project folder from Setup Wizard > Projelerim, then press 'Install' again.",
 });
+/* Servis portunu degistirme */
+Object.assign(EN, {
+  "Portu değiştir": "Change the port", "port değişti": "port changed", "Şimdiki adres": "Current address", "Yeni adres:": "New address:", "Değiştir": "Change",
+  "Yeni port (1024 ile 32767 arası)": "New port (1024 to 32767)", "Port değiştiriliyor...": "Changing the port...",
+  "Verilerinize dokunulmaz. Bütün web adresleri birkaç saniye kesilir; yeni adres açılmazsa eski porta dönülür.": "Your data is not touched. All web addresses drop for a few seconds; if the new address does not open, the old port is restored.",
+  "Eski adres artık açılmaz. Yer imlerini ve bu adresin kayıtlı olduğu telefon uygulaması, eklenti ya da kısayolları yeni adresle güncelleyin.": "The old address stops working. Update bookmarks and any phone app, extension or shortcut that has this address saved.",
+  "Sonuç alınamadı. Sayfayı yenileyip karttaki porta bakın.": "No result received. Reload the page and check the port on the card.",
+  "Port 1024 ile 32767 arasında bir sayı olmalı.": "The port must be a number between 1024 and 32767.",
+  "Tarayıcılar bu portu güvenlik nedeniyle açmaz; başka bir port seçin.": "Browsers refuse to open this port for security reasons; choose another one.",
+  "Bu port kullanılıyor; başka bir port seçin.": "This port is in use; choose another one.",
+  "Servis zaten bu portu kullanıyor.": "The service already uses this port.", "Bu servisin portu panelden değiştirilemez.": "This service's port cannot be changed from the panel.",
+  "Başka bir işlem sürüyor; bitmesini bekleyin.": "Another operation is running; wait for it to finish.",
+  "Bir servisin portu değiştiriliyor; bitmesini bekleyin.": "A service's port is being changed; wait for it to finish.",
+});

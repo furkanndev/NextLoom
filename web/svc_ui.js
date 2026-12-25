@@ -18,6 +18,7 @@ function svcMenuItems(x, can) {
       x.compose && { id: "update", label: "İmajı güncelle", sub: upd ? svcUpdText(x) : T("En yeni sürümü indirir", "Downloads the newest version"), mark: upd, crit: !!svcUpdCritical(x) },
       upd && x.update_info && x.update_info.repo && { id: "notes", label: "Sürüm notları", sub: T("Yeni sürümde neler değişti", "What changed in the new version") },
       !missing && { id: "details", label: "Detay / Ayar", sub: T("Bilgiler, ayar dosyası, önceki sürüme dönüş", "Information, configuration, roll back") },
+      !missing && x.movable && { id: "port", label: "Portu değiştir", sub: T(`Şu an ${x.port}`, `Currently ${x.port}`) },
       !missing && can.password && x.name !== "samba" && { id: "password", label: "Parola", sub: T("Giriş parolasını değiştirme", "Changing the login password") }],
     [!missing && { id: "logs", label: "Loglar", sub: T("Uygulamanın günlüğü", "The app's log") },
       !missing && can.scan && { id: "scan", label: "Güvenlik taraması", sub: T("Bilinen açıkları arar", "Looks for known vulnerabilities") },
@@ -28,12 +29,12 @@ function svcMenuItems(x, can) {
 }
 
 /* ---------- DOM ---------- */
-const SVC_MENU_ICON = { help: "help", samba: "set-gear", guide: "link", signups: "security", update: "updates", notes: "audit", details: "set-gear", password: "vaultwarden", logs: "tasks", scan: "security", shell: "terminal", reset: "set-restore", remove: "set-trash" };
+const SVC_MENU_ICON = { help: "help", samba: "set-gear", guide: "link", signups: "security", update: "updates", notes: "audit", details: "set-gear", port: "network", password: "vaultwarden", logs: "tasks", scan: "security", shell: "terminal", reset: "set-restore", remove: "set-trash" };
 const svcCan = (x) => ({ help: typeof helpFor === "function" && !!helpFor(x.name), shell: !!window.openContainerShell, scan: !!window.svcScan, password: !!PAGES.svcPassword });
 async function svcMenu(x) {
   const run = {
     help: () => helpGo(helpFor(x.name)), samba: () => sambaDialog(), guide: () => sambaGuide(), signups: () => svcCloseSignups(x), update: () => svcImageUpdate(x), notes: () => svcNotes(x), details: () => openSvcDetails(x),
-    password: () => PAGES.svcPassword(x), logs: () => showLogs(x), scan: () => window.svcScan(x), shell: () => window.openContainerShell(x.name), reset: () => svcReset(x), remove: () => svcRemove(x),
+    port: () => svcPort(x), password: () => PAGES.svcPassword(x), logs: () => showLogs(x), scan: () => window.svcScan(x), shell: () => window.openContainerShell(x.name), reset: () => svcReset(x), remove: () => svcRemove(x),
   };
   let picked = null;
   const item = (m) => h("button", { type: "button", class: "svc-mi" + (m.danger ? " danger" : m.crit ? " mark crit" : m.mark ? " mark" : ""), onclick: () => { picked = m.id; $("#dlg").close("go"); } },
@@ -54,6 +55,35 @@ async function formDialog(title, body, label, kind, run) {
     if (!message) return true;
     err.textContent = tr(message); err.hidden = false;
   }
+}
+
+/* ---------- Adres portu ---------- */
+async function svcPort(x) {
+  const addr = (p) => `https://${location.hostname}:${p}`;
+  const port = h("input", { type: "number", min: "1024", max: "32767", value: x.port, inputmode: "numeric" });
+  let to = 0;
+  const ok = await formDialog(x.label + ": " + tr("Portu değiştir"), [
+    h("p", { class: "muted small" }, tr("Şimdiki adres") + ": " + addr(x.port)),
+    h("label", { class: "fld" }, h("span", {}, "Yeni port (1024 ile 32767 arası)"), port),
+    h("p", { class: "muted small" }, "Verilerinize dokunulmaz. Bütün web adresleri birkaç saniye kesilir; yeni adres açılmazsa eski porta dönülür."),
+    h("p", { class: "warnbox" }, "Eski adres artık açılmaz. Yer imlerini ve bu adresin kayıtlı olduğu telefon uygulaması, eklenti ya da kısayolları yeni adresle güncelleyin."),
+  ], "Değiştir", "primary", async (password) => {
+    to = Number(port.value);
+    const r = await postJson("/api/svcport/" + x.name, { password, port: port.value });
+    if (!r.ok) return r.error || "Başarısız.";
+    svcBusy.add(x.name); loadServices(); toast("Port değiştiriliyor...");
+    let s = null;
+    for (let i = 0; i < 300; i++) {   // Caddy yeniden baslarken istekler bir sure bosa duser
+      await new Promise((done) => setTimeout(done, 2000));
+      s = await getJson("/api/svcport");
+      if (s && s.state !== "running") break;
+    }
+    svcBusy.delete(x.name); loadServices();
+    return s && s.state === "done" ? "" : (s && s.state === "error" && s.step) || "Sonuç alınamadı. Sayfayı yenileyip karttaki porta bakın.";
+  });
+  if (!ok) return;
+  SERVER.ports = { ...SERVER.ports, [x.name]: to };
+  await modal(x.label + ": " + tr("port değişti"), [h("p", {}, "Yeni adres:"), h("p", {}, h("a", { href: addr(to), target: "_blank", rel: "noopener" }, addr(to)))], [{ label: "Kapat", value: "x", kind: "primary" }]);
 }
 
 /* ---------- Samba ---------- */

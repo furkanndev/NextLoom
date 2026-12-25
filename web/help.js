@@ -6,6 +6,7 @@ function fillTok(s) {
   if (typeof s !== "string" || s.indexOf("{") < 0) return s;
   const ip = SERVER.ip && SERVER.ip !== "-" ? SERVER.ip : location.hostname;
   const v = { ip, stremio: SERVER.stremio || ip, user: SERVER.user || "kullanici", host: SERVER.hostname || "sunucu", subnet: ip.replace(/\.\d+$/, ".0/24") };
+  s = s.replace(/\{port:([a-z0-9-]+)\|(\d+)\}/g, (_, name, usual) => (SERVER.ports || {})[name] || usual);   // port panelden degistirilebilir
   return s.replace(/\{(ip|stremio|user|host|subnet)\}/g, (_, k) => v[k]);
 }
 

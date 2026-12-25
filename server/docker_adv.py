@@ -391,6 +391,7 @@ def register(app, core) -> None:
     # kurulum arka planda calisir: yayinlarken Caddy yeniden baslar, panel istegi de Caddy uzerinden geldigi icin yanit donemez
     job = {"state": "idle", "step": "", "id": "", "name": ""}
     job_task: list[asyncio.Task] = []
+    core.PROJECT_JOB = job   # svcports: proje kurulurken port degistirilmesin
 
     async def read_upload(request, tmp: Path) -> tuple[dict, Path | None]:
         """Cok parcali form. Parola dosyadan ONCE gelmeli: yanlis parolada hicbir sey diske yazilmaz."""

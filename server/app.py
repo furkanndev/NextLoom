@@ -591,7 +591,9 @@ async def api_services(request):
     out = []
     stremio = layout.stremio_domain(LAYOUT.services)
     import imgscan
+    import svcports
     scans = scan_results()
+    sites = svcports.targets(sys.modules[__name__])
     for name in names:
         c = by.get(name) or {"State": "removed"}
         meta = SERVICES.get(name) or discovered_meta(c)
@@ -599,6 +601,7 @@ async def api_services(request):
         from advparse import extract_container_version
         out.append({
             "name": name, **{k: meta[k] for k in ("label", "desc", "port", "critical")},
+            **({"port": sites[name]["port"]} if name in sites else {}), "movable": name in sites,
             "scheme": meta.get("scheme", "https"), "path": meta.get("path", ""),
             "state": c.get("State", "missing"),
             "status": c.get("Status", ""), "compose": "com.docker.compose.project.working_dir=" in (c.get("Labels") or ""),
@@ -667,6 +670,7 @@ def port_listening(port: int) -> bool:
 
 
 async def api_info(request):
+    import svcports
     ps, _ = await docker_state()
     vnc = port_listening(VNC_ADDR[1])
     kernel = os.uname()
@@ -695,7 +699,7 @@ async def api_info(request):
     }
     return web.json_response({
         "hostname": socket.gethostname(), "version": VERSION, "build": BUILD, "kernel": kernel.release, "vnc": vnc, "os": osname, "ip": lan, "user": os.environ.get("USER") or Path.home().name,
-        "stremio": layout.stremio_domain(LAYOUT.services),
+        "stremio": layout.stremio_domain(LAYOUT.services), "ports": {n: t["port"] for n, t in svcports.targets(sys.modules[__name__]).items()},   # yardim metinleri
         "containers": len(ps), "running": sum(1 for c in ps if c.get("State") == "running"), "caps": caps,
     })
 
@@ -1039,6 +1043,7 @@ def make_app():
     import credentials
     import docker_ext
     import svcmanage
+    import svcports
     import procs
     import totp
     import power_ext
@@ -1069,6 +1074,7 @@ def make_app():
     procs.register(app, sys.modules[__name__])
     docker_ext.register(app, sys.modules[__name__])
     svcmanage.register(app, sys.modules[__name__])
+    svcports.register(app, sys.modules[__name__])
     totp.register(app, sys.modules[__name__])
     power_ext.register(app, sys.modules[__name__])
     files_ext.register(app, sys.modules[__name__])

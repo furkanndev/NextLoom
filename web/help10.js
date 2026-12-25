@@ -13,7 +13,7 @@ const SVC_TIP = {
   jellyfin: ["'Aç' ile hesap oluşturun, kütüphane olarak /data/media altını ekleyin.", "Press 'Open', create the account, add a library under /data/media."],
   qbittorrent: ["'Aç' ile girin (ilk parola 'Loglar'da), bağlantı ya da torrent ekleyin.", "Press 'Open' (first password is in 'Logs'), add a link or torrent."],
   syncthing: ["'Aç' ile parola koyun, telefona Syncthing kurup cihaz kimliğini ekleyin.", "Press 'Open', set a password, install Syncthing on your phone and add its ID."],
-  vaultwarden: ["Bitwarden uygulamasında 'Kendi barındırdığım' sunucu olarak https://{ip}:18086 yazın.", "In the Bitwarden app choose self-hosted and enter https://{ip}:18086."],
+  vaultwarden: ["Bitwarden uygulamasında 'Kendi barındırdığım' sunucu olarak https://{ip}:{port:vaultwarden|18086} yazın.", "In the Bitwarden app choose self-hosted and enter https://{ip}:{port:vaultwarden|18086}."],
   portainer: ["'Aç' ile hemen yönetici hesabı oluşturun; günlük iş için gerekmez.", "Press 'Open' and create the admin right away; not needed for daily use."],
   "uptime-kuma": ["'Aç' ile hesap oluşturup 'Yeni izleyici ekle' deyin.", "Press 'Open', create an account and add a monitor."],
   "open-webui": ["'Aç' ile hesap oluşturun, Bağlantılar'dan bir model ekleyin.", "Press 'Open', create an account and add a model connection."],
@@ -43,7 +43,7 @@ function helpFor(name) {
       "AdGuard Home is a DNS server for your home: devices ask it for site addresses and it refuses ad and tracker domains. Installing it is not enough; devices must use the server's address ({ip}) as their DNS.")),
     IMG("dns", T("Cihazlar DNS sorgusunu AdGuard'a sorar; temiz olanlar şifreli DNS ile çözülür.", "Devices ask AdGuard; clean domains are resolved over encrypted DNS.")),
     HH(T("1. Yönetim sayfası", "1. Admin page")),
-    P(open(18080)),
+    P(open("{port:adguardhome|18080}")),
     P(T("AdGuard'ın kendi kullanıcı adı ve parolası vardır (kurarken ya da sıfırlarken belirlediğiniz).", "AdGuard has its own username and password (chosen when it was installed or reset).")),
     HH(T("2. Bütün ev ağı için: modemde ayarlayın (en kolayı)", "2. For the whole home: set it in the router (easiest)")),
     S([T("Tarayıcıda modemin sayfasını açın (çoğunlukla http://192.168.1.1) ve modem parolasıyla girin.", "Open your router's page (often http://192.168.1.1) and sign in."),
@@ -95,17 +95,17 @@ function helpFor(name) {
 
   add("jellyfin", T("Jellyfin: kendi film ve müzik arşiviniz", "Jellyfin: your own media library"), "jellyfin film dizi muzik tv", [
     P(T("Jellyfin sunucudaki kendi video ve müziklerinizi televizyona, telefona ve tarayıcıya akıtır.", "Jellyfin streams your own video and music from the server to TVs, phones and browsers.")),
-    P(open(18096)),
+    P(open("{port:jellyfin|18096}")),
     S([T("İlk açılışta dil seçin ve yönetici hesabı oluşturun.", "On first run pick a language and create the admin account."),
       T("Kütüphane eklerken klasör olarak /data/media altını seçin. Burası paneldeki indirme klasörüdür.", "When adding a library pick a folder under /data/media. That is the panel's downloads folder."),
       T("Filmleri Dosyalar sayfasından ya da Samba sürücüsünden bu klasöre koyun.", "Copy films there from the Files page or the Samba drive."),
-      T("Telefon / TV'ye Jellyfin uygulamasını kurun, sunucu adresi olarak https://{ip}:18096 yazın.", "Install the Jellyfin app on phone / TV and enter https://{ip}:18096 as the server.")]),
+      T("Telefon / TV'ye Jellyfin uygulamasını kurun, sunucu adresi olarak https://{ip}:{port:jellyfin|18096} yazın.", "Install the Jellyfin app on phone / TV and enter https://{ip}:{port:jellyfin|18096} as the server.")]),
     N(T("Bazı TV uygulamaları panelin yerel sertifikasını kabul etmez; o cihazda tarayıcı kullanın.", "Some TV apps reject the local certificate; use a browser on those devices.")),
   ]);
 
   add("qbittorrent", T("qBittorrent: indirme merkezi", "qBittorrent: download centre"), "qbittorrent torrent indirme", [
     P(T("İndirmeleri bilgisayarınız yerine sunucu yapar; siz kapatsanız da sürer.", "The server downloads instead of your PC, even when the PC is off.")),
-    P(open(18085)),
+    P(open("{port:qbittorrent|18085}")),
     S([T("Kullanıcı adı çoğunlukla admin. İlk parolayı bilmiyorsanız kartın ayarlar simgesindeki 'Loglar'da 'temporary password' satırına bakın.", "The username is usually admin. If you do not know the first password, look for 'temporary password' in 'Logs' under the card's settings icon."),
       T("Girdikten sonra Araçlar > Seçenekler > WebUI'den kalıcı parola belirleyin.", "After signing in set a permanent password under Tools > Options > WebUI."),
       T("Bağlantı ya da .torrent dosyası ekleyin. İnen dosyalar Dosyalar sayfasında ve Samba sürücüsünde görünür.", "Add a link or .torrent file. Downloads appear on the Files page and the Samba drive.")]),
@@ -113,7 +113,7 @@ function helpFor(name) {
 
   add("syncthing", T("Syncthing: cihazlar arası dosya eşitleme", "Syncthing: keep folders in sync"), "syncthing esitleme senkron telefon klasor", [
     P(T("Telefon ya da bilgisayardaki bir klasörü sunucuyla otomatik aynı tutar.", "Keeps a folder on your phone or PC identical to one on the server.")),
-    P(open(18384)),
+    P(open("{port:syncthing|18384}")),
     S([T("İlk iş: Eylemler > Ayarlar > GUI'den kullanıcı adı ve parola koyun.", "First set a username and password under Actions > Settings > GUI."),
       T("Telefona / bilgisayara Syncthing kurun; 'Kimliği göster' ile cihaz kimliğini alın.", "Install Syncthing on your phone / PC and copy its device ID ('Show ID')."),
       T("Sunucuda 'Uzak cihaz ekle'ye o kimliği yazın, karşı cihazda isteği onaylayın.", "On the server choose 'Add remote device', paste the ID, then accept on the other device."),
@@ -123,20 +123,20 @@ function helpFor(name) {
 
   add("vaultwarden", T("Vaultwarden: parola kasası", "Vaultwarden: password vault"), "vaultwarden bitwarden parola kasasi sifre", [
     P(T("Parolalarınızı kendi sunucunuzda saklar; telefonda ve tarayıcıda resmi Bitwarden uygulamaları kullanılır.", "Stores your passwords on your own server; use the official Bitwarden apps and extensions.")),
-    P(open(18086)),
+    P(open("{port:vaultwarden|18086}")),
     W(T("Bitwarden uygulamaları güvenilmeyen sertifikayla bağlanmaz. Önce her cihaza sertifikayı kurun (Sertifika rehberi).", "Bitwarden apps refuse untrusted certificates. Install the certificate on each device first (Certificate trust guide).")),
     HH(T("İlk hesabı açmak (kayıt kapalı gelir)", "Creating the first account (sign-up is off)")),
     S([T("Karttaki 'Detay / Ayar' > 'Ayar / .env' sekmesinde compose dosyasını açın, vaultwarden altındaki SIGNUPS_ALLOWED=false değerini true yapıp kaydedin.", "Card > 'Details' > settings tab: open the compose file, change SIGNUPS_ALLOWED=false to true under vaultwarden and save."),
       T("Kasa sayfasında hesabınızı oluşturun.", "Create your account on the vault page."),
       T("Aynı yerden değeri yeniden false yapıp kaydedin; başkası hesap açamasın.", "Set it back to false and save, so nobody else can sign up.")]),
     HH(T("Cihazları bağlamak", "Connecting devices")),
-    P(T("Bitwarden uygulamasında giriş ekranında sunucu olarak 'Kendi barındırdığım' seçip https://{ip}:18086 yazın.", "In the Bitwarden app choose 'Self-hosted' on the sign-in screen and enter https://{ip}:18086.")),
+    P(T("Bitwarden uygulamasında giriş ekranında sunucu olarak 'Kendi barındırdığım' seçip https://{ip}:{port:vaultwarden|18086} yazın.", "In the Bitwarden app choose 'Self-hosted' on the sign-in screen and enter https://{ip}:{port:vaultwarden|18086}.")),
     N(T("Ana parolayı unutursanız kasa açılamaz. Yedek almayı unutmayın.", "If you forget the master password the vault cannot be opened. Keep backups.")),
   ]);
 
   add("portainer", T("Portainer: Docker'ı görsel yönetmek", "Portainer: visual Docker management"), "portainer docker konteyner", [
     P(T("Konteynerleri ayrıntılı yönetmek içindir. Günlük işler için Servisler sayfası yeterlidir.", "For detailed container management. The Services page is enough for daily use.")),
-    P(open(19000)),
+    P(open("{port:portainer|19000}")),
     S([T("İlk açılışta yönetici hesabı oluşturun. Süre dolduysa Servisler'den yeniden başlatıp hemen açın.", "Create the admin account on first open. If it timed out, restart the service and open it right away."),
       T("'local' ortamını seçin; konteynerler, imajlar ve loglar orada.", "Pick the 'local' environment to see containers, images and logs.")]),
     W(T("Panelin kurduğu konteynerleri buradan silmeyin ya da değiştirmeyin.", "Do not delete or edit containers the panel created from here.")),
@@ -144,7 +144,7 @@ function helpFor(name) {
 
   add("uptime-kuma", T("Uptime Kuma: kesinti izleme", "Uptime Kuma: uptime monitoring"), "uptime kuma izleme kesinti bildirim", [
     P(T("Sitelerinizin ve servislerinizin ayakta olup olmadığını düzenli denetler, kesilince haber verir.", "Checks your sites and services regularly and notifies you when they go down.")),
-    P(open(13001)),
+    P(open("{port:uptime-kuma|13001}")),
     S([T("İlk açılışta yönetici hesabı oluşturun.", "Create the admin account on first open."),
       T("'Yeni izleyici ekle': tür HTTP(s) ya da Ping, adres olarak izlemek istediğinizi yazın.", "'Add new monitor': type HTTP(s) or Ping, enter what to watch."),
       T("Bildirim için Ayarlar > Bildirimler'den Telegram vb. ekleyin.", "Add Telegram etc. under Settings > Notifications.")]),
@@ -153,7 +153,7 @@ function helpFor(name) {
 
   add("open-webui", T("Open WebUI: yapay zeka sohbeti", "Open WebUI: AI chat"), "open webui yapay zeka ollama model", [
     P(T("Yapay zeka modelleriyle sohbet arayüzüdür. Arayüz tek başına cevap vermez; bir model bağlantısı gerekir.", "A chat interface for AI models. It needs a model connection to answer.")),
-    P(open(18089)),
+    P(open("{port:open-webui|18089}")),
     S([T("İlk açtığınız hesap yönetici olur.", "The first account you create is the admin."),
       T("Yönetici paneli > Ayarlar > Bağlantılar'dan bir Ollama adresi ya da API anahtarı ekleyin.", "Admin panel > Settings > Connections: add an Ollama address or an API key.")]),
     N(T("Modeli sunucuda çalıştırmak çok RAM ister.", "Running a model on the server needs a lot of RAM.")),

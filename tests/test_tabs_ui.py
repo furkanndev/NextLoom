@@ -72,6 +72,12 @@ class ServiceMenu(unittest.TestCase):
         got = self.ids({"name": "samba", "state": "running", "compose": True})
         self.assertEqual(got, [["help", "samba", "guide"], ["update", "details"], ["logs", "scan", "shell"]])
 
+    def test_port_row_only_when_it_can_move(self):
+        svc = {"name": "jellyfin", "state": "running", "port": 9000}
+        self.assertNotIn("port", sum(self.ids(svc), []))
+        self.assertIn("port", sum(self.ids({**svc, "movable": True}), []))
+        self.assertNotIn("port", sum(self.ids({**svc, "movable": True, "state": "missing"}), []))
+
     def test_things_that_need_attention_are_marked(self):
         svc = {"name": "x", "state": "running", "compose": True, "update": "available", "signups": True}
         marked = [m["id"] for g in run("svc_ui.js", f"svcMenuItems({json.dumps(svc)}, {{}})")[0] for m in g if m.get("mark")]
@@ -94,7 +100,7 @@ class ServiceMenu(unittest.TestCase):
 
     def test_every_item_runs_something_has_an_icon_and_english(self):
         src = read("svc_ui.js")
-        svc = {"name": "samba", "state": "running", "compose": True, "signups": True, "removable": True, "resettable": True,
+        svc = {"name": "samba", "state": "running", "compose": True, "signups": True, "removable": True, "resettable": True, "movable": True, "port": 9000,
                "update": "available", "update_info": {"to": "2.0", "major": True, "repo": "a/b"}}
         items = [m for s in (svc, {**svc, "name": "x"}) for g in run("svc_ui.js", f"svcMenuItems({json.dumps(s)}, {json.dumps(CAN)})")[0] for m in g]
         icons = dict(re.findall(r'(\w+): "([\w-]+)"', re.search(r"const SVC_MENU_ICON = \{(.*?)\};", src).group(1)))
