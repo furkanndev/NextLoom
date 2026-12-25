@@ -221,6 +221,29 @@ class Api:
             return {"ok": False, "error": ""}
         return self._w().upload_backup(found if isinstance(found, str) else found[0])
 
+    def wiz_projects(self):
+        return self._w().projects()
+
+    def wiz_project_add(self):
+        try:
+            kind = getattr(webview, "FileDialog", None)
+            kind = kind.FOLDER if kind else webview.FOLDER_DIALOG
+            found = window.create_file_dialog(kind)
+        except Exception as e:   # noqa: BLE001
+            return {"ok": False, "error": "Klasör penceresi açılamadı: " + str(e)[:120]}
+        if not found:
+            return {"ok": False, "error": ""}
+        return self._w().project_add(found if isinstance(found, str) else found[0])
+
+    def wiz_project_remove(self, path):
+        return self._w().project_remove(path)
+
+    def wiz_project_port(self, path, port):
+        return self._w().project_port(path, port)
+
+    def wiz_project_send(self, path):
+        return self._w().project_send(path)
+
     def wiz_upload_progress(self):
         return self._w().upload_progress()
 

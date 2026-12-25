@@ -311,7 +311,12 @@
     form.append("port", portInp.value);
     form.append("file", fileInp.files[0]);
     toast("Yükleniyor ve derleniyor; birkaç dakika sürebilir. Sayfayı kapatmayın.");
-    const res = await api(app ? `/api/apps/project/${encodeURIComponent(app.id)}/update` : "/api/apps/project", { method: "POST", body: form }).catch((e) => e);
+    await followProject(api(app ? `/api/apps/project/${encodeURIComponent(app.id)}/update` : "/api/apps/project", { method: "POST", body: form }), app ? "Güncellendi" : "Kuruldu");
+  }
+
+  /* Baslatilan proje isini bitene kadar izler (zip yukleme ve sihirbazdan gelen projeler) */
+  async function followProject(request, doneText) {
+    const res = await request.catch((e) => e);
     if (res && res.message === "auth") return;   // yanlis parola / oturum: api() giris ekranini acar
     const j = res && res.json ? await res.json().catch(() => ({})) : {};
     let error = res && res.ok ? "" : (j.error || "Sunucuya ulaşılamadı.");
@@ -326,12 +331,38 @@
       break;
     }
     if (error) await modal("Kurulamadı", h("pre", { class: "log small" }, error), [{ label: "Kapat", value: "no" }]);
-    else toast(app ? "Güncellendi" : "Kuruldu");
+    else toast(doneText);
     if ($("#customAppsBox")) window.renderCustomAppsBlock($("#customAppsBox"));
   }
 
+  /* ---------- Kurulum sihirbazinin gonderdigi projeler ---------- */
+  function incomingBlock(projects) {
+    if (!projects.length) return null;
+    const sendTo = (p, action, pw) => api(`/api/apps/incoming/${encodeURIComponent(p.id)}/${action}`, { json: { password: pw } });
+    return h("div", { class: "incoming" },
+      h("h3", {}, "Gönderilen projeler"),
+      h("p", { class: "muted small" }, "Kurulum sihirbazından geldi, henüz kurulmadı."),
+      h("div", { class: "cards" }, ...projects.map((p) => h("div", { class: "card svc" },
+        h("div", { class: "svc-top" }, h("div", {}, h("b", {}, p.name), h("span", { class: "muted small" }, [p.commit, p.date, p.port ? ":" + p.port : ""].filter(Boolean).join(" · ")))),
+        h("div", { class: "acts" },
+          h("button", { class: "btn small primary", onclick: async () => {
+            const pw = await askPassword("Proje kurulsun mu?", "Kod sunucuda derlenip çalıştırılır; yalnızca güvendiğiniz kodu yükleyin.");
+            if (!pw) return;
+            toast("Derleniyor; birkaç dakika sürebilir. Sayfayı kapatmayın.");
+            await followProject(sendTo(p, "install", pw), "Kuruldu");
+          } }, "Kur"),
+          h("button", { class: "btn small danger", onclick: async () => {
+            const pw = await askPassword(`${p.name} silinsin mi?`, "Yalnızca sunucuya gönderilen kopya silinir; bilgisayarınızdaki proje kalır.");
+            if (!pw) return;
+            const res = await sendTo(p, "delete", pw).catch((e) => e);
+            if (res && res.message === "auth") return;
+            toast(res && res.ok ? "Silindi" : "Silinemedi");
+            if ($("#customAppsBox")) window.renderCustomAppsBlock($("#customAppsBox"));
+          } }, "Sil"))))));
+  }
+
   window.renderCustomAppsBlock = async function (container) {
-    const res = await getJson("/api/apps/custom");
+    const [res, inc] = await Promise.all([getJson("/api/apps/custom"), getJson("/api/apps/incoming")]);
     const list = (res && res.apps) || [];
     window.CUSTOM_APPS = list;
     const wrap = h("div", { style: "margin-top:16px" },
@@ -339,6 +370,7 @@
         h("h3", { class: "grow" }, "Özel uygulamalar"),
         h("button", { class: "btn small primary", onclick: () => uploadProject(null) }, "+ Projemi ekle"),
         h("button", { class: "btn small ghost", onclick: openCustomAppWizard }, "+ Compose ile ekle")),
+      incomingBlock((inc && inc.projects) || []),
       list.length ? h("div", { class: "cards" }, ...list.map((a) => h("div", { class: "card svc", "data-id": a.id },
         h("div", { class: "svc-top" }, h("div", {}, h("b", {}, a.name), h("span", { class: "muted small" }, "hlapp-custom-" + a.id + (a.version ? " · " + a.version : "")))),
         h("div", { class: "acts" },

@@ -41,6 +41,7 @@ class ProjectApi(unittest.TestCase):
         import app
         import catalog
         import features
+        import incoming
         import projects
         self.app, self.C = app, catalog
         self.calls, self.broken_steps, self.running = [], set(), True
@@ -57,7 +58,8 @@ class ProjectApi(unittest.TestCase):
 
         caddy = self.t / "Caddyfile"
         caddy.write_text("")
-        for p in (mock.patch.object(features, "sh", fake_sh), mock.patch.object(features, "EV", self.t / "services"),
+        self.inbox = self.t / "inbox"
+        for p in (mock.patch.object(incoming, "INBOX", self.inbox), mock.patch.object(features, "sh", fake_sh), mock.patch.object(features, "EV", self.t / "services"),
                   mock.patch.object(catalog, "APPS_DIR", self.t / "services" / "apps"), mock.patch.object(catalog, "CADDYFILE", caddy),
                   mock.patch.object(app, "DATA", self.t / "config"), mock.patch.object(projects, "SETTLE", 0),
                   mock.patch.object(app, "check_password", lambda pw: pw == "dogru"), mock.patch.object(app, "audit", lambda *a, **k: None)):
@@ -87,6 +89,53 @@ class ProjectApi(unittest.TestCase):
                     await asyncio.sleep(0.01)
                 return (200, job) if job["state"] == "done" else (400, {"error": job["step"]})
         return asyncio.run(go())
+
+    def incoming(self, action="", password="dogru"):
+        """Sihirbazdan gelen projeyi kurar/siler; (durum, yanit, kalan proje kimlikleri)."""
+        async def go():
+            self.app.SESSIONS["t"] = time.time() + 600
+            async with TestClient(TestServer(self.app.make_app()), cookies={"hl_session": "t"}) as c:
+                r = await c.post(f"/api/apps/incoming/listem/{action}", json={"password": password}, headers={"Origin": f"http://{c.host}:{c.port}"})
+                status, body = r.status, await r.json()
+                for _ in range(500):
+                    job = await (await c.get("/api/apps/project/status")).json()
+                    if job["state"] != "running":
+                        break
+                    await asyncio.sleep(0.01)
+                left = await (await c.get("/api/apps/incoming")).json()
+                return status, job if status == 200 and action == "install" else body, [p["id"] for p in left["projects"]]
+        return asyncio.run(go())
+
+    def put_incoming(self, port=None):
+        self.inbox.mkdir(exist_ok=True)
+        (self.inbox / "listem.zip").write_bytes(V1)
+        (self.inbox / "listem.json").write_text(json.dumps({"id": "listem", "name": "Listem", "port": port}))
+
+    def test_incoming_project_is_installed_and_leaves_the_list(self):
+        self.put_incoming(port=4000)
+        status, job, left = self.incoming("install")
+        self.assertEqual((status, job["state"], left), (200, "done", []), job)
+        self.assertEqual(self.records()["listem"]["port"], 4000)
+        self.assertEqual((self.src / "main.txt").read_text(), "bir")
+        self.assertEqual(list(self.inbox.iterdir()), [])
+        self.put_incoming()
+        self.assertEqual(self.incoming("install")[0], 409)
+
+    def test_incoming_project_stays_when_the_install_fails(self):
+        self.put_incoming()
+        self.broken_steps = {"build"}
+        _, job, left = self.incoming("install")
+        self.assertEqual((job["state"], left), ("error", ["listem"]))
+        self.broken_steps = set()
+        self.assertEqual(self.incoming("install")[1]["state"], "done")
+
+    def test_incoming_needs_the_password_and_can_be_deleted(self):
+        self.put_incoming()
+        for action in ("install", "delete"):
+            status, _, left = self.incoming(action, password="yanlis")
+            self.assertEqual((status, left), (401, ["listem"]))
+        self.assertEqual(self.incoming("delete")[::2], (200, []))
+        self.assertEqual(self.incoming("delete")[0], 404)
 
     def create(self, data=V1, password="dogru", name="Listem"):
         return self.post("/api/apps/project", data, password=password, name=name, port="")

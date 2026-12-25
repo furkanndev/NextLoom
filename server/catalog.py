@@ -286,7 +286,7 @@ async def write_custom(a: dict, hostport: int, d: Path, library: Path, url: str 
     if a["custom"] in SOURCE_APPS:
         src = F.EV / "sources" / a["custom"]
         if not (src / "Dockerfile").exists():
-            raise RuntimeError(f"Kaynak kod bulunamadı: {src}")
+            raise RuntimeError("Kaynak kod sunucuda yok. Windows uygulamasında Kurulum Sihirbazı > Projelerim adımından proje klasörünü gönderin, sonra yeniden 'Kur' deyin.")
         text = SOURCE_APPS[a["custom"]]
         for mark, value in (("@HOSTPORT@", hostport), ("@SRC@", src), ("@MEDIA@", F.DOWNLOADS / "StashNode"), ("@UID@", os.getuid()), ("@GID@", os.getgid())):
             text = text.replace(mark, str(value))
@@ -640,7 +640,8 @@ def register(app, core):
                 prepare_app(a, d, f"https://{ip}:{pub}")
                 (d / "docker-compose.yml").write_text(compose_text(a, host, data, media, f"https://{ip}:{pub}"))
             job.update(state="running", step="İmaj indiriliyor ve konteyner başlatılıyor...")
-            rc, out = await F.sh("docker", "compose", "-p", svc_name(aid), "-f", str(d / "docker-compose.yml"), "up", "-d", timeout=1800 if a.get("custom") else 900, mut=True)
+            build = ["--build"] if a.get("custom") in SOURCE_APPS else []   # eski imaj duruyorsa yeni kaynak yok sayilmasin
+            rc, out = await F.sh("docker", "compose", "-p", svc_name(aid), "-f", str(d / "docker-compose.yml"), "up", "-d", *build, timeout=1800 if a.get("custom") else 900, mut=True)
             if rc != 0:
                 raise RuntimeError("Konteyner başlatılamadı: " + out.strip()[-300:])
             job.update(step="HTTPS erişimi hazırlanıyor (Caddy yeniden başlayacak)...")

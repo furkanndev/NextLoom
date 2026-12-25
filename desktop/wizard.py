@@ -9,7 +9,9 @@ import re
 import shlex
 import shutil
 import subprocess
+import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -25,7 +27,10 @@ BACKUPS = "nextloom/backups"   # sunucuda, ana dizine gore
 DIRECT_SERVER, DIRECT_PC = "10.10.10.1", "10.10.10.2"   # directlink.sh ile ayni
 DEPO_DRIVE = "P"
 BASESTACK = f"{APP}/server/basestack.py"   # temel servisler: status / request / drop-request (apply is olarak calisir)
-STEPS = ("connect", "update", "docker", "ip", "panel", "restore", "services", "firewall", "verify")
+INCOMING = f"{APP}/server/incoming.py"     # sihirbazdan gelen projeleri yerlestirir
+INBOX = "nextloom/inbox"
+MAX_PROJECT = 500 * 1024 * 1024            # panelin zip siniriyla ayni (projects.MAX_ZIP)
+STEPS = ("connect", "update", "docker", "ip", "panel", "restore", "services", "projects", "firewall", "verify")
 JOBS = ("update", "docker", "panel", "restore", "services", "firewall")
 
 
@@ -91,7 +96,7 @@ class Wizard:
         self.bundle = bundle
         self.file = self.dir / "wizard.json"
         self.known_hosts = Path.home() / ".ssh" / "known_hosts"
-        self.data = {"host": "", "user": "", "done": [], "backup": ""}
+        self.data = {"host": "", "user": "", "done": [], "backup": "", "projects": []}
         self.target: Target | None = None
         self.progress = {"sent": 0, "total": 0}
         try:
@@ -116,9 +121,9 @@ class Wizard:
         return {**self.data, "done": list(self.data["done"])}
 
     def reset(self) -> dict:
-        self.data = {"host": "", "user": "", "done": [], "backup": ""}
+        self.data = {"host": "", "user": "", "done": [], "backup": "", "projects": self.data["projects"]}   # klasorler sonraki sunucuda da lazim
         self.target = None
-        self.file.unlink(missing_ok=True)
+        self.save()
         return self.state()
 
     # ---------------------------------------------------------------- yardimcilar
@@ -383,6 +388,105 @@ class Wizard:
         except (subprocess.TimeoutExpired, OSError) as e:
             return subprocess.CompletedProcess(argv, 255, "", str(e))
         return subprocess.CompletedProcess(argv, proc.returncode, "", (err or b"").decode("utf-8", "replace"))
+
+    # ---------------------------------------------------------------- kendi projeleri
+    @staticmethod
+    def _git(path: Path, *args: str, timeout: int = 60):
+        exe = shutil.which("git")
+        if not exe:
+            return subprocess.CompletedProcess([], 127, "", "Bu bilgisayarda git kurulu değil (git-scm.com).")
+        try:
+            return subprocess.run([exe, "-C", str(path), "-c", "core.autocrlf=false", "-c", "core.quotepath=false", *args], capture_output=True, encoding="utf-8",
+                                  errors="replace", timeout=timeout, stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+        except (subprocess.TimeoutExpired, OSError) as e:
+            return subprocess.CompletedProcess([], 255, "", str(e))
+
+    def project_info(self, path: str, port=None) -> dict:
+        """Klasorun son commit'i, portu ve commit edilmemis degisiklik sayisi. port: kullanicinin elle yazdigi."""
+        p = Path(path)
+        info = {"ok": False, "path": str(p), "name": p.name, "commit": "", "date": "", "dirty": 0, "port": port, "port_given": bool(port), "error": ""}
+        if not p.is_dir():
+            return {**info, "error": "Klasör bulunamadı (taşınmış ya da silinmiş olabilir)."}
+        head = self._git(p, "log", "-1", "--format=%h %cs", "HEAD")
+        if head.returncode != 0:
+            err = head.stderr.strip()
+            known = "not a git repository" in err or "does not have any commits" in err or "ambiguous argument" in err or "bad revision" in err
+            return {**info, "error": "Bu klasör git deposu değil ya da hiç commit yok. Önce projeyi commit edin." if known else err[-300:] or "git okunamadı."}
+        info["commit"], info["date"] = head.stdout.split()[:2]
+        docker = self._git(p, "show", "HEAD:./Dockerfile")
+        if docker.returncode != 0:
+            return {**info, "error": "Dockerfile commit edilmemiş; önce commit edin." if (p / "Dockerfile").is_file()
+                    else "Bu klasörde Dockerfile yok. Sunucu uygulamayı nasıl derleyeceğini bu dosyadan öğrenir."}
+        info["dirty"] = len([ln for ln in self._git(p, "status", "--porcelain", "--", ".").stdout.splitlines() if ln.strip()])
+        if not port:   # projects.pick_port ile ayni kural: son asamadaki EXPOSE
+            m = re.search(r"(?im)^\s*EXPOSE\s+(\d+)", re.split(r"(?im)^\s*FROM\s", docker.stdout)[-1])
+            info["port"] = int(m[1]) if m and 1 <= int(m[1]) <= 65535 else None
+        return {**info, "ok": True}
+
+    def projects(self) -> list:
+        return [self.project_info(x["path"], x.get("port")) for x in self.data["projects"]]
+
+    def project_add(self, path: str) -> dict:
+        info = self.project_info(str(Path(path)))
+        if not info["ok"]:
+            return info
+        key = lambda v: re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFKD", Path(v).name.replace("ı", "i")).encode("ascii", "ignore").decode().lower())   # noqa: E731
+        if len(key(path)) < 2:
+            return {**info, "ok": False, "error": "Klasör adında en az iki harf ya da rakam olmalı."}
+        if any(key(x["path"]) == key(path) for x in self.data["projects"]):
+            return {**info, "ok": False, "error": "Bu adla bir proje listede zaten var."}
+        self.data["projects"].append({"path": info["path"], "port": None})
+        self.save()
+        return info
+
+    def project_remove(self, path: str) -> dict:
+        self.data["projects"] = [x for x in self.data["projects"] if x["path"] != path]
+        self.save()
+        return {"ok": True}
+
+    def project_port(self, path: str, port) -> dict:
+        text = str(port or "").strip()
+        if text and not (text.isascii() and text.isdigit() and 1 <= int(text) <= 65535):
+            return {"ok": False, "error": "Port 1 ile 65535 arasında bir sayı olmalı."}
+        for x in self.data["projects"]:
+            if x["path"] == path:
+                x["port"] = int(text) if text else None
+        self.save()
+        return {"ok": True}
+
+    def project_send(self, path: str) -> dict:
+        """Son commit'i zip yapip sunucuya yollar; yarim kalan dosya sunucuda proje sayilmaz."""
+        self.progress = {"sent": 0, "total": 0}
+        x = next((x for x in self.data["projects"] if x["path"] == path), None)
+        if not x:
+            return {"ok": False, "error": "Proje listede yok."}
+        info = self.project_info(path, x.get("port"))
+        if not info["ok"]:
+            return info
+        if not info["port"]:
+            return {"ok": False, "error": "Uygulamanın portunu yazın: Dockerfile'da EXPOSE satırı yok."}
+        count = self._git(Path(path), "rev-list", "--count", "HEAD").stdout.strip()
+        meta = {"name": info["name"], "port": info["port"], "commit": info["commit"], "date": info["date"], "build": int(count) if count.isdigit() else None}
+        part = ".gelen.part"
+        with tempfile.TemporaryDirectory(prefix="nlproje_") as tmp:
+            f = Path(tmp) / "proje.zip"
+            r = self._git(Path(path), "archive", "--format=zip", "--prefix=proje/", "-o", str(f), "HEAD", timeout=600)
+            if r.returncode != 0:
+                return self._fail(r, "Proje paketlenemedi.")
+            size = f.stat().st_size
+            if size > MAX_PROJECT:
+                return {"ok": False, "error": f"Proje {size // 1_000_000} MB; en fazla 500 MB gönderilebilir. Büyük dosyaları depodan çıkarın."}
+            r = self._ssh(["mkdir", "-p", "-m", "700", INBOX])
+            if r.returncode == 0:
+                r = self._send_file(f, f"{INBOX}/{part}")
+            if r.returncode != 0:
+                return self._fail(r, "Proje gönderilemedi.")
+        got = self._ssh(["stat", "-c", "%s", f"{INBOX}/{part}"])
+        if got.returncode != 0 or got.stdout.strip() != str(size):
+            return {"ok": False, "error": "Proje eksik gönderildi; bağlantıyı kontrol edip yeniden deneyin."}
+        r = self._ssh(["python3", INCOMING, "receive", part], stdin=json.dumps(meta), timeout=600)
+        res = self._json(r)
+        return {"ok": True, **res} if res else self._fail(r, "Sunucu projeyi kabul etmedi.")
 
     def restore_plan(self) -> dict:
         name = self.data.get("backup", "")

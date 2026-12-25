@@ -167,6 +167,7 @@ def strip_domain_block(text: str, dom_id: str) -> str:
 def register(app, core) -> None:
     import catalog as C
     import features as F
+    import incoming as IN
     import projects as P
 
     r = app.router
@@ -489,7 +490,7 @@ def register(app, core) -> None:
         used = {v[field] for v in C.load_state(core).values()} | {v.get(field) for v in _load_json(custom_file, {}).values()}
         return C.free_port(start, used, await C.listening_ports())
 
-    async def run_job(new_id: str, name: str, rec: dict | None, archive: Path, port_given: str, tmp: Path, ip: str):
+    async def run_job(new_id: str, name: str, rec: dict | None, archive: Path, port_given: str, tmp: Path, ip: str, incoming: bool = False):
         try:
             result = await deploy(new_id, archive, port_given, rec)
             customs = _load_json(custom_file, {})
@@ -498,6 +499,8 @@ def register(app, core) -> None:
             _save_json(custom_file, customs)
             register_custom_services()
             core._cache["ps"] = (0.0, core._cache["ps"][1])
+            if incoming:   # yalnizca basarida: kurulamayan proje listede kalir, yeniden denenebilir
+                IN.drop(IN.INBOX, new_id)
             job.update(state="done", step="Hazır")
             core.audit_sys("katalog.proje_guncelle" if rec else "katalog.proje_kur", f"{new_id} ({ip})")
         except Exception as e:  # noqa: BLE001
@@ -548,6 +551,49 @@ def register(app, core) -> None:
 
     async def api_project_update(request):
         return await project_request(request, request.match_info["id"])
+
+    # ---- Kurulum sihirbazinin gonderdigi projeler
+    async def incoming_entry(request) -> dict | None:
+        try:
+            b = await request.json()
+        except Exception:
+            b = {}
+        await F.reauth(core, request, str(b.get("password", "") if isinstance(b, dict) else ""))
+        return next((p for p in IN.pending(IN.INBOX) if p["id"] == request.match_info["id"]), None)
+
+    async def api_incoming_list(request):
+        return web.json_response({"projects": IN.pending(IN.INBOX)})
+
+    async def api_incoming_install(request):
+        p = await incoming_entry(request)
+        if not p:
+            return F.bad("Proje bulunamadı.", 404)
+        if job["state"] == "running":
+            return F.bad("Başka bir proje kuruluyor; bitmesini bekleyin.", 409)
+        aid = p["id"]
+        if aid in C.BY_ID or aid in _load_json(custom_file, {}):
+            return F.bad("Bu adla bir uygulama zaten var.", 409)
+        tmp = Path(tempfile.mkdtemp(prefix="nextloom-proje-"))
+        job.update(state="running", step="Zip açılıyor ve derleniyor...", id=aid, name=p["name"])
+        try:
+            archive = tmp / "proje.zip"   # kopya: is bitince gecici klasor silinir, gonderilen dosya kalir
+            await asyncio.get_running_loop().run_in_executor(None, shutil.copyfile, IN.INBOX / f"{aid}.zip", archive)
+        except OSError as e:
+            shutil.rmtree(tmp, ignore_errors=True)
+            job.update(state="error", step=str(e)[:200])
+            return F.bad("Proje dosyası kopyalanamadı: " + str(e)[:200], 500)
+        job_task[:] = [asyncio.create_task(run_job(aid, p["name"], None, archive, str(p.get("port") or ""), tmp, core.client_ip(request), True))]
+        return web.json_response({"ok": True, **job})
+
+    async def api_incoming_delete(request):
+        p = await incoming_entry(request)
+        if not p:
+            return F.bad("Proje bulunamadı.", 404)
+        if job["state"] == "running" and job["id"] == p["id"]:
+            return F.bad("Bu proje şu an kuruluyor; bitmesini bekleyin.", 409)
+        IN.drop(IN.INBOX, p["id"])
+        core.audit(request, "katalog.gelen_sil", p["id"])
+        return web.json_response({"ok": True})
 
     async def api_custom_add(request):
         try:
@@ -756,6 +802,9 @@ def register(app, core) -> None:
     r.add_get("/api/apps/project/status", api_project_status)
     r.add_post("/api/apps/project", api_project_add)
     r.add_post("/api/apps/project/{id}/update", api_project_update)
+    r.add_get("/api/apps/incoming", api_incoming_list)
+    r.add_post("/api/apps/incoming/{id}/install", api_incoming_install)
+    r.add_post("/api/apps/incoming/{id}/delete", api_incoming_delete)
     r.add_post("/api/apps/custom/{id}/remove", api_custom_remove)
     r.add_get("/api/domains", api_domains_get)
     r.add_post("/api/domains/add", api_domains_add)

@@ -183,6 +183,30 @@ class Api(Base):
                 return await fn(c)
         return asyncio.run(go())
 
+    def test_source_app_is_always_rebuilt(self):
+        """Kaldirilan uygulamanin imaji sunucuda kalir; --build olmazsa yeni gonderilen kaynak yerine o calisir."""
+        calls = []
+
+        async def sh(*cmd, **_k):
+            calls.append(cmd)
+            return (1, "dur") if cmd[:2] == ("docker", "compose") else (0, "")
+        self.patch(self.F, "sh", sh)
+        self.patch(self.C, "JOBS", {})
+        src = self.t / "services" / "sources" / "chartfools"
+        src.mkdir(parents=True)
+        (src / "Dockerfile").write_text("FROM x")
+
+        async def go(c):
+            for aid in ("chartfools", "linkding"):
+                self.assertEqual((await c.post(f"/api/catalog/{aid}/install", json={"password": "dogru"})).status, 200)
+                for _ in range(500):
+                    if self.C.JOBS[aid]["state"] != "running":
+                        break
+                    await asyncio.sleep(0.01)
+        self.call(go)
+        ups = {c[3]: "--build" in c for c in calls if c[:2] == ("docker", "compose")}
+        self.assertEqual(ups, {"hlapp-chartfools": True, "hlapp-linkding": False})
+
     def test_retired_app_is_hidden_and_cannot_be_installed(self):
         async def go(c):
             apps = (await (await c.get("/api/catalog")).json())["apps"]

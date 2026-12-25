@@ -254,3 +254,10 @@ Object.assign(EN, {
   "Ayarlar: yeni sürüm var": "Settings: new version available", "Ayarlar: kritik güncelleme (güvenlik açığı) var": "Settings: critical update (security vulnerability) available", "Ayarlar: kritik güncelleme (büyük sürüm) var": "Settings: critical update (major version) available", "Ayarlar: üyelik herkese açık": "Settings: anyone can sign up",
   "Bilgisayarınıza indirdiğiniz yedeği yükleyin, ardından Yedekler sekmesindeki listede 'Tamamını geri yükle'ye basın. Kullanıcı adı farklıysa yollar otomatik çevrilir. Mevcut dosyalar silinmez, kenara taşınır.": "Upload a backup you downloaded to your computer, then press 'Restore everything' in the list on the Backups tab. If the username differs, paths are converted automatically. Existing files are not deleted; they are moved aside.",
 });
+/* Kurulum sihirbazindan gelen projeler */
+Object.assign(EN, {
+  "Gönderilen projeler": "Sent projects", "Kurulum sihirbazından geldi, henüz kurulmadı.": "Sent by the setup wizard, not installed yet.",
+  "Derleniyor; birkaç dakika sürebilir. Sayfayı kapatmayın.": "Building; this can take a few minutes. Keep this page open.",
+  "Yalnızca sunucuya gönderilen kopya silinir; bilgisayarınızdaki proje kalır.": "Only the copy sent to the server is deleted; the project on your computer stays.",
+  "Kaynak kod sunucuda yok. Windows uygulamasında Kurulum Sihirbazı > Projelerim adımından proje klasörünü gönderin, sonra yeniden 'Kur' deyin.": "The source code is not on the server. In the Windows app, send the project folder from Setup Wizard > Projelerim, then press 'Install' again.",
+});

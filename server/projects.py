@@ -49,7 +49,10 @@ def unpack(archive: Path, dest: Path) -> None:
             with zipfile.ZipFile(archive) as z:
                 if sum(i.file_size for i in z.infolist()) > MAX_UNPACKED:
                     raise ValueError("Proje açıldığında 2 GB'tan büyük.")
+                runnable = [i.filename for i in z.infolist() if i.create_system == 3 and i.external_attr >> 16 & 0o111 and not i.is_dir()]
             files_ext._extract_archive_sync(Path(archive), raw)   # arsiv adi .zip ile bitmeli
+            for name in runnable:   # git arsivindeki calistirma izni: Dockerfile'daki betikler icin gerekli
+                (raw / name).chmod(0o755)
         except zipfile.BadZipFile:
             raise ValueError("Dosya geçerli bir zip değil.") from None
         for p in sorted(raw.rglob("*"), key=lambda p: len(p.parts), reverse=True):

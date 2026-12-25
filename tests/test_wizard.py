@@ -5,6 +5,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -85,7 +86,8 @@ class TestWizard(unittest.TestCase):
             self.assertEqual(self.w.services_status(), {"ok": True, "state": "fresh", "services": []})
         with mock.patch.object(wizard.subprocess, "run", return_value=done(1, "", "yok")):
             self.assertFalse(self.w.services_status()["ok"])
-        self.assertEqual(wizard.STEPS.index("services"), wizard.STEPS.index("firewall") - 1)
+        self.assertEqual(wizard.STEPS.index("services"), wizard.STEPS.index("projects") - 1)
+        self.assertEqual(wizard.STEPS.index("projects"), wizard.STEPS.index("firewall") - 1)
 
     def test_target_rejects_shell_text(self):
         for host, user in (("192.168.1.10; rm -rf /", "a"), ("h", "a b"), ("h", "$(x)"), ("-oProxyCommand=x", "a"), ("h", "root")):
@@ -302,6 +304,102 @@ class TestWizard(unittest.TestCase):
         st = again.state()
         self.assertEqual((st["host"], st["user"], st["done"]), ("h", "u", ["docker"]))
         json.dumps(st)
+
+    # ---- Projelerim adimi: gercek gecici git deposuyla
+    def repo(self, name="Şarkı Listem", dockerfile="FROM a\nEXPOSE 1\nFROM b\nEXPOSE 8000/tcp\n", commit=True):
+        d = self.dir / name
+        d.mkdir()
+        git = lambda *a: subprocess.run(["git", "-C", str(d), "-c", "user.name=t", "-c", "user.email=t@t", *a], check=True, capture_output=True)   # noqa: E731
+        git("init", "-q")
+        (d / "main.txt").write_bytes(b"bir\n")
+        if dockerfile:
+            (d / "Dockerfile").write_text(dockerfile)
+        if commit:
+            git("add", ".")
+            git("commit", "-qm", "ilk")
+        return d
+
+    def send(self, d, size=None, receive=None):
+        """project_send'i sahte ssh ile calistirir; (sonuc, giden zip, incoming.py'nin stdin'i, uzak komutlar)."""
+        self.w.target = wizard.Target("h", "u")
+        got, real = {"remote": []}, subprocess.run
+
+        def upload(src, dest):
+            got["zip"], got["dest"] = src.read_bytes(), dest
+            return done()
+
+        def run(argv, **kw):
+            if "ssh" not in Path(argv[0]).name:
+                return real(argv, **kw)
+            got["remote"].append(argv[-1])
+            if "stat -c" in argv[-1]:
+                return done(0, f"{len(got['zip']) if size is None else size}\n")
+            if "incoming.py" in argv[-1]:
+                got["meta"] = json.loads(kw["input"])
+                return receive or done(0, '{"id": "x", "where": "inbox"}\n')
+            return done()
+        with mock.patch.object(wizard.subprocess, "run", side_effect=run), mock.patch.object(self.w, "_send_file", side_effect=upload):
+            return self.w.project_send(str(d)), got
+
+    def test_project_sends_only_the_last_commit(self):
+        d = self.repo()
+        self.assertTrue(self.w.project_add(str(d))["ok"])
+        (d / "gizli.env").write_text("PAROLA=1")
+        (d / "main.txt").write_text("iki")
+        [p] = self.w.projects()
+        self.assertEqual((p["ok"], p["port"], p["dirty"], p["name"]), (True, 8000, 2, "Şarkı Listem"))
+        res, got = self.send(d)
+        self.assertEqual((res["ok"], res["where"]), (True, "inbox"))
+        with zipfile.ZipFile(io.BytesIO(got["zip"])) as z:
+            self.assertEqual(sorted(n for n in z.namelist() if not n.endswith("/")), ["proje/Dockerfile", "proje/main.txt"])
+            self.assertEqual(z.read("proje/main.txt"), b"bir\n")
+        self.assertEqual((got["meta"]["name"], got["meta"]["port"], got["meta"]["build"]), ("Şarkı Listem", 8000, 1))
+        self.assertFalse([r for r in got["remote"] if "Listem" in r])   # ad kabuk komutuna girmez
+
+    def test_incomplete_project_upload_is_not_received(self):
+        d = self.repo()
+        self.w.project_add(str(d))
+        res, got = self.send(d, size=1)
+        self.assertFalse(res["ok"])
+        self.assertNotIn("meta", got)
+
+    def test_server_refusal_is_shown(self):
+        d = self.repo()
+        self.w.project_add(str(d))
+        res, _ = self.send(d, receive=done(1, "", "Bu uygulama sunucuda zaten kurulu"))
+        self.assertEqual((res["ok"], res["error"]), (False, "Bu uygulama sunucuda zaten kurulu"))
+
+    def test_project_needs_commit_dockerfile_and_port(self):
+        plain = self.dir / "duz"
+        plain.mkdir()
+        for d, want in ((plain, "commit"), (self.repo("bos", commit=False), "commit"), (self.repo("dosyasiz", dockerfile=""), "Dockerfile yok")):
+            got = self.w.project_add(str(d))
+            self.assertFalse(got["ok"])
+            self.assertIn(want, got["error"])
+        d = self.repo("portsuz", dockerfile="FROM x\n")
+        self.assertTrue(self.w.project_add(str(d))["ok"])
+        self.assertIn("portunu", self.send(d)[0]["error"])
+        for bad in ("0", "70000", "abc"):
+            self.assertFalse(self.w.project_port(str(d), bad)["ok"])
+        self.assertTrue(self.w.project_port(str(d), "5000")["ok"])
+        self.assertEqual(self.send(d)[1]["meta"]["port"], 5000)
+
+    def test_project_list_survives_restart_reset_and_missing_folders(self):
+        d = self.repo("Listem")
+        self.w.project_add(str(d))
+        (self.dir / "alt").mkdir()
+        twin = self.dir / "alt" / "listem"
+        self.repo("kopya").rename(twin)
+        self.assertIn("zaten var", self.w.project_add(str(twin))["error"])
+        self.w.reset()
+        d.rename(self.dir / "tasindi")
+        again = wizard.Wizard(self.dir, bundle=None)
+        self.assertIsNone(again.target)
+        [p] = again.projects()
+        self.assertEqual((p["ok"], p["name"]), (False, "Listem"))
+        self.assertIn("bulunamadı", p["error"])
+        again.project_remove(str(d))
+        self.assertEqual(again.projects(), [])
 
 
 if __name__ == "__main__":

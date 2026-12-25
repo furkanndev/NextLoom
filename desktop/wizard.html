@@ -21,6 +21,7 @@
   button.p:hover:not(:disabled) { background: #6ba1ff; }
   label { display: grid; gap: 4px; font-size: 12px; color: #9aa7bb; } label.ck { display: flex; gap: 8px; align-items: center; font-size: 14px; color: inherit; }
   .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .proj { display: grid; gap: 6px; padding: 10px 0; border-bottom: 1px solid #263142; } .proj p { word-break: break-word; } .proj .row { align-items: end; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   pre { margin: 0; background: #0b0f16; border-radius: 8px; padding: 10px; max-height: 280px; overflow: auto; white-space: pre-wrap; word-break: break-all; font: 12px/1.5 ui-monospace, Consolas, monospace; }
   code { background: #0b0f16; border-radius: 6px; padding: 2px 6px; }
@@ -53,7 +54,7 @@ const h = (tag, attrs = {}, ...kids) => {
   return e;
 };
 let api, st = { done: [], host: "", user: "", backup: "" }, cur = "connect", timer = null, busy = false;
-const STEPS = [["connect", "1. Bağlan"], ["update", "2. Güncelle"], ["docker", "3. Docker"], ["ip", "4. Sabit IP"], ["panel", "5. Panel"], ["restore", "6. Geri yükle"], ["services", "7. Servisler"], ["firewall", "8. Güvenlik"], ["verify", "9. Kontrol"]];
+const STEPS = [["connect", "1. Bağlan"], ["update", "2. Güncelle"], ["docker", "3. Docker"], ["ip", "4. Sabit IP"], ["panel", "5. Panel"], ["restore", "6. Geri yükle"], ["services", "7. Servisler"], ["projects", "8. Projelerim"], ["firewall", "9. Güvenlik"], ["verify", "10. Kontrol"]];
 const msg = h("div", { className: "msg", role: "status" });
 const say = (text, ok = false) => { msg.textContent = text || ""; msg.className = "msg" + (ok ? " ok" : ""); };
 /* Ilerleme cubugu: value verilmezse "calisiyor" animasyonu, 0-1 verilirse yuzde. */
@@ -437,6 +438,67 @@ const VIEWS = {
     const form = h("div", {}, list, smb.box, adg.box, ...job("services", "Seçilenleri kur", collect, start, load));
     setTimeout(load, 100);
     return [info, form, done, msg, nextRow(true)];
+  },
+  /* Kendi projeleri: klasorun son commit'i SSH ile gider, kurulum panelde yapilir. */
+  projects() {
+    const list = h("div", {}, h("p", {}, "Projeler okunuyor..."));
+    const results = {};   // yol -> { ok, text }
+    let items = [];
+    const send = h("button", { className: "p", disabled: true, onclick: () => guard(send, async () => {
+      let failed = 0;
+      for (const p of items) {
+        if (results[p.path]?.ok) continue;
+        say(`${p.name} hazırlanıyor...`, true);
+        const watch = setInterval(async () => {
+          const u = await api.wiz_upload_progress();
+          if (!u.total || !busy) return;
+          const ratio = u.sent / u.total;
+          if (ratio < 1) progress(true, ratio); else progress(true);
+          say(ratio < 1 ? `${p.name} gönderiliyor: %${Math.floor(100 * ratio)} (${Math.round(u.sent / 1e6)} / ${Math.round(u.total / 1e6)} MB)` : `${p.name} gönderildi, sunucuda açılıyor...`, true);
+        }, 700);
+        let r;
+        try { r = await api.wiz_project_send(p.path); } catch (e) { r = { ok: false, error: String(e) }; } finally { clearInterval(watch); }
+        progress(true);
+        results[p.path] = r.ok
+          ? { ok: true, text: r.where === "catalog" ? `Gönderildi. Panelde Uygulamalar > ${p.name} > Kur deyin.` : "Gönderildi. Panelde Uygulamalar > Özel uygulamalar > Gönderilen projeler'den Kur deyin." }
+          : { ok: false, text: r.error };
+        if (!r.ok) failed++;
+      }
+      if (!failed) { await api.wiz_skip("projects"); await refresh(); }
+      await load();
+      if (cur === "projects") say(failed ? "Bazı projeler gönderilemedi; nedeni satırında yazıyor." : "Hepsi gönderildi. Kurmak için 10. adımdan paneli açın.", !failed);
+    }) }, "Sunucuya gönder");
+    const row = (p) => {
+      const port = h("input", { type: "number", min: 1, max: 65535, value: p.port || "", placeholder: "örn. 8000", style: "width:110px", "aria-label": p.name + " portu", onchange: async () => {
+        const r = await api.wiz_project_port(p.path, port.value);
+        say(r.ok ? "" : r.error); if (r.ok) { delete results[p.path]; await load(); }
+      } });
+      const res = results[p.path];
+      return h("div", { className: "proj" },
+        h("div", {}, h("b", {}, p.name), p.commit ? ` · ${p.commit} · ${p.date.split("-").reverse().join(".")}` : "", h("p", {}, p.path)),
+        h("div", { className: "row" }, p.ok ? h("label", {}, p.port_given || !p.port ? "Port" : "Port (Dockerfile'dan)", port) : null,
+          h("button", { onclick: () => guard(null, async () => { await api.wiz_project_remove(p.path); delete results[p.path]; await load(); }) }, "Çıkar")),
+        p.error ? h("p", { className: "msg" }, p.error) : null,
+        p.ok && p.dirty ? h("p", { className: "msg" }, `Commit edilmemiş ${p.dirty} değişiklik var; gönderilmez.`) : null,
+        res ? h("p", { className: "msg" + (res.ok ? " ok" : "") }, res.text) : null);
+    };
+    const load = async () => {
+      items = await api.wiz_projects();
+      if (cur !== "projects") return;
+      list.replaceChildren(...(items.length ? items.map(row) : [h("p", {}, "Henüz proje eklenmedi.")]));
+      send.disabled = !items.length;
+    };
+    setTimeout(load, 100);
+    return [h("p", {}, "Kendi yazdığınız uygulamaları yeni sunucuya gönderir. Projenin ana klasörünü seçmeniz yeterli; kod yalnızca sizin sunucunuza gider."),
+      h("details", {}, h("summary", {}, "Projemde ne olmalı?"), h("ul", {},
+        h("li", {}, "Ana klasörde 'Dockerfile' dosyası: sunucu uygulamayı buradan derler."),
+        h("li", {}, "En az bir git commit'i: yalnızca son commit gider, commit edilmemiş dosyalar gitmez."),
+        h("li", {}, "Kalıcı veriler /data klasörüne yazılmalı; başka yere yazılan veri güncellemede silinir."))),
+      h("p", {}, "Sunucuda zaten kurulu olan uygulamaya dokunulmaz. Yedekten geri yüklediyseniz uygulamalarınız gelmiştir; bu adımı atlayabilirsiniz."),
+      list,
+      h("div", { className: "row" }, h("button", { onclick: (e) => guard(e.target, async () => {
+        const r = await api.wiz_project_add(); say(r.ok ? "" : r.error ? `${r.name ? r.name + ": " : ""}${r.error}` : ""); await load();
+      }) }, "Klasör ekle"), send), bar, msg, nextRow(true)];
   },
   firewall() {
     const rules = h("pre", {}, "Kurallar okunuyor...");
