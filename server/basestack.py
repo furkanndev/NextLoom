@@ -127,7 +127,8 @@ def compose_text(ip: str, uid: int, gid: int, samba_user: str) -> str:
                  + _items("ports", '"127.0.0.1:8384:8384"', '"22000:22000/tcp"', '"22000:22000/udp"', '"21027:21027/udp"')
                  + _items("volumes", "./syncthing-data:/var/syncthing", f"{shared}:/var/syncthing/downloads")),
         _service("stremio-server", "    image: tsaridas/stremio-docker:latest\n    network_mode: host\n"
-                 + _items("environment", f"IPADDRESS={ip}", "WEBUI_INTERNAL_PORT=8088", "NO_CORS=1")
+                 + _items("environment", f"IPADDRESS={ip}", "WEBUI_INTERNAL_PORT=8088", "NO_CORS=1",
+                           "NODE_OPTIONS=--max-old-space-size=4096")
                  + _items("volumes", "./stremio-cache:/root/.stremio-server")),
         _service("uptime-kuma", "    image: louislam/uptime-kuma:2\n" + _items("ports", '"127.0.0.1:3001:3001"')
                  + _items("volumes", "./uptime-kuma-data:/app/data")),
