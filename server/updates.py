@@ -284,7 +284,7 @@ def register(app, core):
             for n in names:
                 if res[n].get("state") == "available":
                     old, new = labels.get(info[n][0], {}), label_cache.get(res[n]["remote"]) or {}
-                    res[n].update(info_fields(old, new))
+                    res[n].update(info_fields(old, new), image_id=info[n][0])
             if only is None:
                 for d in set(label_cache) - {v.get("remote") for v in res.values()}:
                     label_cache.pop(d, None)

@@ -45,6 +45,13 @@ class Pure(unittest.TestCase):
         self.assertIsNone(s["vulns"][1]["fixed"])
         self.assertEqual(I.summarize({"Results": None})["total"], 0)
 
+    def test_critical_fixable_only_for_scanned_image(self):
+        rec = {"ok": True, "image_id": "sha256:a", **I.summarize(REPORT)}
+        self.assertEqual(I.critical_fixable(rec, "sha256:a"), 1)
+        self.assertEqual(I.critical_fixable(rec, "sha256:b"), 0)      # tarama eski imaja ait
+        self.assertEqual(I.critical_fixable({**rec, "image_id": None}, None), 0)
+        self.assertEqual(I.critical_fixable(None, "sha256:a"), 0)
+
     def test_cmd_pins_version(self):
         cmd = I.scan_cmd("jellyfin/jellyfin:latest")
         self.assertIn(I.TRIVY_IMAGE, cmd)
@@ -72,15 +79,20 @@ class Api(unittest.TestCase):
                 if self.gate:
                     await self.gate.wait()
                 return self.reply
+            if cmd[:3] == ("docker", "image", "inspect"):
+                return 0, "sha256:a\n"
             return 0, ""
 
         async def fake_ps():
             return [{"Names": "jellyfin", "State": "running", "Image": "jellyfin/jellyfin:latest"}]
 
+        async def fake_state():
+            return await fake_ps(), {}
+
         async def known(n):
             return n == "jellyfin"
 
-        for p in [mock.patch.object(app, "run", fake_run), mock.patch.object(app, "docker_ps", fake_ps), mock.patch.object(app, "known_container", known)]:
+        for p in [mock.patch.object(app, "run", fake_run), mock.patch.object(app, "docker_ps", fake_ps), mock.patch.object(app, "docker_state", fake_state), mock.patch.object(app, "known_container", known)]:
             p.start()
             self.addCleanup(p.stop)
         (app.DATA / "imgscan.json").unlink(missing_ok=True)
@@ -108,6 +120,10 @@ class Api(unittest.TestCase):
                 if not d["running"]:
                     break
                 await asyncio.sleep(0.02)
+            upd = {"jellyfin": {"state": "available", "image_id": "sha256:a"}}
+            with mock.patch.dict(self.app.SVC_UPDATES, upd, clear=True):
+                svcs = await (await c.get("/api/services")).json()
+            self.info = next(x for x in svcs if x["name"] == "jellyfin")["update_info"]
             return bad.status, ok.status, again.status, during, d
         bad, ok, again, during, done = self.go(body)
         self.assertEqual((bad, ok, again), (400, 200, 409))
@@ -115,7 +131,8 @@ class Api(unittest.TestCase):
         self.assertTrue(done["result"]["ok"])
         self.assertEqual(done["result"]["counts"], {"critical": 2, "high": 1})
         self.assertEqual(done["result"]["image"], "jellyfin/jellyfin:latest")
-        self.assertEqual(self.calls[0][-1], "jellyfin/jellyfin:latest")
+        self.assertEqual(next(x for x in self.calls if x[:2] == ("docker", "run"))[-1], "jellyfin/jellyfin:latest")
+        self.assertEqual(self.info["vulns"], 1)
 
     def test_failure_recorded_and_container_removed(self):
         self.reply = (1, "FATAL unable to initialize: docker daemon")

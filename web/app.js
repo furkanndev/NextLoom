@@ -466,7 +466,8 @@ function svcCard(x, i) {
   const on = x.state === "running", busy = svcBusy.has(x.name), missing = x.state === "missing";
   const url = svcUrl(x);
   const act = (a, label, kind) => h("button", { class: "btn small " + (kind || ""), disabled: busy || missing, onclick: () => svcAction(x, a) }, label);
-  const attn = x.update === "available" && x.compose ? "Ayarlar: yeni sürüm var" : x.signups ? "Ayarlar: üyelik herkese açık" : "";   // simgedeki nokta: bakilacak bir sey var
+  const upd = x.update === "available" && x.compose, crit = upd ? svcUpdCritical(x) : "";
+  const attn = crit === "vuln" ? "Ayarlar: kritik güncelleme (güvenlik açığı) var" : crit ? "Ayarlar: kritik güncelleme (büyük sürüm) var" : upd ? "Ayarlar: yeni sürüm var" : x.signups ? "Ayarlar: üyelik herkese açık" : "";   // simgedeki nokta: bakilacak bir sey var
   if (x.state === "removed") return h("div", { class: "card svc removed", style: `--i:${i}`, draggable: "true", "data-name": x.name },
     h("div", { class: "svc-top" }, svcTile(x.name, x.label),
       h("div", { class: "grow" }, h("b", { class: "ell" }, x.label), h("span", { class: "muted ell" }, x.desc)),
@@ -477,8 +478,6 @@ function svcCard(x, i) {
     h("div", { class: "svc-top" }, svcTile(x.name, x.label),
       h("div", { class: "grow" }, h("b", { class: "ell" }, x.label), h("span", { class: "muted ell" }, x.desc)),
       h("span", { class: "state" }, h("span", { class: "dot " + (on ? "on" : x.state === "restarting" ? "bad" : "off") }), busy ? "işleniyor" : on ? "çalışıyor" : missing ? "yok" : "durdu")),
-    x.update === "available" ? h("div", { class: "svc-upd", title: x.compose ? "Ayarlar simgesindeki 'İmajı güncelle' ile güncelleyebilirsiniz." : "Bu konteyner docker compose ile yönetilmediği için panelden güncellenemez." },
-      h("span", { class: "dot warn" }), "Yeni sürüm var", ...svcUpdInfo(x)) : null,
     h("div", { class: "res" }, on && x.cpu ? [h("span", {}, "CPU " + x.cpu), h("span", {}, "RAM " + (x.mem || "-")), x.net_io ? h("span", {}, tr("Ağ") + " " + x.net_io) : null] : h("span", {}, x.status),
       x.version ? h("span", { class: "svc-ver", title: x.image || "Sürüm" }, x.version) : null,
       x.port ? h("span", { class: "svc-port" }, "Port " + x.port) : null),
@@ -486,21 +485,15 @@ function svcCard(x, i) {
       url && on ? h("a", { class: "btn small primary", href: url, target: "_blank", rel: "noopener" }, "Aç") : null,
       on ? act("restart", "Yeniden başlat") : act("start", "Başlat", "primary"),
       on ? act("stop", "Durdur", "danger") : null,
-      svcMenuItems(x, svcCan(x)).length ? h("button", { type: "button", class: "btn small svc-gear", disabled: busy, "aria-haspopup": "dialog", "aria-label": tr(x.label) + ": " + tr("Ayarlar"), title: attn || "Ayarlar", onclick: () => svcMenu(x) }, iconSvg("set-gear"), attn ? h("span", { class: "gear-dot" }) : null) : null));
+      svcMenuItems(x, svcCan(x)).length ? h("button", { type: "button", class: "btn small svc-gear", disabled: busy, "aria-haspopup": "dialog", "aria-label": tr(x.label) + ": " + tr("Ayarlar"), title: attn || "Ayarlar", onclick: () => svcMenu(x) }, iconSvg("set-gear"), attn ? h("span", { class: "gear-dot" + (crit ? " crit" : "") }) : null) : null));
 }
 $("#svCheck").onclick = async () => {
   const r = await postJson("/api/svcupdates/check", {}); if (!r.ok) { toast(r.error || "Başarısız"); return; }
   toast("Denetleniyor..."); const b = $("#svCheck"); b.disabled = true;
   for (let i = 0; i < 40; i++) { await new Promise((ok) => setTimeout(ok, 2000)); const s = await getJson("/api/svcupdates"); if (s && !s.checking) break; }
   b.disabled = false; await loadServices();
-  const n = document.querySelectorAll("#svcGrid .svc-upd").length; toast(n ? n + " serviste yeni sürüm var" : "Tüm servisler güncel");
+  const n = (window.LAST_SERVICES || []).filter((x) => x.update === "available").length; toast(n ? n + " serviste yeni sürüm var" : "Tüm servisler güncel");
 };
-function svcUpdInfo(x) {
-  const u = x.update_info; if (!u) return [];
-  return [u.to ? h("span", { class: "svc-upd-ver" }, (u.from ? u.from + " → " : "") + u.to) : null,
-    u.major ? h("span", { class: "svc-upd-tag", title: "Ayarlar veya veriler değişebilir; güncellemeden önce sürüm notlarını okuyun." }, "Büyük sürüm") : null,
-    u.repo ? h("button", { class: "btn small ghost svc-upd-notes", onclick: () => svcNotes(x) }, "Sürüm notları") : null];
-}
 async function svcNotes(x) {
   const u = x.update_info || {};
   const n = await getJson("/api/svcupdate/" + x.name + "/notes");

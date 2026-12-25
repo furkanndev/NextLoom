@@ -57,8 +57,16 @@ def summarize(report: dict) -> dict:
                           "severity": sev, "title": str(v.get("Title") or "")[:200], "target": str(res.get("Target") or "")[:120]})
     counts = {s.lower(): sum(1 for v in vulns if v["severity"] == s) for s in SEVERITIES}
     fixable = sum(1 for v in vulns if v["fixed"])
+    crit_fix = sum(1 for v in vulns if v["fixed"] and v["severity"] == "CRITICAL")
     vulns.sort(key=lambda v: (RANK[v["severity"]], v["fixed"] is None, v["pkg"], v["id"]))
-    return {"counts": counts, "fixable": fixable, "total": len(vulns), "vulns": vulns[:MAX_LIST]}
+    return {"counts": counts, "fixable": fixable, "critical_fixable": crit_fix, "total": len(vulns), "vulns": vulns[:MAX_LIST]}
+
+
+def critical_fixable(rec, image_id: str | None) -> int:
+    """Calisan imajin son taramasinda duzeltmesi olan kritik acik sayisi; tarama baska (eski) bir imaja aitse 0."""
+    if not isinstance(rec, dict) or not rec.get("ok") or not image_id or rec.get("image_id") != image_id:
+        return 0
+    return int(rec.get("critical_fixable") or 0)
 
 
 def register(app, core):
@@ -69,6 +77,8 @@ def register(app, core):
     def results() -> dict:
         return F.read_json(file, {})
 
+    core.scan_results = results
+
     def store(name: str, rec: dict):
         d = results()
         d[name] = rec
@@ -78,6 +88,8 @@ def register(app, core):
         t0 = time.time()
         rec = {"at": int(t0), "image": image}
         try:
+            rc, out = await core.run("docker", "image", "inspect", "--format", "{{.Id}}", image, timeout=30)
+            rec["image_id"] = out.strip() if rc == 0 else None
             rc, out = await core.run(*scan_cmd(image), timeout=TIMEOUT)
             rep = extract_json(out) if rc == 0 else None
             if rep is None:

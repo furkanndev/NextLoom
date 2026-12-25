@@ -77,9 +77,25 @@ class ServiceMenu(unittest.TestCase):
         marked = [m["id"] for g in run("svc_ui.js", f"svcMenuItems({json.dumps(svc)}, {{}})")[0] for m in g if m.get("mark")]
         self.assertEqual(marked, ["signups", "update"])
 
+    def test_major_update_is_critical_and_shows_version_and_notes(self):
+        base = {"name": "x", "state": "running", "compose": True, "update": "available"}
+        for major in (True, False):
+            svc = {**base, "update_info": {"from": "1.9", "to": "2.0", "major": major, "repo": "a/b"}}
+            items = {m["id"]: m for g in run("svc_ui.js", f"svcMenuItems({json.dumps(svc)}, {{}})")[0] for m in g}
+            self.assertEqual(items["update"]["crit"], major)
+            self.assertIn("1.9 → 2.0", items["update"]["sub"])
+            self.assertIn("notes", items)
+        vuln = {**base, "update_info": {"major": False, "vulns": 2}}
+        up = next(m for g in run("svc_ui.js", f"svcMenuItems({json.dumps(vuln)}, {{}})")[0] for m in g if m["id"] == "update")
+        self.assertTrue(up["crit"])
+        self.assertIn("2 kritik güvenlik açığı", up["sub"])
+        self.assertEqual(run("svc_ui.js", f"svcUpdCritical({json.dumps({**vuln, 'update': 'current'})})"), [""])
+        self.assertNotIn("notes", sum(self.ids({**base, "update": "current"}), []))
+
     def test_every_item_runs_something_has_an_icon_and_english(self):
         src = read("svc_ui.js")
-        svc = {"name": "samba", "state": "running", "compose": True, "signups": True, "removable": True, "resettable": True}
+        svc = {"name": "samba", "state": "running", "compose": True, "signups": True, "removable": True, "resettable": True,
+               "update": "available", "update_info": {"to": "2.0", "major": True, "repo": "a/b"}}
         items = [m for s in (svc, {**svc, "name": "x"}) for g in run("svc_ui.js", f"svcMenuItems({json.dumps(s)}, {json.dumps(CAN)})")[0] for m in g]
         icons = dict(re.findall(r'(\w+): "([\w-]+)"', re.search(r"const SVC_MENU_ICON = \{(.*?)\};", src).group(1)))
         runs = set(re.findall(r"(\w+): \(\) =>", re.search(r"const run = \{(.*?)\n  \};", src, re.S).group(1)))

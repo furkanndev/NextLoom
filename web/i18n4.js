@@ -82,7 +82,6 @@ Object.assign(EN, { "Cihaz / tarayıcı": "Device / browser", "Adres (IP)": "Add
 Object.assign(EN, { "Güncellemeleri denetle": "Check for updates", "Servislerin yeni sürümü var mı diye bakar (imaj indirmez)": "Checks whether services have a new version (does not download images)",
   "Yeni sürüm var": "New version available", "Denetleniyor...": "Checking...", "Tüm servisler güncel": "All services are up to date",
   "Aşağıdaki 'İmajı güncelle' düğmesiyle güncelleyebilirsiniz.": "You can update it with the 'Update image' button below.",
-  "Bu konteyner docker compose ile yönetilmediği için panelden güncellenemez.": "This container is not managed by docker compose, so the panel cannot update it.",
   "Otomatik güncelleme": "Automatic updates", "Otomatik güncelleme açık": " Automatic updates on", " Otomatik güncelleme açık": " Automatic updates on",
   "Sistem paketlerini (apt) güncelle": " Update system packages (apt)", " Sistem paketlerini (apt) güncelle": " Update system packages (apt)",
   "Otomatik güncellenecek servisler": "Services to update automatically", "docker compose ile yönetilen servis yok.": "No services managed by docker compose.",

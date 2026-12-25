@@ -31,9 +31,7 @@ Object.assign(EN, {
   "Dışa aktarma kapatıldı": "Export turned off",
   "Dışa aktarma açıldı": "Export turned on",
   "Anahtar yenilendi": "Key renewed",
-  "Büyük sürüm": "Major version",
   "Sürüm notları": "Release notes",
-  "Ayarlar veya veriler değişebilir; güncellemeden önce sürüm notlarını okuyun.": "Settings or data may change; read the release notes before updating.",
   "Sürüm notları alınamadı": "Could not load release notes",
   "Tümünü GitHub'da aç": "Open in full on GitHub",
   "Sürümler sayfasını aç": "Open the releases page",
@@ -253,7 +251,6 @@ EN_PATTERNS.push([/^Pilde · %(\d+)$/, (m) => `On battery · ${m[1]}%`]);
 Object.assign(EN, {
   "Sistem sekmeleri": "System tabs", "Yedek sekmeleri": "Backup tabs", "Diskler": "Disks", "Günlükler": "Logs", "Portlar ve işlemler": "Ports and processes",
   "Harici kopyalar": "Off-site copies", "Geri yükleme": "Restore", "Neler yedekleniyor?": "What is backed up?",
-  "Ayarlar: yeni sürüm var": "Settings: new version available", "Ayarlar: üyelik herkese açık": "Settings: anyone can sign up",
-  "Ayarlar simgesindeki 'İmajı güncelle' ile güncelleyebilirsiniz.": "You can update it with 'Update image' under the settings icon.",
+  "Ayarlar: yeni sürüm var": "Settings: new version available", "Ayarlar: kritik güncelleme (güvenlik açığı) var": "Settings: critical update (security vulnerability) available", "Ayarlar: kritik güncelleme (büyük sürüm) var": "Settings: critical update (major version) available", "Ayarlar: üyelik herkese açık": "Settings: anyone can sign up",
   "Bilgisayarınıza indirdiğiniz yedeği yükleyin, ardından Yedekler sekmesindeki listede 'Tamamını geri yükle'ye basın. Kullanıcı adı farklıysa yollar otomatik çevrilir. Mevcut dosyalar silinmez, kenara taşınır.": "Upload a backup you downloaded to your computer, then press 'Restore everything' in the list on the Backups tab. If the username differs, paths are converted automatically. Existing files are not deleted; they are moved aside.",
 });

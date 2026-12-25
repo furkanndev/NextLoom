@@ -516,6 +516,7 @@ async def run(*cmd, timeout=20):
 
 _cache = {"ps": (0.0, []), "stats": (0.0, {})}
 HIDDEN_CONTAINERS = {"nextloom-trivy"}   # panelin kendi gecici konteynerleri (imgscan.RUN_NAME): servis/uyari listelerine girmez
+scan_results = dict   # imgscan.register gercek okuyucuyu baglar
 SVC_UPDATES: dict[str, dict] = {}   # konteyner adi -> {"state": available|current|unknown, ...}; updates.py doldurur
 _cache_lock = asyncio.Lock()
 
@@ -589,6 +590,8 @@ async def api_services(request):
     names = [n for n in SERVICES if n in by or n in gone] + sorted(n for n in by if n not in SERVICES)
     out = []
     stremio = layout.stremio_domain(LAYOUT.services)
+    import imgscan
+    scans = scan_results()
     for name in names:
         c = by.get(name) or {"State": "removed"}
         meta = SERVICES.get(name) or discovered_meta(c)
@@ -604,7 +607,8 @@ async def api_services(request):
             "cpu": st.get("CPUPerc"), "mem": (st.get("MemUsage") or "").split("/")[0].strip() or None,
             "net_io": st.get("NetIO"), "block_io": st.get("BlockIO"), "pids": st.get("PIDs"),
             "update": SVC_UPDATES.get(name, {}).get("state"),
-            "update_info": {k: SVC_UPDATES[name].get(k) for k in ("from", "to", "major", "repo")} if SVC_UPDATES.get(name, {}).get("state") == "available" else None,
+            "update_info": {**{k: SVC_UPDATES[name].get(k) for k in ("from", "to", "major", "repo")},
+                            "vulns": imgscan.critical_fixable(scans.get(name), SVC_UPDATES[name].get("image_id"))} if SVC_UPDATES.get(name, {}).get("state") == "available" else None,
             **svcmanage.flags(c),
             "never": isinstance(left.get(name), dict) and bool(left[name].get("never")),
             "signups": name == "vaultwarden" and name in by and svcmanage.signups_open(),

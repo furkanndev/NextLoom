@@ -1304,8 +1304,8 @@
             "Kartları sürükleyip bırakarak öncelikli servislerinizi üste alabilirsiniz.",
           ],
       tip: _c(
-        "Ünlem / sarı güncelleme şeridi belirdiğinde yeni Docker imajı gelmiştir; 'Güncelle' öncesi önemli verilerinizin yedeğini alın.",
-        "When an update banner appears on a card, back up critical app volumes before upgrading."
+        "Ayarlar simgesindeki sarı nokta yeni sürümü, kırmızı nokta kritik güncellemeyi (büyük sürüm ya da taramada çıkan kritik açık) gösterir; güncellemeden önce önemli verilerinizi yedekleyin.",
+        "A yellow dot on the settings icon means a new version, a red dot a critical update (major version, or a critical vulnerability found by the scan); back up important data before updating."
       ),
     };
   }

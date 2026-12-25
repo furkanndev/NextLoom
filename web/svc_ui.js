@@ -1,6 +1,12 @@
 "use strict";
 /* Servis kartindan acilan pencereler: ayarlar menusu, Samba ayarlari, kaldir, geri kur, varsayilana sifirla. */
 
+/* Kritik guncelleme: calisan imajin taramasinda duzeltmesi olan kritik acik ("vuln") ya da buyuk surum atlamasi ("major"). Nokta ve satir kirmizi olur. */
+const svcUpdCritical = (x) => { const u = (x.update === "available" && x.update_info) || {}; return u.vulns ? "vuln" : u.major ? "major" : ""; };
+function svcUpdText(x) {
+  const u = x.update_info || {};
+  return [u.vulns && T(`${u.vulns} kritik güvenlik açığı`, `${u.vulns} critical ${u.vulns === 1 ? "vulnerability" : "vulnerabilities"}`), u.major && T("Büyük sürüm", "Major version"), !u.vulns && !u.major && T("Yeni sürüm var", "New version available"), u.to && (u.from ? u.from + " → " : "") + u.to].filter(Boolean).join(" · ");
+}
 /* Ayarlar simgesindeki islemler (DOM'suz; tests/test_svc_menu.py). can: bu panelde bulunan ozellikler. */
 function svcMenuItems(x, can) {
   const on = x.state === "running", missing = x.state === "missing", upd = x.update === "available";
@@ -9,7 +15,8 @@ function svcMenuItems(x, can) {
       x.name === "samba" && { id: "samba", label: "Samba ayarları", sub: T("Kullanıcı adı, parola, paylaşımlar", "Username, password, shares") },
       x.name === "samba" && { id: "guide", label: "Windows'a bağla", sub: T("Hazır adres ve komut", "Ready address and command") }],
     [x.signups && { id: "signups", label: "Üyeliği kapat", sub: T("Şu an herkes hesap açabilir", "Right now anyone can sign up"), mark: true },
-      x.compose && { id: "update", label: "İmajı güncelle", sub: upd ? T("Yeni sürüm var", "New version available") : T("En yeni sürümü indirir", "Downloads the newest version"), mark: upd },
+      x.compose && { id: "update", label: "İmajı güncelle", sub: upd ? svcUpdText(x) : T("En yeni sürümü indirir", "Downloads the newest version"), mark: upd, crit: !!svcUpdCritical(x) },
+      upd && x.update_info && x.update_info.repo && { id: "notes", label: "Sürüm notları", sub: T("Yeni sürümde neler değişti", "What changed in the new version") },
       !missing && { id: "details", label: "Detay / Ayar", sub: T("Bilgiler, ayar dosyası, önceki sürüme dönüş", "Information, configuration, roll back") },
       !missing && can.password && x.name !== "samba" && { id: "password", label: "Parola", sub: T("Giriş parolasını değiştirme", "Changing the login password") }],
     [!missing && { id: "logs", label: "Loglar", sub: T("Uygulamanın günlüğü", "The app's log") },
@@ -21,15 +28,15 @@ function svcMenuItems(x, can) {
 }
 
 /* ---------- DOM ---------- */
-const SVC_MENU_ICON = { help: "help", samba: "set-gear", guide: "link", signups: "security", update: "updates", details: "set-gear", password: "vaultwarden", logs: "tasks", scan: "security", shell: "terminal", reset: "set-restore", remove: "set-trash" };
+const SVC_MENU_ICON = { help: "help", samba: "set-gear", guide: "link", signups: "security", update: "updates", notes: "audit", details: "set-gear", password: "vaultwarden", logs: "tasks", scan: "security", shell: "terminal", reset: "set-restore", remove: "set-trash" };
 const svcCan = (x) => ({ help: typeof helpFor === "function" && !!helpFor(x.name), shell: !!window.openContainerShell, scan: !!window.svcScan, password: !!PAGES.svcPassword });
 async function svcMenu(x) {
   const run = {
-    help: () => helpGo(helpFor(x.name)), samba: () => sambaDialog(), guide: () => sambaGuide(), signups: () => svcCloseSignups(x), update: () => svcImageUpdate(x), details: () => openSvcDetails(x),
+    help: () => helpGo(helpFor(x.name)), samba: () => sambaDialog(), guide: () => sambaGuide(), signups: () => svcCloseSignups(x), update: () => svcImageUpdate(x), notes: () => svcNotes(x), details: () => openSvcDetails(x),
     password: () => PAGES.svcPassword(x), logs: () => showLogs(x), scan: () => window.svcScan(x), shell: () => window.openContainerShell(x.name), reset: () => svcReset(x), remove: () => svcRemove(x),
   };
   let picked = null;
-  const item = (m) => h("button", { type: "button", class: "svc-mi" + (m.danger ? " danger" : m.mark ? " mark" : ""), onclick: () => { picked = m.id; $("#dlg").close("go"); } },
+  const item = (m) => h("button", { type: "button", class: "svc-mi" + (m.danger ? " danger" : m.crit ? " mark crit" : m.mark ? " mark" : ""), onclick: () => { picked = m.id; $("#dlg").close("go"); } },
     iconSvg(SVC_MENU_ICON[m.id]), h("span", {}, h("b", {}, m.label), h("small", {}, m.sub)));
   await modal(tr(x.label) + " · " + tr("Ayarlar"), h("div", { class: "svc-menu" }, ...svcMenuItems(x, svcCan(x)).map((g) => h("div", {}, ...g.map(item)))), [{ label: "Kapat", value: "x" }]);
   if (picked) run[picked]();
