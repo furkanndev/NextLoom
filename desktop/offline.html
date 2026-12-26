@@ -104,7 +104,7 @@
   $("retry").onclick = check;
   $("srv").onchange = async () => { await api.switch($("srv").value); await load(); check(); };
   $("rm").onclick = async () => { await api.remove_server($("srv").value); await load(); check(); };
-  $("wake").onclick = async () => { const ok = await api.wake(); $("msg").textContent = ok ? "Uyandırma paketi gönderildi. Sunucunun açılması 1-2 dakika sürebilir." : "Bu sunucu için MAC adresi tanımlı değil (Sunucu ekle bölümünden girin)."; };
+  $("wake").onclick = async () => { let ok; try { ok = await api.wake(); } catch { $("msg").textContent = "Uyandırma paketi gönderilemedi; ağ bağlantınızı kontrol edin."; return; } $("msg").textContent = ok ? "Uyandırma paketi gönderildi. Sunucunun açılması 1-2 dakika sürebilir." : "Bu sunucu için MAC adresi tanımlı değil (Sunucu ekle bölümünden girin)."; };
   $("rdp").onclick = () => api.rdp();
   $("cert").onclick = async () => {
     $("msg").textContent = "Sertifika alınıyor...";

@@ -109,7 +109,7 @@ Running the script again is safe: your password, monitors, backups and apps are 
 <details>
 <summary><b>From Windows, with the setup wizard</b></summary>
 
-The Windows desktop app (`python desktop/build.py` builds `NextLoom-<version>-build<N>.exe`) includes a setup wizard that does all of the above over SSH: connect, update, Docker, static IP, panel, restore from a backup, base services (Samba, AdGuard Home, Vaultwarden, Jellyfin and more), firewall and a final check. It also has a guide for installing Linux on an empty machine. The app keeps profiles for several servers and offers Wake-on-LAN, Remote Desktop and network drive shortcuts.
+The Windows desktop app (`python desktop/build.py` builds `NextLoom-<version>-build<N>.exe`) includes a setup wizard that does all of the above over SSH: connect, update, Docker, static IP, panel, restore from a backup, base services (Samba, AdGuard Home, Vaultwarden, Jellyfin and more), firewall and a final check. It also has a guide for installing Linux on an empty machine. If the server is not on your network yet, connect it to the PC with an Ethernet cable: the wizard shares the PC's internet over the cable, finds the server and moves it to Wi-Fi, so you don't type the Wi-Fi name or password on the server. The app keeps profiles for several servers and offers Wake-on-LAN, Remote Desktop and network drive shortcuts.
 
 The wizard and the installer messages are currently in Turkish only; the panel itself is available in English and Turkish.
 

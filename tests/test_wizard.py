@@ -115,9 +115,57 @@ class TestWizard(unittest.TestCase):
             with mock.patch.object(wizard.subprocess, "run", return_value=done(0, names)) as run:
                 self.assertFalse(self.w.direct_pc()["ok"], names)
             self.assertEqual(run.call_count, 1, names)   # netsh'e hic gidilmez
-        with mock.patch.object(wizard.subprocess, "run", side_effect=[done(0, "Ethernet\n"), done(), done(0, "10.10.10.2\n")]) as run:
+        with mock.patch.object(wizard.subprocess, "run", side_effect=[done(0, "Ethernet\n"), done(0, "169.254.1.1\n"), done(), done(0, "10.10.10.2\n")]) as run:
             self.assertTrue(self.w.direct_pc()["ok"])
-        self.assertIn('name="Ethernet" static 10.10.10.2', run.call_args_list[1].args[0][-1])
+        self.assertIn('name="Ethernet" static 10.10.10.2', run.call_args_list[2].args[0][-1])
+
+    def test_direct_pc_does_not_ask_again_when_the_address_is_set(self):
+        with mock.patch.object(self.w, "_powershell", side_effect=[done(0, "Ethernet\n"), done(0, "10.10.10.2\n")]) as ps:
+            self.assertTrue(self.w.direct_pc()["ok"])
+        self.assertFalse([c for c in ps.call_args_list if "RunAs" in c.args[0]])
+
+    def test_direct_both_sets_server_then_this_computer(self):
+        calls = []
+        with mock.patch.object(self.w, "direct_set", side_effect=lambda *a: calls.append(a) or {"ok": True}), \
+                mock.patch.object(self.w, "direct_pc", side_effect=lambda ip: calls.append(ip) or {"ok": True, "adapter": "Ethernet"}):
+            self.assertEqual(self.w.direct_both("10.5.5.1", "10.5.5.2"), {"ok": True, "server": True})
+        self.assertEqual(calls, [(True, "10.5.5.1", "10.5.5.2"), "10.5.5.2"])
+
+    def test_direct_addresses_are_checked(self):
+        self.assertEqual(wizard.direct_error("10.5.5.1", "10.5.5.2", "192.168.1.10/24"), "")
+        for ip, pc, lan in (("x", "10.5.5.2", ""), ("8.8.8.1", "8.8.8.2", ""), ("10.5.5.1", "10.5.6.2", ""), ("10.5.5.1", "10.5.5.1", ""),
+                            ("10.5.5.0", "10.5.5.2", ""), ("10.5.5.1", "10.5.5.255", ""), ("192.168.1.5", "192.168.1.6", "192.168.1.10/24")):
+            self.assertTrue(wizard.direct_error(ip, pc, lan), (ip, pc, lan))
+
+    def test_direct_set_sends_chosen_addresses_only_to_a_script_that_knows_them(self):
+        for status, sent in (({"custom": True, "ip": "10.10.10.1", "pc": "10.10.10.2"}, True), ({"ip": "10.10.10.1", "pc": "10.10.10.2"}, False)):
+            with mock.patch.object(self.w, "direct_status", return_value=status), mock.patch.object(self.w, "_ssh", return_value=done()) as ssh:
+                self.assertEqual(self.w.direct_set(True, "10.5.5.1", "10.5.5.2")["ok"], sent)
+            self.assertEqual(ssh.called, sent)
+        self.assertFalse(self.w.direct_set(True, "10.5.5.1; reboot", "10.5.5.2")["ok"])
+
+    def test_direct_pc_uses_the_chosen_address_and_rejects_text(self):
+        with mock.patch.object(self.w, "_powershell", side_effect=[done(0, "Ethernet\n"), done(), done(), done(0, "10.5.5.2\n")]) as ps:
+            self.assertTrue(self.w.direct_pc("10.5.5.2")["ok"])
+        self.assertIn("static 10.5.5.2 255.255.255.0", ps.call_args_list[2].args[0])
+        with mock.patch.object(self.w, "_powershell") as ps:
+            self.assertFalse(self.w.direct_pc("10.5.5.2' & calc")["ok"])
+        ps.assert_not_called()
+
+    def test_direct_mount_uses_the_servers_cable_address(self):
+        for ip, ok in (("10.5.5.1", True), ("10.5.5.1 & calc", False)):
+            with mock.patch.object(self.w, "direct_status", return_value={"ok": True, "smb_user": "u", "ip": ip}), mock.patch.object(wizard.subprocess, "Popen") as popen:
+                self.assertEqual(self.w.direct_mount("T", "NextLoom-Downloads")["ok"], ok)
+            self.assertEqual(popen.called, ok)
+            if ok:
+                self.assertIn(chr(92) * 2 + "10.5.5.1" + chr(92), popen.call_args.args[0][-1])
+
+    def test_direct_both_says_which_end_failed(self):
+        with mock.patch.object(self.w, "direct_set", return_value={"ok": False, "error": "x"}), mock.patch.object(self.w, "direct_pc") as pc:
+            self.assertEqual(self.w.direct_both(), {"ok": False, "server": False, "error": "x"})
+        pc.assert_not_called()
+        with mock.patch.object(self.w, "direct_set", return_value={"ok": True}), mock.patch.object(self.w, "direct_pc", return_value={"ok": False, "error": "y"}):
+            self.assertEqual(self.w.direct_both(), {"ok": False, "server": True, "error": "y"})
 
     def test_direct_mount_rejects_shell_text_from_server(self):
         for user in ("", "a & calc", "x|y"):

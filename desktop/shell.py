@@ -8,7 +8,6 @@ import http.client
 import json
 import os
 import re
-import socket
 import ssl
 import subprocess
 import sys
@@ -20,14 +19,17 @@ from urllib.parse import urlparse
 
 import webview
 
+import appver
+import wol
 from tray_win import WinTray
-from wizard import Wizard
+from wizard import Wizard, direct_error
 
 APP_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 try:
     VERSION = (APP_DIR / "VERSION").read_text(encoding="utf-8").strip()
 except OSError:
     VERSION = "?"
+LABEL = appver.label(APP_DIR)   # "NextLoom v1.7.2 build 61"
 _APPDATA = Path(os.environ.get("APPDATA", str(Path.home())))
 CFG_DIR = _APPDATA / "NextLoom"
 _OLD_DIR = _APPDATA / "HomelabPanel"   # eski ad: ayarlar bir kez tasinir
@@ -124,23 +126,6 @@ def probe() -> str:
         return "cert" if "CERTIFICATE" in str(e).upper() else "offline"
     except OSError:
         return "offline"
-
-
-def wol(mac: str, ip: str = "") -> None:
-    raw = bytes.fromhex(mac.replace(":", "").replace("-", ""))
-    packet = b"\xff" * 6 + raw * 16
-    targets = ["255.255.255.255", "169.254.255.255"]
-    m = re.match(r"^(\d+\.\d+\.\d+)\.\d+$", ip)
-    if m:
-        targets.append(m.group(1) + ".255")   # sunucunun /24 agi
-    for addr in targets:
-        try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-            s.sendto(packet, (addr, 9))
-            s.close()
-        except OSError:
-            pass
 
 
 def bundle_file():
@@ -253,18 +238,51 @@ class Api:
     def wiz_lid_set(self, on):
         return self._w().lid_set(on)
 
+    def wiz_depo_status(self):
+        return self._w().depo_status()
+
+    def wiz_depo_attach(self, uuid):
+        return self._w().depo_attach(uuid)
+
     def wiz_direct_status(self):
         return self._w().direct_status()
 
-    def wiz_direct_set(self, on):
-        return self._w().direct_set(on)
+    def wiz_direct_check(self, ip, pc, lan):
+        return direct_error(str(ip).strip(), str(pc).strip(), str(lan).strip())
 
-    def wiz_direct_pc(self):
-        return self._w().direct_pc()
+    def wiz_direct_set(self, on, ip="", pc=""):
+        return self._w().direct_set(on, ip, pc)
+
+    def wiz_direct_pc(self, ip):
+        return self._w().direct_pc(ip)
+
+    def wiz_direct_both(self, ip, pc):
+        return self._w().direct_both(ip, pc)
 
     def wiz_direct_mount(self):
         p = cur() or PROFILE_DEFAULTS
         return self._w().direct_mount(p["drive"], p["share"])
+
+    def wiz_cable_status(self):
+        return self._w().cable_status()
+
+    def wiz_cable_share(self, again=False):
+        return self._w().cable_share(bool(again))
+
+    def wiz_cable_find(self):
+        return self._w().cable_find()
+
+    def wiz_cable_fix(self, user):
+        return self._w().cable_fix(user)
+
+    def wiz_cable_unshare(self):
+        return self._w().cable_unshare()
+
+    def wiz_wifi_scan(self, card=""):
+        return self._w().wifi_scan(card)
+
+    def wiz_wifi_join(self, ssid_hex, security, password="", use_saved=False, hidden=False, card=""):
+        return self._w().wifi_join(ssid_hex, security, password, use_saved, hidden, card)
 
     def wiz_plan(self):
         return self._w().restore_plan()
@@ -291,7 +309,7 @@ class Api:
             warning = "" if add.returncode == 0 else "Windows sertifikayı eklemedi."
         else:
             warning = cert["error"]
-        r = self.add_server({"name": w.target.host, "server_ip": w.target.host, "ssh_user": w.target.user})
+        r = self.add_server({"name": w.target.host, "server_ip": w.target.host, "ssh_user": w.target.user, "mac": w.wired_mac()})   # bos MAC kayitli olani silmez
         if not r["ok"]:
             return r
         if probe() == "ok":
@@ -362,10 +380,12 @@ class Api:
         return True
 
     def wake(self):
+        """False: MAC kayitli degil. Paket hicbir karttan cikamazsa hata verir."""
         p = cur()
         if not p or not p["mac"]:
             return False
-        wol(p["mac"], p["server_ip"])
+        if not wol.send(p["mac"], p["server_ip"]):
+            raise RuntimeError("Uyandırma paketi gönderilemedi.")
         return True
 
     def rdp(self):
@@ -455,7 +475,7 @@ def main():
     api = Api()
     state = probe()
     start = base_url() if state == "ok" else (APP_DIR / "offline.html").as_uri()
-    window = webview.create_window(f"NextLoom v{VERSION}", start, js_api=api, width=1280, height=820,
+    window = webview.create_window(LABEL, start, js_api=api, width=1280, height=820,
                                    min_size=(900, 600), background_color="#0f141c")
     window.events.loaded += on_loaded
 
@@ -468,6 +488,14 @@ def main():
             window.destroy()
         except Exception:
             pass
+
+    def tray_wake(name):
+        try:
+            text = f"{name} için uyandırma paketi gönderildi." if api.wake() else f"{name} için MAC adresi kayıtlı değil."
+        except RuntimeError as e:
+            text = str(e)
+        if tray:
+            tray.notify("Wake-on-LAN", text)
 
     def build_tray_menu():
         p = cur()
@@ -484,7 +512,7 @@ def main():
             items.append({"label": "Sunucu Değiştir", "submenu": srvs})
         items.append("-")
         if p and p.get("mac"):
-            items.append({"label": "Sunucuyu Uyandır (WoL)", "action": lambda: (api.wake(), tray and tray.notify("Wake-on-LAN", f"{p['name']} için uyandırma paketi gönderildi."))})
+            items.append({"label": "Sunucuyu Uyandır (WoL)", "action": lambda: tray_wake(p["name"])})
         if p:
             items.append({"label": "Uzak Masaüstü (RDP)", "action": api.rdp})
             if p.get("ssh_user"):
@@ -496,7 +524,7 @@ def main():
     ico = APP_DIR / "icon.ico"
     if not ico.is_file():
         ico = Path(__file__).resolve().parent / "icon.ico"
-    tray = WinTray(ico, f"NextLoom v{VERSION}", build_tray_menu, show_window)
+    tray = WinTray(ico, LABEL, build_tray_menu, show_window)
     tray.start()
 
     def on_closing():

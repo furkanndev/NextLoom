@@ -2,6 +2,7 @@
 # ufw: kurallari goster; SSH ve panel erisimi garanti edilerek etkinlestir.
 #   firewall.sh show | enable <istemci-ip>
 set -euo pipefail
+PATH="$PATH:/usr/sbin:/sbin"   # Debian'da normal kullanicinin yolunda yoktur (ufw, ifup)
 die() { echo "HATA: $*" >&2; exit 1; }
 PANEL_PORT="${HLP_PUBPORT:-18000}"
 case "${1:-}" in

@@ -510,10 +510,37 @@ class Remote(unittest.TestCase):
         (net / "enp4s0" / "speed").write_text("100\n")
         state = self.t / "addr"
         state.write_text(addr)
-        self.stub("ip", f'case "$*" in *"route show default"*) echo "default via 192.168.1.1 dev {default_dev}";; *"addr show dev enp4s0"*) a=$(cat "{state}"); [ -z "$a" ] || echo "2: enp4s0 inet $a scope global";; esac')
-        self.stub("nmcli", f'echo "nmcli $*" >> "$LOG"; case "$*" in *GENERAL.CONNECTION*) echo "{con}";; *"ipv4.method manual"*) echo 10.10.10.1/24 > "{state}";; *"ipv4.method auto"*) : > "{state}";; esac')
+        self.stub("ip", f'case "$*" in *"route show default"*) echo "default via 192.168.1.1 dev {default_dev}";; *"addr show scope global"*) echo "3: wlan0 inet 192.168.1.10/24 scope global"; echo "4: br0 inet 172.20.0.1/16 scope global";; *"addr show dev enp4s0"*) a=$(cat "{state}"); [ -z "$a" ] || echo "2: enp4s0 inet $a scope global";; esac')
+        self.stub("nmcli", f'echo "nmcli $*" >> "$LOG"; case "$*" in *GENERAL.CONNECTION*) echo "{con}";; *"ipv4.method manual"*) echo "$*" | sed "s/.*ipv4.addresses \\([^ ]*\\).*/\\1/" > "{state}";; *"ipv4.method auto"*) : > "{state}";; esac')
         self.stub("ufw", 'echo "ufw $*" >> "$LOG"')
         self.stub("docker", 'printf "TZ=x\nUSER=eski\n"')
+
+    def test_directlink_keeps_the_chosen_addresses(self):
+        self.direct_env()
+        jobs = {"NL_JOBS": str(self.t / "jobs")}
+        self.assertEqual(self.run_sh("directlink.sh", "on", **jobs).returncode, 0)
+        r = self.run_sh("directlink.sh", "on", "10.5.5.1", "10.5.5.2", **jobs)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        c = self.calls()
+        self.assertIn("ipv4.addresses 10.5.5.1/24", c)
+        self.assertIn("ufw delete allow from 10.10.10.0/24 to any port 22 proto tcp", c)
+        self.assertIn("ufw allow from 10.5.5.0/24 to any port 22 proto tcp", c)
+        st = json.loads(self.run_sh("directlink.sh", "status", **jobs).stdout)
+        self.assertEqual((st["on"], st["ip"], st["pc"], st["custom"]), (True, "10.5.5.1", "10.5.5.2", True))
+        self.assertEqual(self.run_sh("directlink.sh", "off", **jobs).returncode, 0)
+        self.assertIn("ufw delete allow from 10.5.5.0/24", self.calls())
+        self.run_sh("directlink.sh", "on", **jobs)   # panelden acilinca da secilen adres
+        self.assertEqual(json.loads(self.run_sh("directlink.sh", "status", **jobs).stdout)["on"], True)
+
+    def test_directlink_rejects_bad_or_used_addresses(self):
+        self.direct_env()
+        for pair in (("8.8.8.1", "8.8.8.2"), ("10.5.5.1", "10.5.6.2"), ("10.5.5.1", "10.5.5.1"), ("10.5.5.1",), ("x", "y"),
+                     ("192.168.1.5", "192.168.1.6"), ("172.20.3.1", "172.20.3.2")):
+            r = self.run_sh("directlink.sh", "on", *pair, NL_JOBS=str(self.t / "jobs"))
+            self.assertNotEqual(r.returncode, 0, pair)
+            self.assertIn("HATA", r.stderr)
+        self.assertFalse((self.t / "jobs/dogrudan-kablo").exists())
+        self.assertFalse(self.log.exists() and "con mod" in self.calls())
 
     def test_directlink_on_then_off(self):
         self.direct_env()
@@ -525,7 +552,7 @@ class Remote(unittest.TestCase):
         r = self.run_sh("directlink.sh", "on")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         c = self.calls()
-        self.assertIn("ipv4.addresses 10.10.10.1/24", c)
+        self.assertIn("ipv4.addresses 10.10.10.150/24", c)
         self.assertIn("ipv4.never-default yes", c)
         self.assertNotIn("con add", c)
         self.assertIn("ufw allow from 10.10.10.0/24 to any port 22 proto tcp", c)
@@ -533,6 +560,11 @@ class Remote(unittest.TestCase):
         self.assertEqual(self.run_sh("directlink.sh", "off").returncode, 0)
         self.assertIn("ipv4.method auto", self.calls())
         self.assertIn("ufw delete allow from 10.10.10.0/24", self.calls())
+
+    def test_directlink_keeps_the_old_default_address(self):
+        self.direct_env(addr="10.10.10.1/24")   # onceki surumle kurulmus, kaydi olmayan sunucu
+        st = json.loads(self.run_sh("directlink.sh", "status", NL_JOBS=str(self.t / "jobs")).stdout)
+        self.assertEqual((st["on"], st["ip"]), (True, "10.10.10.1"))
 
     def test_directlink_refuses_the_internet_cable(self):
         self.direct_env(default_dev="enp4s0")

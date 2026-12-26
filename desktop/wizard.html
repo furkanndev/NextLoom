@@ -36,6 +36,8 @@
   summary { cursor: pointer; font-weight: 600; }
   details > * + * { margin-top: 8px; }
   ol, ul { margin: 0; padding-left: 20px; color: #c4cfdf; } li + li { margin-top: 4px; }
+  .stick { position: sticky; bottom: 0; background: #171e29; padding: 8px 0; display: grid; gap: 6px; }
+  .nets { display: grid; gap: 4px; max-height: 260px; overflow: auto; }
   .type { white-space: pre; overflow-x: auto; word-break: normal; font: 13px/1.6 ui-monospace, Consolas, monospace; }
 </style>
 </head>
@@ -78,6 +80,7 @@ function wifiGuide() {
   const note = (text) => h("p", {}, text);
   return [
     note("Bu rehber, sunucuyu kablo olmadan Wi-Fi ile ağa bağlamak içindir. Kod bilmeniz gerekmez. Durumunuza uyan başlığı açın."),
+    note("Ağ kablonuz varsa bunların hiçbirine gerek yok: sunucuyu bu bilgisayara takıp soldaki 'Kabloyla bağlan' sayfasını kullanın."),
     part("Başlamadan önce: yanınızda olması gerekenler",
       list("ul",
         "Wi-Fi ağınızın adı (modemin altındaki etikette yazar; büyük/küçük harf önemlidir).",
@@ -148,7 +151,7 @@ function startGuide() {
       list("ul",
         "Sunucu olacak bilgisayar (eski bir dizüstü olur) ve şarj aleti.",
         "En az 8 GB'lık bir USB bellek; içindekiler silinir.",
-        "Mümkünse bir ağ kablosu (yoksa 'Wi-Fi rehberi'ne bakın).",
+        "Mümkünse bir ağ kablosu: sunucuyu bu bilgisayara takıp 'Kabloyla bağlan' sayfasında 'Kabloyu hazırla'ya basın; Linux kurulurken internet kablodan gelir (kablo yoksa 'Wi-Fi rehberi'ne bakın).",
         "O bilgisayarda saklamak istediğiniz dosya varsa önce başka yere kopyalayın.")),
     part("2. Linux Mint'i indirin",
       note("Bu bilgisayarda linuxmint.com adresine girin, 'Download' bölümünden 'Cinnamon' sürümünü indirin. Dosyanın sonu '.iso' olur.")),
@@ -176,6 +179,14 @@ function startGuide() {
       note("Sunucuda Terminal'i açın. Güncelleme Yöneticisi açıksa kapatın, sonra sırayla yazın (parola yazarken görünmez):"),
       h("pre", { className: "type" }, "sudo apt update\nsudo apt install -y openssh-server\nhostname -I"),
       note("Son komutun gösterdiği, genellikle 192.168 ile başlayan adresi not edin.")),
+    part("Mint yerine Ubuntu Server ya da Debian kuracaksanız",
+      note("İkisi de masaüstü olmadan, yalnızca siyah ekranla çalışır; daha az bellek kullanır. Sihirbazın adımları aynıdır. İndirme adresleri: ubuntu.com/download/server ve debian.org. USB belleğe yazma ve USB'den açma yukarıdaki gibidir."),
+      note("Ağ için en kolayı kablo: kuruluma başlamadan önce bu bilgisayarda 'Kabloyla bağlan' sayfasını açıp 'Kabloyu hazırla'ya basın. Kurulum ekranında kablolu kartı (adı 'en' ya da 'eth' ile başlar) seçin; Wi-Fi'yi sonra sihirbazdan bağlarsınız."),
+      list("ul",
+        "Ubuntu Server: 'SSH Setup' ekranında 'Install OpenSSH server' kutusunu işaretleyin. Önerilen ek paketleri (snap) seçmeyin; Docker'ı sihirbaz kurar.",
+        "Debian: 'root parolası' ekranını boş bırakın; böylece kullanıcınız yönetici (sudo) olur. 'Yazılım seçimi' ekranında 'SSH server' ve 'standard system utilities' işaretli olsun, masaüstü seçeneklerini kaldırın.",
+        "Disk ekranı: 'Diskin tamamını kullan' o diskteki HER ŞEYİ siler, ayrı Depo bölümünüz dahil. Depo'yu korumak için elle bölümlemeyi seçin, yalnızca sistem bölümünü biçimlendirin."),
+      note("Kurulum bitince 'Kabloyla bağlan' sayfasında 'Sunucuyu bul'a basın.")),
     note("Bunlar bitince 1. adımda adresi ve kullanıcı adını yazın; gerisini sihirbaz yapar."),
     h("div", { className: "row" }, h("button", { className: "p", onclick: () => show("connect") }, "1. Bağlan'a dön")),
   ];
@@ -185,6 +196,7 @@ async function refresh() {
   st = await api.wiz_state();
   $("nav").replaceChildren(...STEPS.map(([id, label]) => h("button", { className: id === cur ? "cur" : "", disabled: id !== "connect" && !st.done.includes("connect"), onclick: () => show(id) }, (st.done.includes(id) ? "✓ " : "") + label)),
     h("button", { className: cur === "start" ? "cur" : "", onclick: () => show("start") }, "Sıfırdan başlıyorum"),
+    h("button", { className: cur === "cable" ? "cur" : "", onclick: () => show("cable") }, "Kabloyla bağlan"),
     h("button", { className: cur === "wifi" ? "cur" : "", onclick: () => show("wifi") }, "Wi-Fi rehberi"));
 }
 function next() { const i = STEPS.findIndex((s) => s[0] === cur); if (i < STEPS.length - 1) show(STEPS[i + 1][0]); }
@@ -238,10 +250,10 @@ function job(step, startLabel, params, starter = (p) => api.wiz_start(step, p), 
 }
 
 /* Dogrudan kablo: internet oldugu gibi kalir, dosyalar sunucu-bilgisayar kablosundan gider. */
-function directLink() {
+function directLink(sip, spc) {   // sip, spc: kablo adresi kutulari (sunucu, bilgisayar)
   const state = h("p", {}, "Kablo ayarı okunuyor...");
   const box = h("input", { type: "checkbox", disabled: true, onchange: () => guard(box, async () => {
-    const r = await api.wiz_direct_set(box.checked);
+    const r = await api.wiz_direct_set(box.checked, sip.value, spc.value);
     say(r.ok ? (box.checked ? "Sunucu hazır. Şimdi bu bilgisayarı ayarlayın." : "Sunucudaki kablo ayarı kaldırıldı.") : r.error, r.ok);
     await read();
   }) });
@@ -254,35 +266,22 @@ function directLink() {
   };
   setTimeout(read, 100);
   const act = (label, fn, done) => h("button", { onclick: (e) => guard(e.target, async () => { const r = await fn(); say(r.ok ? done : r.error, r.ok); await read(); }) }, label);
-  return [h("h3", {}, "Doğrudan kablo (isteğe bağlı)"),
-    h("p", {}, "Sunucuyla bu bilgisayar arasında ağ kablosu varsa dosyalar oradan hızlı aktarılır; internet yine eskisi gibi çalışır."),
+  const nodes = h("details", {}, h("summary", {}, "Doğrudan kablo: ayrı ayarla, kapat ya da sürücü bağla"),
+    h("p", {}, "Yukarıdaki kutu iki ucu birden ayarlar. Buradan tek ucu yeniden ayarlayabilir, sunucudaki kablo ayarını kaldırabilir ya da ağ sürücüsünü kablodan bağlayabilirsiniz."),
     h("label", { className: "ck" }, box, "Sunucuda kablo hattını ayarla"), state,
     h("div", { className: "row" },
-      act("Bu bilgisayarı ayarla", () => api.wiz_direct_pc(), "Bilgisayarın kablo adresi verildi."),
-      act("Ağ sürücüsünü kablodan bağla", () => api.wiz_direct_mount(), "Açılan siyah pencerede Samba parolanızı yazın."))];
+      act("Bu bilgisayarı ayarla", () => api.wiz_direct_pc(spc.value), "Bilgisayarın kablo adresi verildi."),
+      act("Ağ sürücüsünü kablodan bağla", () => api.wiz_direct_mount(), "Açılan siyah pencerede Samba parolanızı yazın.")));
+  return { nodes, read };
 }
 
-const GUIDE_TITLES = { start: "Sıfırdan başlıyorum", wifi: "Wi-Fi rehberi" };   // rehberler numarali adim degildir
-const VIEWS = {
-  start: startGuide,
-  wifi: wifiGuide,
-  connect() {
-    const host = h("input", { value: st.host, placeholder: "192.168.1.10", autocomplete: "off" });
-    const user = h("input", { value: st.user, placeholder: "kullanici", autocomplete: "off" });
+/* SSH anahtari ve denetleme dugmeleri. host, user: kutular; ready: baglanti hazir olunca. */
+function login(host, user, ready) {
     const forget = h("button", { hidden: true, onclick: async () => {
       if (!confirm("Sunucuyu yeni kurduysanız bu uyarı beklenir. Eski kimlik kaydı silinsin mi?\nSunucuyu yeniden kurmadıysanız İptal'e basın.")) return;
       const r = await api.wiz_forget_host_key(); say(r.ok ? "Eski kayıt silindi. 'Bağlantı penceresini aç'a yeniden basın." : "Silinemedi.", r.ok); forget.hidden = !r.ok ? false : true;
     } }, "Eski sunucu kaydını sil");
-    return [
-      h("p", {}, "Sunucu henüz ağa bağlı değilse (Wi-Fi parolası girmeniz gerekiyorsa) önce rehbere bakın."),
-      h("div", { className: "row" }, h("button", { onclick: () => show("start") }, "Linux henüz kurulu değil"), h("button", { onclick: () => show("wifi") }, "Wi-Fi rehberini aç")),
-      h("p", {}, "Sunucuda Linux kurulu ve SSH açık olmalı. Değilse sunucunun kendi ekranında Terminal açıp sırayla şunları çalıştırın. Güncelleme Yöneticisi açıksa önce kapatın ('Could not get lock' hatası bundan olur)."),
-      copyBlock("sudo apt update"),
-      copyBlock("sudo apt install -y openssh-server"),
-      h("p", {}, "Sunucunun IP adresini öğrenmek için:"),
-      copyBlock("hostname -I"),
-      h("div", { className: "grid" }, h("label", {}, "Sunucu IP adresi", host), h("label", {}, "Sunucudaki kullanıcı adı", user)),
-      h("p", {}, "Açılan siyah pencerede sunucu parolanız sorulur. Bu işlem bu bilgisayarın anahtarını sunucuya ekler ve panelin çalışması için kullanıcıya parolasız yönetici (sudo) yetkisi verir."),
+  return [
       h("div", { className: "row" },
         h("button", { className: "p", onclick: (e) => guard(e.target, async () => {
           const r = await api.wiz_connect_start(host.value, user.value);
@@ -293,31 +292,243 @@ const VIEWS = {
           say("Denetleniyor ve kurulum dosyası gönderiliyor...");
           const r = await api.wiz_connect_check(); await refresh();
           forget.hidden = r.reason !== "hostkey";
-          if (r.ok) { say("Bağlantı hazır.", true); return; }
+          if (r.ok) { say("Bağlantı hazır.", true); ready(); return; }
           const why = { hostkey: "Sunucunun kimliği değişmiş (yeniden kurulduysa normal).", auth: "Anahtar henüz eklenmemiş; bağlantı penceresindeki adımı tamamlayın.", offline: "Sunucuya ulaşılamıyor; IP adresini ve SSH'nin kurulu olduğunu kontrol edin.", sudo: "Parolasız sudo kurulamamış; bağlantı penceresini yeniden açın." };
           say((why[r.reason] || "Bağlanılamadı.") + "\n" + (r.error || ""));
-        }) }, "Denetle"), forget),
+        }) }, "Denetle"), forget)];
+}
+
+/* Kabloyla baglan: sunucu bu bilgisayara kabloyla bagliyken adres, internet ve Wi-Fi buradan ayarlanir. */
+function cableSetup() {
+  const host = h("input", { value: st.host.startsWith("192.168.137.") ? st.host : "", placeholder: "Sunucuyu bul'a basınca dolar", autocomplete: "off" });
+  const user = h("input", { value: st.user, placeholder: "kullanici", autocomplete: "off" });
+  const state = h("p", {}, "Bu bilgisayarın ağ kartları okunuyor...");
+  const wifi = wifiPicker(async (r) => {
+    await off(true);
+    say(`Sunucu artık Wi-Fi'de: ${r.host}\n` + (r.warning || "2. adımdan (Güncelle) devam edebilirsiniz."), !r.warning);
+  });
+  const manual = h("details", {}, h("summary", {}, "Paylaşımı elle açmak"),
+    h("ol", {},
+      h("li", {}, "Windows + R tuşlarına basın, ncpa.cpl yazıp Enter'a basın."),
+      h("li", {}, "Wi-Fi'ye sağ tıklayın, Özellikler'i açın, Paylaşım sekmesine geçin."),
+      h("li", {}, "'Diğer ağ kullanıcılarının bu bilgisayarın Internet bağlantısı üzerinden bağlanmasına izin ver' kutusunu işaretleyin; bağlantı sorulursa Ethernet'i seçin."),
+      h("li", {}, "Tamam'a basın, sonra burada 'Sunucuyu bul'a basın.")));
+  const read = async () => {
+    const c = await api.wiz_cable_status();
+    state.textContent = !c.ok ? c.error : c.on ? "Kablo hazır: internet sunucuya paylaşılıyor." : `Kablo: ${c.cable}. İnternet: ${c.net}.`;
+    offBtn.hidden = !c.ours;
+    return c;
+  };
+  const share = async (again) => {
+    const c = await read();
+    if (!c.ok) { say(c.error); return; }
+    if (c.on && !again) { say("Kablo zaten hazır. 'Sunucuyu bul'a basın.", true); return; }
+    if (!confirm(`Windows'un interneti (${c.net}) kablodan (${c.cable}) sunucuya paylaşılacak. Windows yönetici onayı isteyecek; 'Evet' deyin.`
+      + (c.fixed.length ? `\n\nKablonun şu anki adresi (${c.fixed.join(", ")}) kurulum bitene kadar değişir. Bu kablodan çalışan bir ağ sürücüsü varsa geçici olarak kopar; paylaşım kapatılınca adres geri verilir.` : "")
+      + "\nBaşka bir internet paylaşımı açıksa kapanır.\n\nDevam edilsin mi?")) return;
+    say("Kablo hazırlanıyor...");
+    const r = await api.wiz_cable_share(again);
+    await read();
+    if (!r.ok) { say(r.error); manual.open = !!r.manual; return; }
+    await find();
+  };
+  const find = async () => {
+    let r;
+    for (let i = 1; i <= 6; i++) {
+      say(`Sunucu aranıyor (${i}/6)... Yeni açıldıysa bir dakika sürebilir.`);
+      r = await api.wiz_cable_find();
+      if (cur !== "cable") return;
+      if (r.ok || (r.fix ? i >= 3 : !/henüz/.test(r.error))) break;   // yeni acilan sunucu adresi birkac saniye gec alabilir
+      if (i < 6) await new Promise((done) => setTimeout(done, 5000));
+    }
+    again.hidden = r.ok || !!r.fix; fix.hidden = !r.fix;
+    if (r.fix) { say(r.error); user.focus(); return; }
+    if (!r.ok) { say(r.error + "\nSunucunun açık ve kablonun takılı olduğunu denetleyin. Gerekirse sunucuyu yeniden başlatın ya da 'Paylaşımı yeniden kur'u deneyin."); return; }
+    if (r.hosts.length > 1) { say("Birden fazla cihaz bulundu: " + r.hosts.join(", ") + ". Sunucununkini adres kutusuna yazın."); return; }
+    host.value = r.hosts[0];
+    say(`Sunucu bulundu: ${r.hosts[0]}. Şimdi kullanıcı adını yazıp bağlantı penceresini açın.`, true);
+  };
+  const off = async (quiet) => {
+    const c = await api.wiz_cable_status();
+    if (!c.ours) return;
+    say("İnternet paylaşımı kapatılıyor; Windows onay isterse 'Evet' deyin...", true);
+    const r = await api.wiz_cable_unshare();
+    await read();
+    if (!quiet || !r.ok) say(r.ok ? "Paylaşım kapatıldı." : r.error, r.ok);
+  };
+  const again = h("button", { hidden: true, onclick: (e) => guard(e.target, () => share(true)) }, "Paylaşımı yeniden kur");
+  const fix = h("button", { className: "p", hidden: true, onclick: (e) => guard(e.target, async () => {
+    const r = await api.wiz_cable_fix(user.value);
+    say(r.ok ? "Açılan pencerede sunucu parolanızı yazın; TAMAM yazınca 'Sunucuyu bul'a basın." : r.error, r.ok);
+  }) }, "Sunucunun kablo ayarını düzelt");
+  const offBtn = h("button", { hidden: true, onclick: (e) => guard(e.target, async () => {
+    if (confirm("Sunucu hâlâ yalnızca kabloyla bağlıysa bağlantısı ve interneti kesilir. Paylaşım kapatılsın mı?")) await off(false);
+  }) }, "Paylaşımı kapat");
+  setTimeout(read, 100);
+  return [
+    h("p", {}, "Sunucuyu bir ağ kablosuyla bu bilgisayara bağlayın; bu bilgisayar Wi-Fi'den internete bağlı kalsın. Siyah ekranda Wi-Fi adı ya da parolası yazmanız gerekmez."),
+    h("p", {}, "Sunucuda Linux kurulu ve SSH açık olmalı. Debian kurulumunda 'SSH server' kutusunu işaretlemeniz yeterlidir. Mint'te önce 'Kabloyu hazırla'ya basın, sonra sunucunun ekranında bir kez şunu yazın: ", h("code", {}, "sudo apt install -y openssh-server")),
+    h("h2", {}, "1. Kablo"), state,
+    h("div", { className: "row" }, h("button", { className: "p", onclick: (e) => guard(e.target, () => share(false)) }, "Kabloyu hazırla"),
+      h("button", { onclick: (e) => guard(e.target, find) }, "Sunucuyu bul"), again, offBtn), manual,
+    h("h2", {}, "2. Sunucuya bağlan"),
+    h("div", { className: "grid" }, h("label", {}, "Sunucunun kablodaki adresi", host), h("label", {}, "Sunucudaki kullanıcı adı", user)),
+    h("div", { className: "row" }, fix),
+    h("p", {}, "Açılan siyah pencerede sunucu parolanız sorulur; kullanıcıya parolasız yönetici (sudo) yetkisi verilir."),
+    ...login(host, user, () => say("Bağlantı hazır. Şimdi 'Wi-Fi ağlarını göster'e basın.", true)),
+    h("h2", {}, "3. Sunucuyu Wi-Fi'ye geçir"), ...wifi,
+    h("div", { className: "stick" }, bar, msg),
+    h("div", { className: "row" }, h("button", { onclick: () => show("update") }, "2. adıma geç (Güncelle)"))];
+}
+
+/* Sunucunun gordugu aglar; kablo modeme takiliyken de calisir. joined: baglaninca {host, warning}. */
+function wifiPicker(joined) {
+  const list = h("div", { className: "nets" });
+  const pass = h("input", { type: "password", autocomplete: "off" }), name = h("input", { autocomplete: "off", placeholder: "Ağ adı" });
+  const passRow = h("label", { hidden: true }, "Wi-Fi parolası", pass), nameRow = h("label", { hidden: true }, "Gizli ağın adı", name);
+  const savedBox = h("input", { type: "checkbox", onchange: () => sync() });
+  const savedRow = h("label", { className: "ck", hidden: true }, savedBox, "Bu bilgisayarda kayıtlı parolayı kullan");
+  const card = h("select", { onchange: () => scan.click() });
+  const cardRow = h("label", { hidden: true }, "Sunucunun Wi-Fi kartı", card);
+  let pick = null;
+  const sync = () => {
+    savedRow.hidden = !pick || !pick.saved || pick.security === "open";
+    passRow.hidden = !pick || pick.security === "open" || (!savedRow.hidden && savedBox.checked);
+    nameRow.hidden = !pick || !pick.hidden;
+    join.disabled = !pick;
+  };
+  const choose = (n) => { pick = n; pass.value = ""; savedBox.checked = !!n.saved; sync(); };
+  const row = (n, text, off) => h("label", { className: "ck" }, h("input", { type: "radio", name: "net", disabled: off, onchange: () => choose(n) }), text);
+  const join = h("button", { className: "p", disabled: true, onclick: () => guard(join, async () => {
+    const hex = pick.hidden ? [...new TextEncoder().encode(name.value.trim())].map((b) => b.toString(16).padStart(2, "0")).join("") : pick.hex;
+    const saved = !savedRow.hidden && savedBox.checked;
+    if (!hex) { say("Ağ adını yazın."); return; }
+    if (pick.security !== "open" && !saved && pass.value.length < 8) { say("Wi-Fi parolası en az 8 karakterdir."); return; }
+    say("Sunucu Wi-Fi'ye bağlanıyor ve yeni adresi denetleniyor (en çok 2-3 dakika)...");
+    const r = await api.wiz_wifi_join(hex, pick.security, saved ? "" : pass.value, saved, !!pick.hidden, card.value);
+    if (r.ask_password) { savedBox.checked = false; sync(); }
+    if (!r.ok) { say(r.error); return; }
+    pass.value = "";
+    await refresh();
+    await joined(r);
+  }) }, "Sunucuyu bu ağa bağla");
+  const scan = h("button", { onclick: () => guard(scan, async () => {
+    if (!st.done.includes("connect")) { say("Önce sunucuya bağlanın ve Denetle'ye basın."); return; }
+    say("Sunucu çevredeki ağları arıyor... Gerekli araç eksikse önce kurulur; bu birkaç dakika sürebilir.");
+    const r = await api.wiz_wifi_scan(card.value);
+    pick = null; sync(); list.replaceChildren();
+    if (r.cards) {
+      card.replaceChildren(...r.cards.map((c) => h("option", { value: c.iface, selected: c.iface === r.card }, (c.usb ? "Harici USB adaptör" : "Dahili kart") + ` (${c.iface})` + (c.session ? " · şu an kullanılan" : ""))));
+      cardRow.hidden = false;
+    }
+    if (!r.ok) { say(r.error); return; }
+    const extra = { enterprise: " (kurumsal ağ, desteklenmiyor)", other: " (güvensiz ya da bilinmeyen tür, desteklenmiyor)", open: " (parolasız)" };
+    list.replaceChildren(...r.networks.map((n) => row(n, `${n.ssid}  %${n.signal}` + (extra[n.security] || "") + (n.saved ? "  · bu bilgisayarda kayıtlı" : ""), n.security === "enterprise" || n.security === "other")),
+      row({ hidden: true, security: "wpa" }, "Ağım listede yok (gizli ağ)"));
+    say(r.networks.length ? "Bu bilgisayarın bağlı olduğu ağı seçin." : "Hiç ağ görünmüyor; sunucuyu modeme yaklaştırıp yeniden deneyin.", !!r.networks.length);
+  }) }, "Wi-Fi ağlarını göster");
+  return [h("p", {}, "Sunucu ile bu bilgisayar aynı ağda olmalı. Misafir ağını seçmeyin."), h("div", { className: "row" }, scan), cardRow, list, nameRow, savedRow, passRow, h("div", { className: "row" }, join)];
+}
+
+/* Linux sifirlaninca ayri disk bolumunun /depo ayari silinir; bolum ve icindekiler durur. Panelden once baglanmali: servisler /depo'yu kullanir. */
+function depoCard() {
+  const box = h("div", { hidden: true });
+  const read = async () => {
+    const r = await api.wiz_depo_status();
+    if (!r.ok) { box.hidden = true; return; }
+    const pick = h("select", {}, ...r.candidates.map((c) => h("option", { value: c.uuid }, `${Math.round(c.size / 1e9)} GB (${c.device})`)));
+    box.hidden = !r.mounted && !r.candidates.length;
+    if (r.mounted) { box.replaceChildren(h("p", {}, "Ayrı disk bölümü /depo'ya bağlı.")); return; }
+    const btn = h("button", { onclick: () => guard(btn, async () => {
+      if (!confirm(`${pick.selectedOptions[0].textContent} bölümü kalıcı olarak /depo'ya bağlanacak. Biçimlendirilmez, içindekiler silinmez. Devam edilsin mi?`)) return;
+      say("Bölüm bağlanıyor...");
+      const a = await api.wiz_depo_attach(pick.value);
+      say(a.ok ? "Bölüm /depo'ya bağlandı." : a.error, a.ok);
+      await read();
+    }) }, "Depo olarak bağla");
+    box.replaceChildren(h("details", { open: true }, h("summary", {}, "Kullanılmayan disk bölümü bulundu"),
+      h("p", {}, "Sunucuyu sıfırladıysanız eski Depo bölümünüz bu olabilir. Büyük dosyalar için /depo adıyla bağlamak isterseniz paneli kurmadan önce yapın. İstemiyorsanız geçin."),
+      h("div", { className: "row" }, pick, btn)));
+  };
+  setTimeout(read, 100);
+  return box;
+}
+
+const GUIDE_TITLES = { start: "Sıfırdan başlıyorum", cable: "Kabloyla bağlan", wifi: "Wi-Fi rehberi" };   // rehberler numarali adim degildir
+const VIEWS = {
+  start: startGuide,
+  cable: cableSetup,
+  wifi: wifiGuide,
+  connect() {
+    const host = h("input", { value: st.host, placeholder: "192.168.1.10", autocomplete: "off" });
+    const user = h("input", { value: st.user, placeholder: "kullanici", autocomplete: "off" });
+    const toWifi = h("button", { hidden: !st.done.includes("connect"), onclick: () => show("cable") }, "Sunucunun Wi-Fi ağını ya da kartını değiştir");
+    return [
+      h("p", {}, "Sunucu henüz ağa bağlı değilse en kolayı onu bu bilgisayara kabloyla bağlamaktır: Wi-Fi'yi de buradan seçersiniz. Kablo yoksa Wi-Fi rehberine bakın."),
+      h("div", { className: "row" }, h("button", { className: "p", onclick: () => show("cable") }, "Kabloyla bağlan"), h("button", { onclick: () => show("start") }, "Linux henüz kurulu değil"), h("button", { onclick: () => show("wifi") }, "Wi-Fi rehberini aç")),
+      h("p", {}, "Sunucuda Linux kurulu ve SSH açık olmalı. Değilse sunucunun kendi ekranında Terminal açıp sırayla şunları çalıştırın. Güncelleme Yöneticisi açıksa önce kapatın ('Could not get lock' hatası bundan olur)."),
+      copyBlock("sudo apt update"),
+      copyBlock("sudo apt install -y openssh-server"),
+      h("p", {}, "Sunucunun IP adresini öğrenmek için:"),
+      copyBlock("hostname -I"),
+      h("div", { className: "grid" }, h("label", {}, "Sunucu IP adresi", host), h("label", {}, "Sunucudaki kullanıcı adı", user)),
+      h("p", {}, "Açılan siyah pencerede sunucu parolanız sorulur. Bu işlem bu bilgisayarın anahtarını sunucuya ekler ve panelin çalışması için kullanıcıya parolasız yönetici (sudo) yetkisi verir."),
+      ...login(host, user, () => { toWifi.hidden = false; }), toWifi,
       bar, msg, nextRow(false)];
   },
   update: () => [h("p", {}, "Sunucudaki tüm sistem paketlerini günceller. Yeni kurulumda 5-20 dakika sürebilir. Sonradan güncellemeleri panelin Güncellemeler sayfasından yapabilirsiniz."), ...job("update", "Güncellemeyi başlat"), msg, nextRow(true)],
   docker: () => [h("p", {}, "Servislerin çalıştığı Docker'ı resmi depodan kurar; Cockpit web konsolunu da kurar. Kuruluysa bir şey değiştirmez."), ...job("docker", "Docker'ı kur"), msg, nextRow(false)],
   ip() {
     const f = { ip: h("input"), prefix: h("input", { value: "24" }), gw: h("input"), dns: h("input", { value: "1.1.1.1,8.8.8.8" }) };
+    const tip1 = h("span", {}, "10.10.10.150"), tip2 = h("span", {}, "10.10.10.2");   // onerilen adresler
+    const cip = h("input", { disabled: true, value: "10.10.10.150", placeholder: "10.10.10.150", onchange: () => {   // iki uc ayni agda kalsin
+      const net = cip.value.trim().split(".").slice(0, 3).join(".");
+      if (!spc.value.startsWith(net + ".") || spc.value.trim() === cip.value.trim()) spc.value = net + (cip.value.trim().endsWith(".2") ? ".1" : ".2");
+    } });
+    const spc = h("input", { disabled: true, value: "10.10.10.2", placeholder: "10.10.10.2" });
+    const link = directLink(cip, spc);
+    const cable = h("input", { type: "checkbox", disabled: true });
+    const cableInfo = h("p", {}, "Kablo durumu okunuyor...");
     const btn = h("button", { className: "p", disabled: true, onclick: () => guard(btn, async () => {
-      if (!confirm(`Sunucunun adresi ${f.ip.value} olarak sabitlenecek. Devam edilsin mi?`)) return;
+      const bad = cable.checked ? await api.wiz_direct_check(cip.value, spc.value, `${f.ip.value.trim()}/${f.prefix.value.trim()}`) : "";
+      if (bad) { say(bad); return; }
+      if (!confirm(`Sunucunun adresi ${f.ip.value} olarak sabitlenecek.` + (cable.checked ? `\nEthernet kablosu: sunucu ${cip.value}, bu bilgisayar ${spc.value} olacak. Windows yönetici onayı isterse 'Evet' deyin.` : "") + "\nDevam edilsin mi?")) return;
       say("Uygulanıyor ve yeni adresten doğrulanıyor (en çok 90 saniye)...");
       const r = await api.wiz_ip_apply(f.ip.value, f.prefix.value, f.gw.value, f.dns.value);
-      say(r.ok ? `Sabit IP hazır: ${r.host}` : r.error, r.ok); await refresh();
+      if (!r.ok || !cable.checked) { say(r.ok ? `Sabit IP hazır: ${r.host}` : r.error, r.ok); await refresh(); return; }
+      say(`Sabit IP hazır: ${r.host}. Kablo adresleri veriliyor; Windows onay isterse 'Evet' deyin...`, true);
+      const c = await api.wiz_direct_both(cip.value, spc.value);
+      say(`Sabit IP hazır: ${r.host}\n` + (c.ok ? `Ethernet kablosu hazır: sunucu ${cip.value}, bu bilgisayar ${spc.value}.`
+        : (c.server ? "Kabloda sunucu ucu hazır, bu bilgisayar ayarlanamadı: " : "Kablo adresi verilemedi: ") + c.error), c.ok);
+      await link.read(); await refresh();
     }) }, "Sabit IP'yi uygula");
+    const readCable = async (i) => {
+      const d = await api.wiz_direct_status();
+      const why = !d.ok ? "Kablo durumu okunamadı; 1. adımda Denetle'ye basın." : !d.iface ? "Sunucuda kablolu ağ aygıtı yok."
+        : d.iface === i.iface ? "Sunucunun interneti bu kablodan geliyor; yukarıdaki sabit IP zaten Ethernet'e verilir, ikinci adres gerekmez." : "";
+      if (d.ip && d.pc) { cip.value = d.ip; spc.value = d.pc; }
+      if (!d.on && i.ip.startsWith("10.10.10.")) { cip.value = cip.placeholder = tip1.textContent = "10.10.20.150"; spc.value = spc.placeholder = tip2.textContent = "10.10.20.2"; }   // ev agi varsayilan araligi kullaniyor
+      cable.disabled = cip.disabled = spc.disabled = !!why; cable.checked = !why && (d.on || !!d.speed);   // hat hizi varsa kablo takilidir
+      cableInfo.textContent = why || "İki adresin ilk üç sayısı aynı, ev ağınızınkinden farklı olmalı. Dosyalar kablodan aktarılır, internet eskisi gibi çalışır." + (d.on ? " Adresi değiştirirseniz kablodan bağlı ağ sürücülerini yeniden bağlayın." : "") + (d.speed ? "" : " Şu an takılı kablo görünmüyor; sunucuyla bu bilgisayar arasına kablo takıp bu adımı yeniden açın.");
+    };
     const info = h("p", {}, "Sunucunun ağ ayarı okunuyor...");
-    api.wiz_ip_info().then((i) => {
-      if (!i.supported) { info.textContent = "Bu sunucuda sihirbaz sabit IP ayarlayamıyor (NetworkManager yok ya da ulaşılamıyor). Aşağıdaki modem anlatımını uygulayıp bu adımı atlayın."; return; }
+    api.wiz_ip_info().then(async (i) => {
+      if (!i.supported) { cableInfo.textContent = ""; info.textContent = "Bu sunucuda sihirbaz sabit IP ayarlayamıyor (ağ ayarı tanınmadı ya da sunucuya ulaşılamıyor). Aşağıdaki modem anlatımını uygulayıp bu adımı atlayın."; return; }
       info.textContent = `Bağdaştırıcı: ${i.iface}. Şu anki adres: ${i.ip}/${i.prefix}.`;
-      f.ip.value = i.ip; f.prefix.value = i.prefix; f.gw.value = i.gateway; btn.disabled = false;
+      // Oneri: ev aginin sonu .150 olan adresi (192.168.1.150). Adim daha once yapildiysa kullanicinin sectigi adres kalir.
+      const tip = i.ip.split(".").slice(0, 3).join(".") + ".150";
+      const free = !st.done.includes("ip") && i.prefix === 24 && tip !== i.gateway;
+      f.ip.value = free ? tip : i.ip;
+      if (free && tip !== i.ip) info.textContent += ` Kutudaki ${tip} bir öneridir; istediğiniz adresi yazabilirsiniz.`;
+      f.prefix.value = i.prefix; f.gw.value = i.gateway;
+      try { await readCable(i); } catch { cableInfo.textContent = "Kablo durumu okunamadı."; }
+      btn.disabled = false;
     });
     return [h("p", {}, "Adres değişmezse Caddy, güvenlik duvarı ve kayıtlı bağlantılar çalışmaya devam eder. Eski sunucuyla aynı IP'yi vermeniz önerilir. Yeni adresten bağlanılamazsa sunucu 90 saniye sonra eski ayarına döner."), info,
       h("div", { className: "grid" }, h("label", {}, "Sabit IP", f.ip), h("label", {}, "Ön ek (genelde 24)", f.prefix), h("label", {}, "Ağ geçidi (router)", f.gw), h("label", {}, "DNS (virgülle)", f.dns)),
-      h("div", { className: "row" }, btn), dhcpGuide(), ...directLink(), bar, msg, nextRow(true)];
+      h("label", { className: "ck" }, cable, "Ethernet kablosuna da sabit adres ver"),
+      h("div", { className: "grid" }, h("label", {}, h("span", {}, "Kabloda sunucunun IP'si (öneri: ", tip1, ")"), cip), h("label", {}, h("span", {}, "Kabloda bu bilgisayarın IP'si (öneri: ", tip2, ")"), spc)), cableInfo,
+      h("div", { className: "row" }, btn), bar, msg, dhcpGuide(), link.nodes, nextRow(true)];
   },
   panel() {
     const p1 = h("input", { type: "password", autocomplete: "new-password" }), p2 = h("input", { type: "password", autocomplete: "new-password" });
@@ -335,7 +546,7 @@ const VIEWS = {
       lidState.textContent = !r.ok ? "Uyku ayarı okunamadı; 1. adımda Denetle'ye basın." : r.on ? "Şu an: sunucu uyumuyor." : "Şu an: kapak kapanınca ya da boşta kalınca sunucu uyuyabilir.";
     };
     setTimeout(readLid, 100);
-    return [h("label", { className: "ck" }, lidBox, "Dizüstü sunucu: kapak kapanınca ve boştayken uyumasın"), lidState, lidWarn,
+    return [depoCard(), h("label", { className: "ck" }, lidBox, "Dizüstü sunucu: kapak kapanınca ve boştayken uyumasın"), lidState, lidWarn,
       h("p", {}, "NextLoom panelini ve HTTPS için Caddy'yi kurar. Parola kaydetmeden önce kurulumun 'Tamamlandı' yazmasını bekleyin."), ...job("panel", "Paneli kur"),
       h("p", {}, "Yedekten geri yükleyecekseniz parola yazmayın: eski panel parolanız yedekle gelir. Sıfırdan başlıyorsanız kurulum bitince yeni parola belirleyin."),
       h("div", { className: "grid" }, h("label", {}, "Yeni panel parolası (en az 10 karakter)", p1), h("label", {}, "Tekrar", p2)),

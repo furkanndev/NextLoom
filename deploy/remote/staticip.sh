@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Sabit IP (NetworkManager). 'apply' once 90 sn'lik geri donusu kurar; 'confirm' gelmezse eski ayar doner.
+# Sabit IP: NetworkManager varsa onunla, yoksa netconf.py ile (netplan ya da /etc/network/interfaces). 'apply' once 90 sn'lik geri donusu kurar; 'confirm' gelmezse eski ayar doner.
 #   staticip.sh info | apply <ip>/<on-ek> <gecit> <dns[,dns]> | confirm | revert
 set -euo pipefail
+PATH="$PATH:/usr/sbin:/sbin"   # Debian'da normal kullanicinin yolunda yoktur (ufw, ifup)
 DIR="${NL_JOBS:-$HOME/nextloom/jobs}"
 SELF="$(readlink -f "${BASH_SOURCE[0]}")"
 SAVE="$DIR/ip.onceki"
+NETCONF="${SELF%/*}/netconf.py"; PLAN="$DIR/ip.plan"   # NetworkManager'siz sunucuda eski ve yeni ayar
 die() { echo "HATA: $*" >&2; exit 1; }
 CMD="${1:-}"
 
@@ -23,6 +25,9 @@ if command -v nmcli >/dev/null && [ -n "$IFACE" ]; then
   CON="$(nmcli -g GENERAL.CONNECTION dev show "$IFACE" 2>/dev/null || true)"
 fi
 
+BACKEND=nm
+if [ -z "$CON" ]; then BACKEND=none; [ -z "$IFACE" ] || BACKEND="$(sudo -n python3 "$NETCONF" backend "$IFACE" 2>/dev/null || echo none)"; fi
+
 case "$CMD" in
   confirm)   # yalnizca yeni adres etkinse ve gecit gorunuyorsa kalici olur
     WANT="${2:-}"
@@ -30,19 +35,20 @@ case "$CMD" in
     sudo -n systemctl is-active --quiet nl-ipdegis.timer 2>/dev/null && die "Degisiklik henuz uygulanmadi."
     ping -c1 -W2 "$GW" >/dev/null 2>&1 || ip neigh show "$GW" 2>/dev/null | grep -q 'lladdr' || die "Ag gecidine ulasilamiyor: $GW"
     sudo -n systemctl stop nl-ipgeri.timer
+    sudo -n rm -f "$PLAN"
     echo "Sabit IP kalici." ;;
   info)
     DNS="$([ -n "$CON" ] && nmcli -g IP4.DNS dev show "$IFACE" 2>/dev/null | tr '|' '\n' | tr -d ' ' || true)"
-    python3 - "$IFACE" "$CIDR" "$GW" "$CON" "$DNS" <<'PY'
+    python3 - "$IFACE" "$CIDR" "$GW" "$BACKEND" "$DNS" <<'PY'
 import json, sys
-iface, cidr, gw, con, dns = sys.argv[1:6]
+iface, cidr, gw, backend, dns = sys.argv[1:6]
 ip, _, prefix = cidr.partition("/")
-print(json.dumps({"supported": bool(con and ip), "iface": iface, "ip": ip, "prefix": int(prefix or 24), "gateway": gw, "dns": dns.split()}))
+print(json.dumps({"supported": bool(backend != "none" and ip), "iface": iface, "ip": ip, "prefix": int(prefix or 24), "gateway": gw, "dns": dns.split()}))
 PY
     ;;
   apply)
     NEW="${2:-}"; NGW="${3:-}"; NDNS="${4:-}"
-    [ -n "$CON" ] || die "Bu sunucuda NetworkManager baglantisi yok; sabit IP'yi router'dan ya da sistem ayarlarindan verin."
+    [ "$BACKEND" != none ] || die "Bu sunucunun ag ayari desteklenmiyor; sabit IP'yi router'dan ya da sistem ayarlarindan verin."
     python3 - "$NEW" "$NGW" "$NDNS" "$CIDR" <<'PY' || die "Adres, gecit ya da DNS gecersiz."
 import ipaddress as ip, sys
 new, gw, dns, cur = sys.argv[1:5]
@@ -60,6 +66,14 @@ PY
       fi
     fi
     mkdir -p "$DIR"
+    if [ "$BACKEND" != nm ]; then
+      sudo -n systemctl stop nl-ipgeri.timer 2>/dev/null || true
+      sudo -n python3 "$NETCONF" prepare "$PLAN" "$IFACE" "$NEW" "$NGW" "$NDNS"
+      sudo -n systemd-run --quiet --collect --unit=nl-ipgeri --on-active=90 --timer-property=AccuracySec=1 python3 "$NETCONF" switch "$PLAN" old
+      sudo -n systemd-run --quiet --collect --unit=nl-ipdegis --on-active=2 --timer-property=AccuracySec=1 python3 "$NETCONF" switch "$PLAN" new
+      echo "Uygulaniyor; 90 saniye icinde onaylanmazsa eski ayara donulur."
+      exit 0
+    fi
     { printf '%s\n' "$CON"
       for k in method addresses gateway dns; do v="$(nmcli -g "ipv4.$k" con show "$CON" | tr -d ' ')"; printf '%s\n' "$v"; done; } > "$SAVE"
     sudo -n systemctl stop nl-ipgeri.timer 2>/dev/null || true
