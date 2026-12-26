@@ -259,7 +259,7 @@
     if (!box) { box = h("div", { id: "fDiskCards" }); $("#crumbs").before(box); }
     if (!disks.length) { box.replaceChildren(); return; }
     box.replaceChildren(
-      h("h3", { class: "f-sect" }, "Diskler"),
+      h("div", { class: "row-gap f-sect" }, h("h3", {}, "Diskler"), h("button", { type: "button", class: "btn ghost small", onclick: () => renameDisk(current) }, "Adını değiştir")),
       h("div", { class: "f-disks" }, ...disks.map((d) => {
         const used = d.total ? Math.round(100 * (d.total - d.free) / d.total) : 0, on = d.name === current;
         return h("button", { type: "button", class: "f-disk" + (on ? " sel" : ""), "data-dpath": d.name, "aria-pressed": String(on), onclick: () => { searchMode = false; if ($("#fSearch")) $("#fSearch").value = ""; loadFilesUpgraded(d.name); } },
@@ -268,6 +268,29 @@
           h("div", { class: "bar" }, h("i", { class: used >= 90 ? "bad" : used >= 75 ? "warn" : "", style: `width:${used}%` })),
           h("span", { class: "muted small" }, d.total ? `${fmtBytes(d.free)} ${tr("boş")} / ${fmtBytes(d.total)}` : ""));
       })));
+  }
+
+  /* Diskin yalnizca paneldeki adi degisir; diskteki klasor (/depo) ve Samba paylasimi ayni kalir. */
+  async function renameDisk(current) {
+    const d = await getJson("/api/files/folders");
+    if (!d) { toast("Disk listesi alınamadı."); return; }
+    const list = d.added.filter((x) => !x.managed && x.mounted);
+    const managed = d.added.some((x) => x.managed) ? h("p", { class: "muted small" }, "Panelden bağladığınız disklerin adı burada çıkmaz: 'Disk ekle' penceresinde 'Ayır' deyip yeni adla bağlayın.") : null;
+    if (!list.length) { await modal("Diskin görünen adı", managed || h("p", {}, "Adı değiştirilebilecek disk yok."), [{ label: "Kapat", value: "no" }]); return; }
+    const sel = h("select", {}, ...list.map((x) => h("option", { value: x.name, selected: x.name === current }, document.createTextNode(`${x.name} (${x.path})`))));
+    const inp = h("input", { type: "text", maxlength: "30", value: sel.value });
+    sel.onchange = () => { inp.value = sel.value; };
+    const ok = await modal("Diskin görünen adı", [
+      h("label", { class: "fld" }, h("span", {}, "Disk"), sel), h("label", { class: "fld" }, h("span", {}, "Yeni ad"), inp),
+      h("p", { class: "muted small" }, "Yalnızca paneldeki ad değişir. Diskteki klasör, dosyalar ve Windows'taki ağ sürücüsü (Samba) aynı kalır."), managed,
+    ], [{ label: "Vazgeç", value: "no" }, { label: "Kaydet", value: "ok", kind: "primary" }]);
+    const old = sel.value, to = inp.value.trim();
+    if (ok !== "ok" || !to || to === old) return;
+    const pw = await askPassword("Diskin adı değişsin mi?", `${old} → ${to}`);
+    if (!pw) return;
+    const r = await postJson("/api/files/folders", { op: "rename", name: old, to, password: pw });
+    toast(r.ok ? "Kaydedildi" : r.error || "Başarısız");
+    if (r.ok) loadFilesUpgraded(curPath === old || curPath.startsWith(old + "/") ? to + curPath.slice(old.length) : curPath);
   }
 
   /* ---------- liste / izgara cizimi ---------- */

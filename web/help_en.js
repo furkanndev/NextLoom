@@ -98,7 +98,7 @@ const GUIDE_EN = {
     "Windows: connect as a mapped drive",
     ["Open File Explorer (Windows key + E) and click 'This PC' on the left.", "Choose 'Map network drive' from the ⋯ menu at the top (Windows 10: 'Computer' tab > 'Map network drive').", "Pick a drive letter (e.g. T:) and type \\\\{ip}\\NextLoom-Downloads in the Folder box.", "Tick 'Reconnect at sign-in' and 'Connect using different credentials', then press 'Finish'.", "Enter the Samba user name and password and tick 'Remember my credentials'."],
     "To connect from the home network (Wi-Fi) with one command, paste it into Command Prompt. Replace KULLANICI with your Samba user name and type the password when asked (it stays invisible). Paste one command at a time.",
-    "When connected with a direct LAN cable (faster) the address is 10.10.10.1; the drive opens only while the cable is plugged in. The Depo commands work if the depot disk is shared.",
+    "When connected with a direct LAN cable (faster) the address is 10.10.10.150; the drive opens only while the cable is plugged in. The Depo commands work if the depot disk is shared.",
     "Windows: add as a network location",
     ["Open 'This PC' in File Explorer.", "Right-click an empty area and choose 'Add a network location' (if you do not see it, choose 'Show more options' first).", "Press 'Next', select 'Choose a custom network location' and press 'Next' again.", "Type \\\\{ip}\\NextLoom-Downloads in the address box and press 'Next'; enter the Samba user name and password if asked.", "Give the location a name (e.g. Home server), then 'Next' and 'Finish'."],
     "Addresses to type in the address box for a network location (the first two are the home network, the last two the LAN cable):",

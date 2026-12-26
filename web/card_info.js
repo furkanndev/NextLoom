@@ -456,8 +456,8 @@
         "Alerts you immediately if AC power drops or battery drains.",
         "Shows remaining battery charge cleanly in real time.",
       ],
-      "Gelişmiş UPS eşik ayarları için Ayarlar > Güç ve bakım > UPS ve pil koruması bölümünü kullanabilirsiniz.",
-      "For automatic low-battery shutdown thresholds, open Settings > Power and upkeep > UPS and battery protection."
+      "Gelişmiş UPS eşik ayarları için Ayarlar > Donanım ve UPS pil koruması bölümünü kullanabilirsiniz.",
+      "For automatic low-battery shutdown thresholds, open Settings > Hardware & UPS protection."
     ),
     spec(
       "Güç tüketimi ve maliyet",
@@ -935,7 +935,7 @@
         "Full audit trail of who changed what setting or service and from which IP.",
         "Helps detect unfamiliar device logins or unauthorized modifications quickly.",
       ],
-      "Tanımadığınız bir cihaz veya IP görürseniz Ayarlar > Hesap ve güvenlik > Oturumlar üzerinden tüm oturumları kapatıp parolanızı değiştirin.",
+      "Tanımadığınız bir cihaz veya IP görürseniz Ayarlar > Oturumlar üzerinden tüm oturumları kapatıp parolanızı değiştirin.",
       "If an unrecognized IP appears, revoke all sessions in Settings and rotate your password immediately."
     ),
 

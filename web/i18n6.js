@@ -236,7 +236,7 @@ EN_PATTERNS.push([/^(.+) hâlâ çalışıyor$/, (m) => `${m[1]} is still runnin
 EN_PATTERNS.push([/^(.+) kapandı$/, (m) => `${m[1]} has closed`]);
 EN_PATTERNS.push([/^Bu işlem bir sistem servisine \((.+)\) ait; sistem onu yeniden başlatabilir\. Servisi kalıcı durdurmak için Sistem sayfasını kullanın\. İşleme kapanma isteği gönderilir; çoğu uygulama işini bitirip kapanır\.$/, (m) => `This process belongs to a system service (${m[1]}); the system may start it again. To stop the service for good, use the System page. The process is asked to close; most programs finish their work and exit.`]);
 Object.assign(EN, {
-  "Genel": "General", "Hesap ve güvenlik": "Account and security", "Güç ve bakım": "Power and upkeep", "Bağlantılar": "Connections", "Ayar sekmeleri": "Settings tabs",
+  "Genel": "General", "Hesap ve güvenlik": "Account and security", "Güç ve bakım": "Power and upkeep", "Bağlantılar": "Connections",
   "Bildirimler": "Notifications", "İki faktörlü doğrulama": "Two-factor authentication", "UPS ve pil koruması": "UPS and battery protection", "Otomatik yeniden başlatma": "Automatic restart", "Sunucu parolası": "Server password", "Cihaza sertifika kur": "Install certificate on device", "Dışa aktarma": "Export",
   "Başarısız.": "Failed.", "Sunucu parolası değişsin mi?": "Change the server password?",
   "Oturumlar 12 saat sonra kendiliğinden kapanır. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve panel parolasını değiştirin.": "Sessions end by themselves after 12 hours. If you see a device you do not know, close its session and change the panel password.",
@@ -247,9 +247,9 @@ Object.assign(EN, {
 });
 EN_PATTERNS.push([/^Haftada (\d+) gün$/, (m) => `${m[1]} days a week`]);
 EN_PATTERNS.push([/^Pilde · %(\d+)$/, (m) => `On battery · ${m[1]}%`]);
-/* Sistem ve Yedekler sekmeleri, servis karti ayarlar penceresi */
+/* Servis karti ayarlar penceresi */
 Object.assign(EN, {
-  "Sistem sekmeleri": "System tabs", "Yedek sekmeleri": "Backup tabs", "Diskler": "Disks", "Günlükler": "Logs", "Portlar ve işlemler": "Ports and processes",
+  "Diskler": "Disks", "Günlükler": "Logs", "Portlar ve işlemler": "Ports and processes",
   "Harici kopyalar": "Off-site copies", "Geri yükleme": "Restore", "Neler yedekleniyor?": "What is backed up?",
   "Ayarlar: yeni sürüm var": "Settings: new version available", "Ayarlar: kritik güncelleme (güvenlik açığı) var": "Settings: critical update (security vulnerability) available", "Ayarlar: kritik güncelleme (büyük sürüm) var": "Settings: critical update (major version) available", "Ayarlar: üyelik herkese açık": "Settings: anyone can sign up",
   "Bilgisayarınıza indirdiğiniz yedeği yükleyin, ardından Yedekler sekmesindeki listede 'Tamamını geri yükle'ye basın. Kullanıcı adı farklıysa yollar otomatik çevrilir. Mevcut dosyalar silinmez, kenara taşınır.": "Upload a backup you downloaded to your computer, then press 'Restore everything' in the list on the Backups tab. If the username differs, paths are converted automatically. Existing files are not deleted; they are moved aside.",
@@ -274,4 +274,11 @@ Object.assign(EN, {
   "Servis zaten bu portu kullanıyor.": "The service already uses this port.", "Bu servisin portu panelden değiştirilemez.": "This service's port cannot be changed from the panel.",
   "Başka bir işlem sürüyor; bitmesini bekleyin.": "Another operation is running; wait for it to finish.",
   "Bir servisin portu değiştiriliyor; bitmesini bekleyin.": "A service's port is being changed; wait for it to finish.",
+});
+/* Dosyalar: diskin gorunen adi */
+Object.assign(EN, {
+  "Diskin görünen adı": "Displayed disk name", "Yeni ad": "New name", "Diskin adı değişsin mi?": "Change the disk name?", "Adı değiştirilebilecek disk yok.": "There is no disk that can be renamed.",
+  "Yalnızca paneldeki ad değişir. Diskteki klasör, dosyalar ve Windows'taki ağ sürücüsü (Samba) aynı kalır.": "Only the name in the panel changes. The folder on the disk, the files and the network drive in Windows (Samba) stay the same.",
+  "Panelden bağladığınız disklerin adı burada çıkmaz: 'Disk ekle' penceresinde 'Ayır' deyip yeni adla bağlayın.": "Disks you connected from the panel are not listed here: in 'Add disk' choose 'Detach' and connect again with the new name.",
+  "Bu diski panel bağladı; adını değiştirmek için 'Ayır' deyip yeni adla bağlayın.": "The panel connected this disk; to rename it choose 'Detach' and connect it again with the new name.",
 });

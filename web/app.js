@@ -848,7 +848,7 @@ async function loadFiles(p) {
   if (!r.ok) { toast("Klasör acilamadi"); return; }
   const j = await r.json(); fpath = j.path;
   const parts = fpath ? fpath.split("/") : [];
-  $("#crumbs").replaceChildren(h("a", { onclick: () => loadFiles("") }, parts[0] === "Depo" ? "Dosyalar" : "downloads"), ...parts.flatMap((x, i) => [" / ", h("a", { onclick: () => loadFiles(parts.slice(0, i + 1).join("/")) }, document.createTextNode(x))]));
+  $("#crumbs").replaceChildren(h("a", { onclick: () => loadFiles("") }, (j.disks || []).some((d) => d.name && d.name === parts[0]) ? "Dosyalar" : "downloads"), ...parts.flatMap((x, i) => [" / ", h("a", { onclick: () => loadFiles(parts.slice(0, i + 1).join("/")) }, document.createTextNode(x))]));
   $("#fMeta").textContent = `${fmtBytes(j.free)} boş / ${fmtBytes(j.total)}`;
   const rows = j.items.map((it) => {
     const full = (fpath ? fpath + "/" : "") + it.name;
@@ -886,7 +886,7 @@ addEventListener("pywebviewready", () => {
   const box = $("#local"); box.hidden = false;
   box.addEventListener("click", async (e) => {
     const act = e.target.dataset && e.target.dataset.act; if (!act) return;
-    try { await window.pywebview.api[act](); toast({ rdp: "Uzak Masaüstü açılıyor", mount: "Parola penceresi açıldı", wake: "Uyandırma paketi gönderildi" }[act]); } catch { toast("İşlem başarısız"); }
+    try { const r = await window.pywebview.api[act](); toast(act === "wake" && !r ? "Uyandırılamadı: bu sunucunun MAC adresi kayıtlı değil." : { rdp: "Uzak Masaüstü açılıyor", mount: "Parola penceresi açıldı", wake: "Uyandırma paketi gönderildi" }[act]); } catch { toast("İşlem başarısız"); }
   });
 });
 

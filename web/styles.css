@@ -229,6 +229,7 @@
 .card-q { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: var(--pill, 999px); border: 1px solid transparent; background: transparent; color: var(--muted); font: inherit; cursor: pointer; flex: none; transition: background .15s, color .15s, border-color .15s; }
 .card-q svg { width: 16px; height: 16px; stroke-width: 1.8; }
 .card-q.abs { position: absolute; top: 9px; right: 10px; z-index: 2; }
+.card-q.in-sect { margin-left: auto; }
 .card-q.in-svc { margin-left: 2px; }
 .card-q.in-svc.push-r { margin-left: auto; }
 .card-q.in-row { margin-left: 4px; }

@@ -51,7 +51,7 @@ const PAGE_QA = {
     [T("Kaç izleme ekleyebilirim, sunucuyu yorar mı?", "How many monitors can I add, does it load the server?"),
       T("Her kontrol çok hafiftir (30 saniyede bir küçük bir istek). Onlarca izleme sorun çıkarmaz. Fakat çok sayıda HTTPS izlemesi aynı uygulamaya her 30 saniyede istek gönderir; logları kalabalıklaştırabilir.", "Each check is very light (a small request every 30 seconds). Dozens of monitors cause no trouble. But many HTTPS monitors hit the same app every 30 seconds and can clutter its logs.")],
     [T("Bildirim telefonuma gelir mi?", "Will I get a notification on my phone?"),
-      T("Çalışma Durumu kendisi bildirim göndermez; hedef yanıt vermeyince Genel Bakış'ta uyarı çıkar. O uyarıların telefona gitmesi için Ayarlar > Bildirimler'den ntfy, Telegram ya da webhook seçin.", "Uptime itself does not send notifications; when a target fails a warning appears on Overview. For those warnings to go to your phone choose ntfy, Telegram or webhook under Settings > Notifications.")],
+      T("Çalışma Durumu kendisi bildirim göndermez; hedef yanıt vermeyince Genel Bakış'ta uyarı çıkar. O uyarıların telefona gitmesi için Ayarlar > Uyarı eşikleri ve bildirimler'den ntfy, Telegram ya da webhook seçin.", "Uptime itself does not send notifications; when a target fails a warning appears on Overview. For those warnings to go to your phone choose ntfy, Telegram or webhook under Settings > Warning limits and notifications.")],
   ],
 
   network: [

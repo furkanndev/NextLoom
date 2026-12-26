@@ -1,10 +1,31 @@
-"""Sayfa sekmeleri (web/tabs_ui.js) ve servis kartinin ayarlar penceresi (web/svc_ui.js): DOM'suz bolumler, kart-sekme eslesmesi, Ingilizce. Node ister."""
+"""Servis kartinin ayarlar penceresi (web/svc_ui.js) ve sekmesiz sayfa duzeni (Ayarlar, Sistem, Yedekler). Node ister."""
 import json
 import re
 import shutil
+import subprocess
 import unittest
+from pathlib import Path
 
-from test_settings_ui import WEB, i18n, node
+WEB = Path(__file__).resolve().parents[1] / "web"
+STUB = """
+globalThis.localStorage = { getItem: () => %s, setItem() {} };
+globalThis.document = { documentElement: {} };
+globalThis.Node = class {};
+Object.defineProperty(Node.prototype, "textContent", { get() {}, set() {}, configurable: true });
+"""
+
+
+def node(code: str):
+    r = subprocess.run(["node", "-"], input=code, capture_output=True, text=True, encoding="utf-8")
+    if r.returncode:
+        raise AssertionError(r.stderr)
+    return json.loads(r.stdout)
+
+
+def i18n(lang: str) -> str:
+    files = ["i18n.js"] + [f"i18n{n}.js" for n in range(2, 7)]
+    return STUB % json.dumps(lang) + "\n".join((WEB / f).read_text(encoding="utf-8").replace('"use strict";', "") for f in files)
+
 
 CAN = {"help": True, "shell": True, "scan": True, "password": True}
 
@@ -22,36 +43,23 @@ def untranslated(texts):
     return node(i18n("en") + f"\nconsole.log(JSON.stringify({json.dumps(sorted(set(texts)))}.filter((x) => tr(x) === x)));")
 
 
-@unittest.skipUnless(shutil.which("node"), "Node")
-class PageTabs(unittest.TestCase):
-    def test_first_valid_choice_wins(self):
-        got = run("tabs_ui.js", "tabPick(['a','b','c'], 'b', 'c')", "tabPick(['a','b','c'], undefined, 'c')", "tabPick(['a','b'], 'eski', null)", "tabPick([], 'a')")
-        self.assertEqual(got, ["b", "c", "a", None])
+class CardsOnOnePage(unittest.TestCase):
+    """Ayarlar, Sistem ve Yedekler kartlari sekmelere bolunmez (kullanici istegi)."""
 
-    def tabs(self, name, const):
-        block = re.search(rf"const {const} = \[\n(.*?)\n\];", read(name), re.S).group(1)
-        return re.findall(r'id: "([\w-]+)", title: "([^"]+)", icon: "([\w-]+)"', block)
+    def test_no_page_tabs(self):
+        for f in [*WEB.glob("*.js"), *WEB.glob("*.css"), WEB / "index.html"]:
+            self.assertNotRegex(f.read_text(encoding="utf-8"), r"pageTabs|openTab|openSetting|dataset\.tab|ptabs|tabs_ui|settings_ui", f.name)
 
-    def test_every_system_card_has_a_tab(self):
-        src = read("pages2.js")
-        ids = [i for i, _, _ in self.tabs("pages2.js", "SYS_TABS")]
-        where = dict(re.findall(r'(\w+): "(\w+)"', re.search(r"const SYS_CARD_TAB = \{(.*?)\};", src).group(1)))
-        self.assertEqual(set(re.findall(r'^\s+ord\("(\w+)"', src, re.M)), set(where))   # sekmesiz kart her sekmede gorunurdu
-        self.assertEqual(set(where.values()), set(ids))
+    def test_settings_cards_open_and_close(self):
+        src = read("pages.js")
+        self.assertIn('makeCollapsible($("#setBody"))', src)
+        self.assertIn(".sect.collapsible.open", read("pages.css"))
 
-    def test_every_backup_card_has_a_tab(self):
-        ids = {i for i, _, _ in self.tabs("pages.js", "BK_TABS")}
-        self.assertEqual(set(re.findall(r'bkIn\("(\w+)"', read("pages.js"))), ids)
-        self.assertEqual(set(re.findall(r'Card\.dataset\.tab = "(\w+)"', read("pages5.js"))) - ids, set())
-        main = re.search(r'\$\("#bkMain"\)\.replaceChildren\((.*?)\n  bkTabs\.apply', read("pages.js"), re.S).group(1)
-        self.assertEqual([l for l in main.splitlines() if re.match(r"    (card|bk\w*Card|trial|inc)\b", l)], [])
-
-    def test_titles_and_icons(self):
-        tabs = self.tabs("pages2.js", "SYS_TABS") + self.tabs("pages.js", "BK_TABS")
-        self.assertEqual(len(tabs), 9)
-        for _, _, icon in tabs:   # olmayan ad sessizce "services" simgesine duser
-            self.assertRegex(read("icons.js"), rf'(?m)^\s*"?{re.escape(icon)}"?: "M')
-        self.assertEqual(untranslated([t for _, t, _ in tabs] + ["Sistem sekmeleri", "Yedek sekmeleri"]), [])
+    @unittest.skipUnless(shutil.which("node"), "Node")
+    def test_restored_texts_are_translated(self):
+        texts = ["Tümünü aç", "Tümünü kapat", "Uyarı eşikleri ve bildirimler", "Donanım ve UPS pil koruması", "Sunucu kullanıcı parolası", "Boşta otomatik yeniden başlatma",
+                 "Zamanlanmış işlem var: ayrıntı Ayarlar > Güç bölümünde.", "Adını değiştir", "Diskin görünen adı", "Yeni ad"]
+        self.assertEqual(node(i18n("en") + f"\nconsole.log(JSON.stringify({json.dumps(texts)}.filter((x) => tr(x) === x)));"), [])
 
 
 @unittest.skipUnless(shutil.which("node"), "Node")

@@ -67,6 +67,15 @@ class FileRoots(unittest.TestCase):
         mounted[0] = False
         self.assertEqual(r.safe("Yedek Disk"), self.main / "Yedek Disk")
 
+    def test_depot_can_have_another_name(self):
+        name = ["Arşiv"]
+        r = fileroots.Roots(self.main, self.depo, name=lambda: name[0])
+        self.assertEqual(r.safe("Arşiv/photos"), self.depo / "photos")
+        self.assertEqual(r.rel(self.depo / "photos"), "Arşiv/photos")
+        self.assertEqual(r.safe("Depo"), self.main / "Depo")
+        (self.main / "Arşiv").mkdir()   # gercek klasor golgelenmez
+        self.assertIsNone(r.depot())
+
     def test_folder_names(self):
         for good in ("Depo2", "Yedek Disk", "Filmler"):
             self.assertIsNone(fileroots.name_error(good, []), good)

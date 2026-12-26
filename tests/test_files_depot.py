@@ -1,5 +1,6 @@
 """Dosya uclari depo kokuyle uctan uca. app modulu pwd ister: yalnizca Linux."""
 import asyncio
+import json
 import os
 import shutil
 import sys
@@ -35,7 +36,7 @@ class DepotFiles(unittest.TestCase):
         import fileroots
         patches = [mock.patch.object(fileroots, "mounted", lambda: [str(depo), str(usb)]),
                    mock.patch.object(core, "check_password", lambda pw: pw == "dogru"),
-                   mock.patch.object(core, "FILES_ROOT", main), mock.patch.object(core, "ROOTS", fileroots.Roots(main, depo, core._mounted_folders)),
+                   mock.patch.object(core, "FILES_ROOT", main), mock.patch.object(core, "ROOTS", fileroots.Roots(main, depo, core._mounted_folders, core.depot_name)),
                    mock.patch.object(core, "DATA", t / "config"), mock.patch.object(core, "audit", lambda *a, **k: None)]
         for p in patches:
             p.start()
@@ -98,6 +99,26 @@ class DepotFiles(unittest.TestCase):
                 self.assertEqual(await folders(op="remove", name="Depo", password="dogru"), 400)
                 self.assertEqual(await folders(op="remove", name="USB", password="dogru"), 200)
                 self.assertTrue((usb / "film.txt").exists())
+                # gorunen adi degistirme: diskteki klasor ve Samba degismez, eski paylasim baglantilari calisir
+                self.assertEqual(await folders(op="add", path=str(usb), name="USB", password="dogru"), 200)
+                shares = t / "config" / "shares.json"
+                shares.write_text(json.dumps({"a": {"path": "Depo/photos"}, "b": {"path": "Depolar/x"}, "c": {"path": "USB/film.txt"}}))
+                self.assertEqual(await folders(op="rename", name="Depo", to="Arşiv", password="yanlis"), 401)
+                for bad in ("", "a/b", "USB", "x" * 31):
+                    self.assertEqual(await folders(op="rename", name="Depo", to=bad, password="dogru"), 400)
+                self.assertEqual(await folders(op="rename", name="yok", to="Yeni", password="dogru"), 400)
+                self.assertEqual(await folders(op="rename", name="Depo", to="Arşiv", password="dogru"), 200)
+                self.assertEqual(await folders(op="rename", name="USB", to="Bellek", password="dogru"), 200)
+                root = await (await c.get("/api/files")).json()
+                self.assertEqual([d["name"] for d in root["disks"]], ["", "Arşiv", "Bellek"])
+                inside = await (await c.get("/api/files", params={"path": "Arşiv"})).json()
+                self.assertIn("photos", [i["name"] for i in inside["items"]])
+                self.assertEqual({k: v["path"] for k, v in json.loads(shares.read_text()).items()}, {"a": "Arşiv/photos", "b": "Depolar/x", "c": "Bellek/film.txt"})
+                listed = await (await c.get("/api/files/folders")).json()
+                self.assertEqual([(x["name"], x["path"]) for x in listed["added"]], [("Arşiv", str(depo)), ("Bellek", str(usb))])
+                self.assertEqual(await folders(op="rename", name="Arşiv", to="arşiv", password="dogru"), 200)   # yalniz harf buyuklugu
+                (t / "config" / "folders.json").write_text(json.dumps([{"name": "Bagli", "path": str(usb), "disk": "u-1"}]))
+                self.assertEqual(await folders(op="rename", name="Bagli", to="Baska", password="dogru"), 400)
 
         asyncio.run(run())
 

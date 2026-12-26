@@ -64,7 +64,16 @@ def _mounted_folders():   # disk takili degilse klasor gorunmez: bos baglama nok
     return [(x["name"], Path(x["path"])) for x in added_folders() if x["path"] in mounted]
 
 
-ROOTS = fileroots.Roots(FILES_ROOT, Path(_DEPOT) if _DEPOT else None, _mounted_folders)
+def depot_name() -> str:
+    """/depo diskinin panelde gorunen adi (config/depot.json); diskteki klasor ve Samba paylasimi bundan etkilenmez."""
+    try:
+        name = json.loads((DATA / "depot.json").read_text(encoding="utf-8"))["name"]
+        return name if isinstance(name, str) and not fileroots.name_error(name, []) else fileroots.NAME
+    except (OSError, ValueError, TypeError, KeyError):
+        return fileroots.NAME
+
+
+ROOTS = fileroots.Roots(FILES_ROOT, Path(_DEPOT) if _DEPOT else None, _mounted_folders, depot_name)
 HOST = os.environ.get("HLP_HOST", "127.0.0.1")
 PORT = int(os.environ.get("HLP_PORT", "8765"))
 VNC_ADDR = ("127.0.0.1", int(os.environ.get("HLP_VNC_PORT", "5900")))
@@ -863,7 +872,7 @@ async def api_folders(request):
     entries = ROOTS.entries()
     added = {x["name"]: x["path"] for x in added_folders()}
     auto = ROOTS.depot()
-    shown = [{"name": fileroots.NAME, "path": str(auto), "auto": True, "mounted": True}] if auto else []
+    shown = [{"name": ROOTS.name(), "path": str(auto), "auto": True, "mounted": True}] if auto else []
     managed = {x["name"] for x in added_folders() if x.get("disk")}   # panelin bagladiklari "Ayir" ile cikarilir
     shown += [{"name": n, "path": p, "auto": False, "managed": n in managed, "mounted": any(n == e for e, _ in entries)} for n, p in added.items()]
     taken = {x["path"] for x in shown}
@@ -877,6 +886,26 @@ async def api_folders(request):
             continue
         candidates.append({"path": m, "total": du.total, "free": du.free, "writable": os.access(m, os.W_OK)})
     return web.json_response({"added": shown, "candidates": candidates})
+
+
+def _write_json(name: str, data) -> None:
+    DATA.mkdir(parents=True, exist_ok=True)
+    tmp = DATA / (name + ".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(DATA / name)
+
+
+def _move_share_links(old: str, new: str) -> None:
+    """Diskin gorunen adi degisince daha once verilmis paylasim baglantilari calismaya devam etsin."""
+    try:
+        links = json.loads((DATA / "shares.json").read_text(encoding="utf-8"))
+        hit = [x for x in links.values() if str(x.get("path", "")).startswith(old + "/")]
+    except (OSError, ValueError, AttributeError):
+        return
+    for x in hit:
+        x["path"] = new + x["path"][len(old):]
+    if hit:
+        _write_json("shares.json", links)
 
 
 async def api_folders_set(request):
@@ -904,13 +933,28 @@ async def api_folders_set(request):
         if any(x["name"] == name and x.get("disk") for x in added):
             return F.bad("Bu diski panel bağladı; 'Disk ekle' penceresinde 'Ayır' deyin.")
         added = [x for x in added if x["name"] != name]
+    elif op == "rename":
+        new, auto = str(b.get("to") or "").strip(), ROOTS.depot() is not None and name == ROOTS.name()
+        row = next((x for x in added if x["name"] == name), None)
+        if not auto and not row:
+            return F.bad("Bu disk listede yok.")
+        if not auto and row.get("disk"):   # ad, baglama klasorunun ve Samba paylasiminin da adi
+            return F.bad("Bu diski panel bağladı; adını değiştirmek için 'Ayır' deyip yeni adla bağlayın.")
+        taken = [x["name"] for x in added] + [n for n, _ in ROOTS.entries()]
+        err = fileroots.name_error(new, [n for n in taken if n != name] + os.listdir(FILES_ROOT))
+        if err:
+            return F.bad(err)
+        if auto:
+            _write_json("depot.json", {"name": new})
+        else:
+            row["name"] = new
+        _move_share_links(name, new)
+        audit(request, "dosya.disk_ad", f"{name} -> {new}")
     else:
         return F.bad("Geçersiz istek.")
-    DATA.mkdir(parents=True, exist_ok=True)
-    tmp = DATA / "folders.tmp"
-    tmp.write_text(json.dumps(added, ensure_ascii=False), encoding="utf-8")
-    tmp.replace(DATA / "folders.json")
-    audit(request, f"dosya.disk_{'ekle' if op == 'add' else 'kaldir'}", name)
+    _write_json("folders.json", added)
+    if op != "rename":
+        audit(request, f"dosya.disk_{'ekle' if op == 'add' else 'kaldir'}", name)
     return web.json_response({"ok": True})
 
 

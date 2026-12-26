@@ -1,4 +1,4 @@
-"""Dosya yoneticisinin kokleri: indirilenler klasoru ve onun icinde adiyla gorunen diskler ("Depo", kullanicinin ekledikleri).
+"""Dosya yoneticisinin kokleri: indirilenler klasoru ve onun icinde adiyla gorunen diskler (/depo, kullanicinin ekledikleri).
 
 Arayuz tek bir goreli yol kullanir ("a/b", "Depo/photos"); hangi diske gittigine burada karar verilir.
 """
@@ -8,7 +8,7 @@ import os
 import re
 from pathlib import Path, PurePosixPath
 
-NAME = "Depo"
+NAME = "Depo"   # /depo diskinin varsayilan gorunen adi; kullanici Dosyalar > Diskler'den degistirebilir
 _SYSTEM = ("/boot", "/home", "/var", "/usr", "/etc", "/opt", "/root", "/tmp", "/snap", "/proc", "/sys", "/dev", "/run", "/recovery")
 
 
@@ -59,19 +59,20 @@ def name_error(name: str, taken: list[str]) -> str | None:
 
 
 class Roots:
-    def __init__(self, main: Path, depot: Path | None, folders=lambda: []):
+    def __init__(self, main: Path, depot: Path | None, folders=lambda: [], name=lambda: NAME):
         self.main = Path(main)
         self._depot = Path(depot).resolve() if depot else None
         self._folders = folders   # kullanicinin ekledigi, su an takili diskler: [(ad, yol)]
+        self.name = name          # depo diskinin gorunen adi
 
     def depot(self) -> Path | None:
         """Depo koku; disk yoksa ya da indirilenlerde ayni adli gercek bir klasor varsa None."""
         d = self._depot
-        return d if d and d.is_dir() and not (self.main / NAME).exists() else None
+        return d if d and d.is_dir() and not (self.main / self.name()).exists() else None
 
     def entries(self) -> list[tuple[str, Path]]:
         """Indirilenlerin icinde gorunen kokler (gercek bir klasorun adini golgelemezler)."""
-        out = [(NAME, self.depot())] if self.depot() else []
+        out = [(self.name(), self.depot())] if self.depot() else []
         out += [(n, Path(p)) for n, p in self._folders() if Path(p).is_dir() and not (self.main / n).exists()]
         return out
 

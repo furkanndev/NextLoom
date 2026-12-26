@@ -71,7 +71,7 @@ Restart the browser, open the address again and log in with the panel password.
 
 ![Login page](screenshots/login.png)
 
-> Five wrong passwords lock the login for five minutes. You can turn on two-factor login later in **Settings > Account and security > Two-factor authentication**.
+> Five wrong passwords lock the login for five minutes. You can turn on two-factor login later in **Settings > Two-factor authentication**.
 
 ## 4. Read the Overview
 
@@ -138,7 +138,7 @@ Removing an app keeps its data unless you tick **Also permanently delete the app
 
 Press **Add monitor**, give it a name, pick a type and enter the target. A red bar means the target did not answer.
 
-To get alerts on your phone, open **Settings > Notifications**, set the limits for disk, temperature and memory, and choose a channel: [ntfy](https://ntfy.sh), Telegram or a webhook.
+To get alerts on your phone, open **Settings > Alert thresholds and notifications**, set the limits for disk, temperature and memory, and choose a channel: [ntfy](https://ntfy.sh), Telegram or a webhook.
 
 ![Settings](screenshots/settings.png)
 
