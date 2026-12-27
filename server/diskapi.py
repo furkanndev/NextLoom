@@ -1,8 +1,9 @@
-"""Panelden disk baglama/ayirma ve Samba paylasimi. fstab ve baglama sudo ile; her islem panel parolasi ister."""
+"""Panelden disk baglama/ayirma, bos diski bicimlendirme ve Samba paylasimi. fstab ve baglama sudo ile; her islem panel parolasi ister."""
 import asyncio
 import json
 import os
 import time
+import uuid as uuidlib
 from pathlib import Path
 
 from aiohttp import web
@@ -12,7 +13,8 @@ import features as F
 import sambacfg
 
 FSTAB = Path("/etc/fstab")
-LSBLK = ("lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,FSTYPE,UUID,LABEL,SIZE,MOUNTPOINT,MODEL")
+LSBLK = ("lsblk", "-J", "-b", "-o", "NAME,PATH,TYPE,FSTYPE,UUID,LABEL,SIZE,MOUNTPOINT,MODEL,SERIAL,WWN,RO")
+EMPTY_TABLES = {"gpt", "dos", "PMBR"}   # bolumu olmayan bolum tablosu veri sayilmaz
 
 
 class Refused(Exception):
@@ -101,20 +103,54 @@ def register(app, core, samba_lock: asyncio.Lock):
             tmp.unlink(missing_ok=True)
         await root("systemctl", "daemon-reload")
 
-    async def attach(name: str, uuid: str, own: bool):
+    def check_name(name: str, fstab: str) -> str:
+        """Ad kullanilabilirse baglama klasorunun yolu; degilse Refused."""
         taken = [x["name"] for x in core.added_folders()] + [n for n, _ in core.ROOTS.entries()] + os.listdir(core.FILES_ROOT) + shared()
         err = disks.name_error(name, taken)
         if err:
             raise Refused(err)
-        old = FSTAB.read_text(encoding="utf-8")
-        found = next((c for c in disks.candidates(await lsblk(), old) if c["usable"] and c["uuid"] == uuid), None)
-        if not found:
-            raise Refused("Bu disk listede yok. Pencereyi kapatıp yeniden açın.")
         mp = disks.mount_point(name)
-        if disks.fstab_remove(old, name) != old:
+        if disks.fstab_remove(fstab, name) != fstab:
             raise Refused("Bu ad disk ayarlarında kullanılıyor, başka bir ad yazın.")
         if is_mounted(mp) or (os.path.isdir(mp) and os.listdir(mp)):
             raise Refused("Bu adla dolu bir klasör var, başka bir ad yazın.")
+        return mp
+
+    async def format_disk(name: str, format_id: str) -> str:
+        """Yalnizca tamamen bos diski ext4 yapar ve yeni UUID'yi dondurur. Diskte herhangi bir iz varsa dokunmaz."""
+        fstab = FSTAB.read_text(encoding="utf-8")
+        check_name(name, fstab)   # ad sorunu, disk degismeden once anlasilsin
+        found = next((c for c in disks.candidates(await lsblk(), fstab) if format_id and c["format_id"] == format_id), None)
+        if not found:
+            raise Refused("Bu boş disk listede yok. Pencereyi kapatıp yeniden açın.")
+        dev = found["device"]
+        # lsblk'nin tanimadigi izler (LVM, RAID, ZFS ...) aygitin kendisinden okunur
+        rc, out = await root("wipefs", "-n", "--noheadings", "-O", "TYPE", dev)
+        if rc != 0:
+            raise Refused("Disk okunamadı; biçimlendirilmedi. " + out.strip()[-200:], 500)
+        traces = sorted(set(out.split()) - EMPTY_TABLES)
+        if traces:
+            raise Refused("Disk boş değil, biçimlendirilmedi. Bulunan iz: " + ", ".join(traces)[:100], 409)
+        rc, out = await root("wipefs", "-a", dev)   # eski bos bolum tablosu yeni dosya sistemini gizlemesin
+        if rc != 0:
+            raise Refused("Disk hazırlanamadı; biçimlendirilmedi. " + out.strip()[-200:], 500)
+        uuid = str(uuidlib.uuid4())
+        rc, out = await root("mkfs.ext4", "-q", "-F", "-m", "0", "-L", name[:16], "-U", uuid, dev, timeout=3600)
+        if rc != 0:
+            raise Refused("Disk biçimlendirilemedi. " + out.strip()[-300:], 500)
+        for _ in range(10):   # yeni UUID'nin lsblk'de gorunmesi beklenir
+            await root("udevadm", "settle", "--timeout=10")
+            if any(c["uuid"] == uuid for c in disks.candidates(await lsblk(), fstab)):
+                break
+            await asyncio.sleep(1)
+        return uuid
+
+    async def attach(name: str, uuid: str, own: bool):
+        old = FSTAB.read_text(encoding="utf-8")
+        mp = check_name(name, old)
+        found = next((c for c in disks.candidates(await lsblk(), old) if c["usable"] and c["uuid"] == uuid), None)
+        if not found:
+            raise Refused("Bu disk listede yok. Pencereyi kapatıp yeniden açın.")
         try:
             line = disks.fstab_line(uuid, name, found["fstype"], os.getuid(), os.getgid())
             new = disks.fstab_add(old, line)
@@ -182,13 +218,21 @@ def register(app, core, samba_lock: asyncio.Lock):
             return F.bad("Geçersiz istek.")
         await F.reauth(core, request, str(b.get("password", "")))
         op, name = b.get("op"), str(b.get("name") or "").strip()
-        if op not in ("attach", "detach", "share", "remount"):
+        if op not in ("attach", "format", "detach", "share", "remount"):
             return F.bad("Geçersiz istek.")
         warning = ""
         async with lock:
             try:
-                if op == "attach":
-                    await attach(name, str(b.get("uuid") or ""), b.get("own") is True)
+                if op in ("attach", "format"):
+                    if op == "attach":
+                        await attach(name, str(b.get("uuid") or ""), b.get("own") is True)
+                    else:
+                        uuid = await format_disk(name, str(b.get("format_id") or ""))
+                        core.audit(request, "disk.format", f"{name}: biçimlendirildi")
+                        try:
+                            await attach(name, uuid, True)
+                        except Refused as e:
+                            raise Refused("Disk biçimlendirildi ama bağlanamadı; 'Disk ekle' penceresinden yeniden bağlayın. " + e.message, e.status)
                     if b.get("share") is True:
                         try:
                             await set_share(name, True)

@@ -275,6 +275,14 @@ Object.assign(EN, {
   "Başka bir işlem sürüyor; bitmesini bekleyin.": "Another operation is running; wait for it to finish.",
   "Bir servisin portu değiştiriliyor; bitmesini bekleyin.": "A service's port is being changed; wait for it to finish.",
 });
+/* Dosyalar: bos diski bicimlendirme; Guncellemeler: bekletilen paketler */
+Object.assign(EN, {
+  "Biçimlendirilmemiş.": "Not formatted.", "Biçimlendir ve bağla": "Format and connect", "Disk biçimlendirilsin mi?": "Format this disk?",
+  "Boş disk. Kullanmak için ext4 olarak biçimlendirilmesi gerekir (Linux'un kendi dosya sistemi; diski Windows'a doğrudan takarsanız okunmaz).": "Empty disk. It must be formatted as ext4 before use (Linux's own file system; Windows cannot read it if you plug the disk in directly).",
+  "Diskteki HER ŞEY kalıcı olarak silinir ve geri alınamaz. Panel yalnızca boş görünen diskleri sunar; ama VeraCrypt gibi iz bırakmayan şifreli diskler de boş görünür. Doğru disk olduğundan emin olun.": "EVERYTHING on the disk is permanently erased and cannot be recovered. The panel only offers disks that look empty, but encrypted disks that leave no trace, such as VeraCrypt, look empty too. Make sure this is the right disk.",
+  "Bu boş disk listede yok. Pencereyi kapatıp yeniden açın.": "This empty disk is not in the list. Close and reopen the window.",
+  "Son işlem tamamlandı ama bazı paketler bekletildi. Ubuntu bazı güncellemeleri kademeli dağıtır; başka bir paketin kaldırılmasını gerektirenler de atlanır.": "The last operation finished, but some packages were held back. Ubuntu rolls some updates out gradually; updates that would remove another package are skipped too.",
+});
 /* Dosyalar: diskin gorunen adi */
 Object.assign(EN, {
   "Diskin görünen adı": "Displayed disk name", "Yeni ad": "New name", "Diskin adı değişsin mi?": "Change the disk name?", "Adı değiştirilebilecek disk yok.": "There is no disk that can be renamed.",

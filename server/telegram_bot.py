@@ -105,10 +105,11 @@ def register(app, core) -> None:
         if cmd in ("/start", "/yardim", "/help"):
             return (
                 f"{host} — NextLoom Komutları:\n"
-                "/durum — CPU, RAM, sıcaklık, disk ve güç\n"
+                "/durum — CPU, RAM, sıcaklık ve disk\n"
                 "/uyarilar — Etkin uyarılar\n"
                 "/servisler — Docker konteyner durumları\n"
                 "/yedekle — Yeni yedek başlat\n"
+                "/guncelle — Sistem paketlerini güncelle\n"
                 "/yeniden_baslat <ad> — Konteyneri yeniden başlat"
             )
         if cmd in ("/durum", "/status"):
@@ -148,6 +149,11 @@ def register(app, core) -> None:
             core.audit_sys("telegram.yedekle", msg)
             return msg
 
+        if cmd in ("/guncelle", "/update"):
+            if arg:
+                return "/guncelle parametre almaz; yalnızca sistem paketlerini günceller."
+            return (await core.trigger_upgrade("telegram"))[1]
+
         if cmd in ("/yeniden_baslat", "/restart"):
             name = arg.strip()
             if not name or not await core.known_container(name):
@@ -159,6 +165,8 @@ def register(app, core) -> None:
             return f"{name} yeniden başlatıldı." if rc == 0 else f"Hata: {out.strip()[-180:]}"
 
         return "Bilinmeyen komut. Yardım için /yardim yazın."
+
+    core.telegram_cmd = _handle_cmd     # testler icin
 
     async def bot_poll_loop(app_):
         offset = 0

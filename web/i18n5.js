@@ -74,7 +74,7 @@ Object.assign(EN, {
   "Anahtar yenilendi": "Token rotated",
   "Durum anahtarı": "Status token",
   "Anahtarı değiştir": "Change token",
-  "İki yönlü Telegram bot komutları (/durum, /uyarilar, /servisler, /yedekle, /yeniden_baslat)": "Two-way Telegram bot commands (/durum, /uyarilar, /servisler, /yedekle, /yeniden_baslat)",
+  "İki yönlü Telegram bot komutları (/durum, /uyarilar, /servisler, /yedekle, /guncelle, /yeniden_baslat)": "Two-way Telegram bot commands (/durum, /uyarilar, /servisler, /yedekle, /guncelle, /yeniden_baslat)",
   "Yeni IP'den panel veya SSH girişi olduğunda anında bildir": "Notify immediately on panel or SSH login from a new IP",
   "Sessiz saatler (kritik dışı uyarıları sustur)": "Quiet hours (mute non-critical warnings)",
   "Haftalık özet raporu": "Weekly summary report",

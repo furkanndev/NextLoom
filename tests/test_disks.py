@@ -50,7 +50,19 @@ class Candidates(unittest.TestCase):
     def test_encrypted_and_blank_are_listed_with_a_reason(self):
         reasons = {c["device"]: c["reason"] for c in self.found if not c["usable"]}
         self.assertEqual(reasons, {"/dev/sdb2": "Şifreli disk desteklenmiyor.", "/dev/sdb4": "Şifreli disk desteklenmiyor.",
-                                   "/dev/sdd": "Biçimlendirilmemiş; panel biçimlendirmez."})
+                                   "/dev/sdd": "Biçimlendirilmemiş."})
+
+    def test_only_a_completely_blank_disk_can_be_formatted(self):
+        self.assertEqual([c["device"] for c in self.found if c["format_id"]], ["/dev/sdd"])
+
+    def test_format_id_changes_with_the_disk_behind_the_path(self):
+        def fid(**extra):
+            return disks.candidates({"blockdevices": [disk("sdd", **{"serial": "S1", "wwn": "W1", **extra})]}, "")[0]["format_id"]
+        self.assertEqual(fid(), fid())
+        for other in ({"serial": "S2"}, {"size": 3000}, {"wwn": "W2"}, {"model": "Baska"}):
+            self.assertNotEqual(fid(), fid(**other), other)
+        self.assertEqual(fid(size=0), "")   # bos kart okuyucu yuvasi
+        self.assertEqual(fid(ro=True), "")
 
 
 class Names(unittest.TestCase):

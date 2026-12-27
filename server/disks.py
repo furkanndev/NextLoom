@@ -24,6 +24,14 @@ def _in_fstab(node, fstab: str) -> bool:
     return any(ln.split() and ln.split()[0].strip("\"'") in keys for ln in fstab.splitlines())
 
 
+def _format_id(node) -> str:
+    """Bos diskin kimligi; bicimlendirmeden hemen once yeniden karsilastirilir, cunku /dev/sdX adi, disk
+    cikarilip takilinca baska diske gecebilir. Bicimlendirilemeyen (yuvasi bos, salt okunur) aygitta bos metin."""
+    if not node.get("size") or node.get("ro") in (True, "1"):
+        return ""
+    return "|".join(str(node.get(k) or "").strip() for k in ("path", "size", "serial", "wwn", "model"))
+
+
 def candidates(lsblk: dict, fstab: str) -> list[dict]:
     """Takili ama bagli olmayan veri diskleri. usable=False olanlar nedeniyle birlikte gosterilir."""
     out = []
@@ -42,13 +50,14 @@ def candidates(lsblk: dict, fstab: str) -> list[dict]:
             if fstype in ENCRYPTED:
                 reason = "Şifreli disk desteklenmiyor."
             elif not fstype and node is top:
-                reason = "Biçimlendirilmemiş; panel biçimlendirmez."
+                reason = "Biçimlendirilmemiş."
             elif fstype in FSTYPES and UUID_RE.fullmatch(node.get("uuid") or ""):
                 reason = ""
             else:
                 continue
             out.append({"device": node.get("path"), "uuid": node.get("uuid") or "", "fstype": fstype or "", "label": node.get("label") or "",
-                        "model": (model or "").strip(), "size": node.get("size") or 0, "usable": not reason, "reason": reason})
+                        "model": (model or "").strip(), "size": node.get("size") or 0, "usable": not reason, "reason": reason,
+                        "format_id": _format_id(node) if node is top and not fstype else ""})
     return out
 
 

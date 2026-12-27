@@ -56,7 +56,7 @@ def parse_ref(ref: str):
 
 def register(app, core):
     r = app.router
-    job = {"state": "idle", "started": 0, "kind": ""}
+    job = {"state": "idle", "started": 0, "kind": "", "left": 0, "total": 0}
     svc_jobs: dict[str, dict] = {}
     label_cache: dict[str, dict] = {}       # uzak ozet -> yeni imajin etiketleri; ayni surum icin kota harcanmaz
     chk = {"running": False, "at": 0, "apt_at": 0}
@@ -95,18 +95,24 @@ def register(app, core):
                                   "reboot_required": Path("/var/run/reboot-required").exists(), "job": job, "log": tail()})
 
     async def run_job(kind: str):
-        job.update(state="running", started=int(time.time()), kind=kind)
+        job.update(state="running", started=int(time.time()), kind=kind, left=0, total=0)
         logfile().write_text(f"[{time.strftime('%H:%M:%S')}] {kind} başladı\n")
         core.os.chmod(logfile(), 0o600)
-        steps = [("apt-get", "update", "-q")] + ([("apt-get", "-y", "-q", "-o", "Dpkg::Options::=--force-confold", "upgrade")] if kind == "upgrade" else [])
+        # --with-new-pkgs: `apt-get upgrade` yeni paket isteyen guncellemeleri (orn. cekirdek) hata vermeden atlar.
+        # full-upgrade bilerek kullanilmaz: paket kaldirabilir.
+        steps = [("apt-get", "update", "-q")] + ([("apt-get", "-y", "-q", "-o", "Dpkg::Options::=--force-confold", "--with-new-pkgs", "upgrade")] if kind == "upgrade" else [])
         ok = True
         for st in steps:
+            if "upgrade" in st:
+                job["total"] = len(await listing())     # liste yenilendikten sonra bekleyen paket sayisi
             rc, out = await F.sh(*ENV, *st, sudo=True, timeout=3300, mut=True)
             with open(logfile(), "a") as f:
                 f.write(f"\n$ {' '.join(st)}\n{out[-6000:]}\n")
             if rc != 0:
                 ok = False
                 break
+        if ok and kind == "upgrade":
+            job["left"] = len(await listing())
         job["state"] = "done" if ok else "error"
         core.audit_sys("guncelleme." + kind, job["state"])
 
@@ -121,6 +127,40 @@ def register(app, core):
         core.audit(request, "guncelleme." + kind + ".basla")
         asyncio.create_task(run_job(kind))
         return web.json_response({"ok": True})
+
+    async def trigger_upgrade(source: str) -> tuple[bool, str]:
+        """Panel disindan (Telegram) sistem paketi guncellemesi; sonuc bildirim kanalina gonderilir."""
+        if not core.shutil.which("apt-get"):
+            return False, "Bu sunucuda apt yok."
+        if core.update_running():
+            return False, "Başka bir güncelleme sürüyor; bitince yeniden deneyin."
+        if core.backup_running() or core.backup_busy():
+            return False, "Yedekleme sürüyor; bitince yeniden deneyin."
+        if AR.SCHEDULED.exists():
+            return False, "Sunucunun kapatılması veya yeniden başlatılması zamanlanmış; güncelleme başlatılmadı."
+        core.audit_sys("guncelleme.upgrade.basla", source)
+        job["state"] = "running"                 # gorev baslayana kadar ikinci istek araya girmesin
+        asyncio.create_task(upgrade_and_report())
+        return True, "Sistem güncellemesi başlatıldı. Bitince sonucu yazacağım."
+
+    async def upgrade_and_report():
+        try:
+            await run_job("upgrade")
+        except Exception as e:  # noqa: BLE001
+            job["state"] = "error"
+            core.audit_sys("guncelleme.hata", type(e).__name__)
+        if job["state"] != "done":
+            title, text = "Sistem güncellemesi başarısız", "Ayrıntı için paneldeki Güncellemeler sayfasında günlüğe bakın."
+        else:
+            n = max(0, job["total"] - job["left"])
+            title, text = "Sistem güncellemesi tamamlandı", f"{n} paket güncellendi." if n else "Güncellenen paket yok."
+            if job["left"]:
+                text += f"\n{job['left']} paket bekliyor."
+        if AR.REBOOT_FLAG.exists():
+            text += "\nSunucunun yeniden başlatılması gerekiyor."
+        await core.notify_send(title, text, urgent=True)
+
+    core.trigger_upgrade = trigger_upgrade
 
     async def api_check(request):
         return await start(request, "check", False)

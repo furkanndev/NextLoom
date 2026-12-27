@@ -51,6 +51,8 @@ class DiskApi(unittest.TestCase):
         files = self.t / "files"   # baska testlerin sildigi indirme klasorune bagimli kalinmasin
         files.mkdir()
         self.mounted, self.calls, self.broken, self.checked = set(), [], set(), []
+        self.tree, self.signatures = LSBLK, ""
+        self.blank = {"name": "sdc", "path": "/dev/sdc", "type": "disk", "model": "Yeni", "serial": "S1", "size": 5000, "mountpoint": None, "fstype": None}
 
         async def sh(*cmd, timeout=20, stdin=None, sudo=False, mut=False):
             self.calls.append(list(cmd))
@@ -59,6 +61,10 @@ class DiskApi(unittest.TestCase):
                 self.checked.append(Path(cmd[-1]).read_text())
             if word in self.broken:
                 return 1, word + " hata"
+            if cmd[0] == "wipefs" and "-n" in cmd:
+                return 0, self.signatures
+            if cmd[0] == "mkfs.ext4":
+                self.blank.update(fstype="ext4", uuid=cmd[cmd.index("-U") + 1])
             if cmd[0] == "install" and "-d" in cmd:
                 for d in cmd[cmd.index("-d") + 1:]:
                     if d.startswith(str(self.t)):
@@ -77,7 +83,7 @@ class DiskApi(unittest.TestCase):
             return True
 
         async def lsblk():
-            return LSBLK
+            return self.tree
 
         for p in (mock.patch.object(features, "EV", ev), mock.patch.object(features, "sh", sh), mock.patch.object(features, "samba_running", running),
                   mock.patch.object(diskapi, "FSTAB", self.fstab), mock.patch.object(diskapi, "lsblk", lsblk),
@@ -141,6 +147,62 @@ class DiskApi(unittest.TestCase):
         self.fstab.write_text(text)
         self.assertEqual(self.attach()[0], 400)
         self.assertEqual(self.fstab.read_text(), text)
+
+    def format(self, **extra):
+        """Bos disk takili; kimligi panelin gosterdigi listeden alinir."""
+        self.tree = {"blockdevices": [*LSBLK["blockdevices"], self.blank]}
+        found = next(c for c in self.call("GET", "/api/disks")[1]["candidates"] if c["device"] == "/dev/sdc")
+        return self.post(**{"op": "format", "format_id": found["format_id"], **extra})
+
+    def test_format_makes_ext4_then_attaches_writable(self):
+        self.assertEqual(self.format(name="Depo-2", share=True), (200, {"ok": True}))
+        uuid, mp = self.blank["uuid"], str(self.t / "mnt") + "/Depo-2"
+        self.assertEqual(self.ran("mkfs.ext4"), [["mkfs.ext4", "-q", "-F", "-m", "0", "-L", "Depo-2", "-U", uuid, "/dev/sdc"]])
+        self.assertIn(f"UUID={uuid} {mp} ext4 nofail", self.fstab.read_text())
+        self.assertEqual(self.mounted, {mp})
+        self.assertEqual(self.ran("chown"), [["chown", f"{os.getuid()}:{os.getgid()}", mp]])
+        self.assertIn("[Depo-2]", self.conf())
+
+    def untouched(self):
+        self.assertEqual(self.ran("mkfs.ext4"), [])
+        self.assertEqual([c for c in self.ran("wipefs") if "-a" in c], [])
+        self.assertEqual((self.fstab.read_text(), self.folders()), (FSTAB, []))
+
+    def test_format_refuses_bad_requests_without_touching_the_disk(self):
+        for body in ({"password": "yanlis"}, {"name": "a b"}, {"name": "Depo"}, {"format_id": ""}, {"format_id": "/dev/sdb"}, {"format_id": None}):
+            self.assertIn(self.format(**body)[0], (400, 401), body)
+            self.app.FAILS.clear()
+        self.untouched()
+
+    def test_format_refuses_when_another_disk_took_the_path(self):
+        self.tree = {"blockdevices": [self.blank]}
+        fid = self.call("GET", "/api/disks")[1]["candidates"][0]["format_id"]
+        self.blank["serial"] = "S2"
+        self.assertEqual(self.post(op="format", format_id=fid)[0], 400)
+        self.untouched()
+
+    def test_format_refuses_leftover_data_signatures(self):
+        self.signatures = "LVM2_member\n"
+        status, body = self.format()
+        self.assertEqual(status, 409)
+        self.assertIn("LVM2_member", body["error"])
+        self.untouched()
+
+    def test_format_accepts_an_empty_partition_table(self):
+        self.signatures = "gpt\ngpt\nPMBR\n"
+        self.assertEqual(self.format()[0], 200)
+
+    def test_failed_format_does_not_attach(self):
+        self.broken = {"mkfs.ext4"}
+        self.assertEqual(self.format()[0], 500)
+        self.assertEqual((self.fstab.read_text(), self.folders(), self.mounted), (FSTAB, [], set()))
+
+    def test_format_that_cannot_be_mounted_says_so(self):
+        self.broken = {"mount"}
+        status, body = self.format()
+        self.assertEqual(status, 500)
+        self.assertIn("biçimlendirildi ama bağlanamadı", body["error"])
+        self.assertEqual(self.fstab.read_text(), FSTAB)
 
     def test_attach_with_share_and_own(self):
         self.assertEqual(self.attach(share=True, own=True)[0], 200)

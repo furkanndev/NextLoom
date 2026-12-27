@@ -504,6 +504,7 @@
 
   /* Disk ekle: yol yazilmaz. Bagli olmayan diski panel baglar; bagli olani yalnizca listeye ekler. */
   const SAMBA_DROP = "Samba yeniden başlar; açık ağ bağlantıları kısa süre kopar.";
+  const FORMAT_WARN = "Diskteki HER ŞEY kalıcı olarak silinir ve geri alınamaz. Panel yalnızca boş görünen diskleri sunar; ama VeraCrypt gibi iz bırakmayan şifreli diskler de boş görünür. Doğru disk olduğundan emin olun.";
   async function disksDialog() {
     const [d, sys] = await Promise.all([getJson("/api/files/folders"), getJson("/api/disks")]);
     if (!d) { toast("Disk listesi alınamadı."); return; }
@@ -535,9 +536,19 @@
     if (!loose.length) rows.push(h("p", { class: "muted small" }, "Bağlanmayı bekleyen disk yok. Diski taktıktan sonra bu pencereyi yeniden açın."));
     loose.forEach((c) => {
       const title = [c.label || c.model || c.device, fmtBytes(c.size), c.fstype].filter(Boolean).join(" · ");
-      if (!c.usable) { rows.push(h("div", { class: "row-gap wrap" }, h("span", { class: "grow" }, title), h("span", { class: "muted small" }, c.reason))); return; }
+      if (!c.usable && !c.format_id) { rows.push(h("div", { class: "row-gap wrap" }, h("span", { class: "grow" }, title), h("span", { class: "muted small" }, c.reason))); return; }
       const name = h("input", { type: "text", maxlength: "30", value: (c.label || "Disk").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 30) || "Disk", "aria-label": "Disk adı" });
       const share = h("input", { type: "checkbox" }), own = h("input", { type: "checkbox" });
+      if (c.format_id) {   // bos disk: once ext4 yapilir, sonra baglanir
+        const id = [c.model, fmtBytes(c.size), c.device].filter(Boolean).join(" · ");
+        rows.push(h("div", { class: "disk-add" },
+          h("b", {}, id),
+          h("p", { class: "muted small" }, "Boş disk. Kullanmak için ext4 olarak biçimlendirilmesi gerekir (Linux'un kendi dosya sistemi; diski Windows'a doğrudan takarsanız okunmaz)."),
+          h("div", { class: "row-gap wrap" }, name, h("label", { class: "inline" }, share, " Samba'da paylaş"),
+            btn("Biçimlendir ve bağla", "danger", () => disk({ op: "format", format_id: c.format_id, name: name.value.trim(), share: share.checked },
+              "Disk biçimlendirilsin mi?", id + " — " + tr(FORMAT_WARN))))));
+        return;
+      }
       rows.push(h("div", { class: "disk-add" },
         h("b", {}, title),
         h("div", { class: "row-gap wrap" }, name, h("label", { class: "inline" }, share, " Samba'da paylaş"),

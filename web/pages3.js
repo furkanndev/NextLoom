@@ -101,7 +101,8 @@ async function updLoad() {
           h("button", { class: "btn primary", disabled: running || !j.count, onclick: run }, running ? "Çalışıyor..." : "Tümünü güncelle"),
           h("button", { class: "btn", disabled: running, onclick: async () => { const r = await postJson("/api/updates/check", {}); toast(r.ok ? "Denetleniyor" : r.error || "Başarısız"); updLoad(); } }, "Yeniden denetle"))),
       card("Son işlem günlüğü", h("pre", { class: "log small" }, j.log || "Henüz bir işlem yok."),
-        h("p", { class: "muted small" }, running ? "İşlem sürüyor..." : j.job.state === "error" ? "Son işlem hata ile bitti; günlüğe bakın." : j.job.state === "done" ? "Son işlem tamamlandı." : ""))));
+        h("p", { class: "muted small" }, running ? "İşlem sürüyor..." : j.job.state === "error" ? "Son işlem hata ile bitti; günlüğe bakın." : j.job.state === "done" && j.job.left ? "Son işlem tamamlandı ama bazı paketler bekletildi. Ubuntu bazı güncellemeleri kademeli dağıtır; başka bir paketin kaldırılmasını gerektirenler de atlanır."
+          : j.job.state === "done" ? "Son işlem tamamlandı." : ""))));
 }
 /* Otomatik guvenlik guncellemeleri (unattended-upgrades) */
 function secUpdCard(s, reload) {
@@ -159,7 +160,7 @@ async function notifyCard() {
     r1, r2, r3, r4, r5, r6, r7, r8, r9, r10,
     h("label", { class: "fld" }, h("span", {}, "Bildirim kanalı"), kind),
     h("label", { class: "fld" }, h("span", {}, "ntfy / webhook adresi"), url), h("label", { class: "fld" }, h("span", {}, "Telegram bot token"), token), h("label", { class: "fld" }, h("span", {}, "Telegram sohbet kimliği"), chat),
-    h("label", { class: "inline" }, botEn, " İki yönlü Telegram bot komutları (/durum, /uyarilar, /servisler, /yedekle, /yeniden_baslat)"),
+    h("label", { class: "inline" }, botEn, " İki yönlü Telegram bot komutları (/durum, /uyarilar, /servisler, /yedekle, /guncelle, /yeniden_baslat)"),
     h("label", { class: "inline" }, nLogin, " Yeni IP'den panel veya SSH girişi olduğunda anında bildir"),
     h("div", { class: "row-gap wrap", style: "margin:6px 0;align-items:center" },
       h("label", { class: "inline" }, qEn, " Sessiz saatler (kritik dışı uyarıları sustur)"), qStart, h("span", { class: "muted" }, "–"), qEnd),
