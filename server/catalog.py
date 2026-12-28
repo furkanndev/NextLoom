@@ -214,7 +214,7 @@ STASHNODE_COMPOSE = (
     "    build:\n      context: @SRC@\n"
     "    image: stashnode:local\n"
     "    environment:\n      - PUID=@UID@\n      - PGID=@GID@\n      - TZ=Europe/Istanbul\n      - API_KEY=${API_KEY:-}\n"
-    "    volumes:\n      - \"@MEDIA@:/app/downloads\"\n      - ./data/config:/app/config\n      - ./data/db:/app/data\n"
+    "    volumes:\n      - \"@MEDIA@:/app/downloads\"\n      - ./data/config:/app/config\n      - ./data/db:/app/data\n@DISKS@"
     "    ports:\n"
     '      - "127.0.0.1:@HOSTPORT@:8484"\n'
     "    mem_limit: 512m\n"
@@ -280,6 +280,21 @@ def read_env(p: Path) -> dict:
     return env
 
 
+def stashnode_disks() -> str:
+    """StashNode'un indirebilecegi diskler. Her kurulumda yazilir: elle eklenen satir yeniden kurulumda kayboluyordu.
+    /depo gercekten bagli degilse verilmez (dosyalar sessizce sistem diskine giderdi). Panelden baglanan diskler rslave
+    sayesinde sonradan da gorunur."""
+    lines = "      - /mnt/nextloom:/app/diskler:rslave\n"
+    if os.path.ismount(F.DEPO):
+        folder = F.DEPO / "StashNode"
+        try:
+            folder.mkdir(exist_ok=True)   # Docker olusturursa root'a ait olur
+        except OSError:
+            return lines
+        lines = f'      - "{folder}:/app/depo"\n' + lines
+    return lines
+
+
 async def write_custom(a: dict, hostport: int, d: Path, library: Path, url: str = ""):
     """Cok konteynerli uygulamanin compose + .env dosyalarini yazar. Var olan .env'e (ozellikle DB parolasina) dokunmaz:
     kaldir-sonra-yeniden-kur akisinda veritabani parolasi degisirse mevcut veritabani acilmaz."""
@@ -288,7 +303,7 @@ async def write_custom(a: dict, hostport: int, d: Path, library: Path, url: str 
         if not (src / "Dockerfile").exists():
             raise RuntimeError("Kaynak kod sunucuda yok. Windows uygulamasında Kurulum Sihirbazı > Projelerim adımından proje klasörünü gönderin, sonra yeniden 'Kur' deyin.")
         text = SOURCE_APPS[a["custom"]]
-        for mark, value in (("@HOSTPORT@", hostport), ("@SRC@", src), ("@MEDIA@", F.DOWNLOADS / "StashNode"), ("@UID@", os.getuid()), ("@GID@", os.getgid())):
+        for mark, value in (("@HOSTPORT@", hostport), ("@SRC@", src), ("@MEDIA@", F.DOWNLOADS / "StashNode"), ("@DISKS@", stashnode_disks() if a["custom"] == "stashnode" else ""), ("@UID@", os.getuid()), ("@GID@", os.getgid())):
             text = text.replace(mark, str(value))
         (d / "docker-compose.yml").write_text(text)
         return

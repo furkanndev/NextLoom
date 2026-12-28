@@ -25,7 +25,7 @@ class StashNodeCatalog(unittest.TestCase):
         self.C = catalog
         self.t = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.t, True)
-        for name, value in (("EV", self.t / "services"), ("DOWNLOADS", self.t / "downloads")):
+        for name, value in (("EV", self.t / "services"), ("DOWNLOADS", self.t / "downloads"), ("DEPO", self.t / "depo")):
             p = mock.patch.object(features, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -54,6 +54,29 @@ class StashNodeCatalog(unittest.TestCase):
                      "API_KEY=${API_KEY:-}"):
             self.assertIn(part, text)
         self.assertNotIn("@", text)
+
+    def test_every_install_gives_the_disks(self):
+        self.src.mkdir(parents=True)
+        (self.src / "Dockerfile").write_text("FROM scratch\n")
+        (self.t / "depo").mkdir()
+        depo = f'      - "{self.t / "depo" / "StashNode"}:/app/depo"\n'
+        with mock.patch("os.path.ismount", return_value=True):
+            for _ in range(2):   # yeniden kurulum satirlari silmez, cogaltmaz
+                self.write()
+                text = (self.d / "docker-compose.yml").read_text()
+                self.assertEqual(text.count(depo), 1)
+                self.assertEqual(text.count("      - /mnt/nextloom:/app/diskler:rslave\n    ports:\n"), 1)
+        self.assertTrue((self.t / "depo" / "StashNode").is_dir())
+
+    def test_depot_that_is_not_mounted_is_left_out(self):
+        self.src.mkdir(parents=True)
+        (self.src / "Dockerfile").write_text("FROM scratch\n")
+        (self.t / "depo").mkdir()
+        self.write()
+        text = (self.d / "docker-compose.yml").read_text()
+        self.assertNotIn("/app/depo", text)
+        self.assertIn("/app/diskler", text)
+        self.assertFalse((self.t / "depo" / "StashNode").exists())
 
     def test_backup_takes_source_and_skips_downloads(self):
         self.src.mkdir(parents=True)
