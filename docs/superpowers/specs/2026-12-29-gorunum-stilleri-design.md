@@ -33,6 +33,9 @@ köşe ve yazı tipi değiştiği için birbirine benziyordu.
 - Seçilen renk yalnız vurguyu değil bütün arayüzü boyar (`web/tint.js`): stilin zemin, panel, çizgi, yazı ve duvar kağıdı
   renkleri OKLCH'de aynı açıklıkta kalır, tonları seçilen renge kayar. Durum renkleri (yeşil/turuncu/kırmızı) değişmez.
   Gri seçilirse stil renksizleşir; "Kendi rengim" iki temada da okunacak açıklığa çekilir.
+- Bütün stiller buzlu camdır (ölçü Cam stilinden: %60 dolu yüzey, 22px bulanıklık); arkada stilin renginden yumuşak ışıklar durur.
+  Açılır pencereler daha dolu kalır. Telefonda kartlar yalnız yarı saydamdır, bulanıklık alt menü ve pencerelerdedir.
+  "Saydamlığı azalt" tercihi açıksa yüzeyler dolu çizilir.
 
 **Değerlendirilen yollar:** (1) eskilerin yanına eklemek: 12 seçenek, çoğu yine benzer; (2) yalnızca eskileri
 düzeltmek: isimler yeni yerleşimlere uymuyor; (3) değiştirmek: seçilen, kullanıcı 2026-12-29'da onayladı.
