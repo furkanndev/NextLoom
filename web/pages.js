@@ -580,17 +580,33 @@ function seg(options, current, onPick) {
   return wrap;
 }
 function prefRow(label, control) { return h("div", { class: "pref" }, h("span", {}, label), control); }
+/* Stil secici: her dugmede stilin yerlesimini gosteren kucuk cizim (styles.css .lk) */
+const LOOKS = [["classic", "Klasik"], ["masaustu", "Masaüstü"], ["terminal", "Terminal"], ["kokpit", "Kokpit"], ["mozaik", "Mozaik"],
+  ["cam", "Cam"], ["retro", "Retro"], ["defter", "Defter"], ["istasyon", "İstasyon"], ["taslak", "Taslak"],
+  ["gozlem", "Gözlem"], ["vitrin", "Vitrin"], ["tablo", "Tablo"], ["raf", "Raf"], ["pastil", "Pastil"]];
+function lookPicker() {
+  const box = seg(LOOKS, prefs.style, (v) => setPref("style", v));
+  box.className = "looks"; box.setAttribute("aria-label", tr("Görünüm stili"));
+  box.querySelectorAll(".seg-b").forEach((b) => b.prepend(h("span", { class: "lk lk-" + b.dataset.v, "aria-hidden": "true" }, h("i"), h("i"), h("i"), h("i"), h("i"))));
+  return box;
+}
 function appearanceCard() {
   const startOpts = [["overview", "Genel Bakış"], ["services", "Servisler"], ["monitors", "Çalışma Durumu"], ["terminal", "Terminal"], ["files", "Dosyalar"]];
   const sel = h("select", { onchange: (e) => setPref("start", e.target.value) }, ...startOpts.map(([v, l]) => h("option", { value: v, selected: prefs.start === v }, l)));
   const lang = h("select", { onchange: (e) => setLang(e.target.value) }, ...Object.entries(LANGS).map(([v, l]) => h("option", { value: v, selected: LANG === v }, l)));
-  const dots = h("div", { class: "swatches" }, ...Object.entries(ACCENTS).map(([k, c]) => h("button", { type: "button", class: "sw" + (prefs.accent === k ? " on" : ""), style: `background:${c[0]}`, title: k, "aria-label": k,
-    onclick: (e) => { setPref("accent", k); dots.querySelectorAll(".sw").forEach((b) => b.classList.remove("on")); e.currentTarget.classList.add("on"); } })));
+  const names = { auto: "Stile uygun", blue: "Mavi", green: "Yeşil", teal: "Turkuaz", purple: "Mor", pink: "Pembe", red: "Kırmızı", orange: "Turuncu", amber: "Sarı", gray: "Gri" };
+  const mark = (el) => dots.querySelectorAll(".sw").forEach((b) => { b.classList.toggle("on", b === el); if (b.tagName === "BUTTON") b.setAttribute("aria-pressed", b === el ? "true" : "false"); });
+  const own = h("input", { type: "color", value: prefs.custom, "aria-label": "Kendi rengim", oninput: () => { prefs.custom = own.value; setPref("accent", "custom"); wrap.style.setProperty("--own", own.value); mark(wrap); } });
+  own.addEventListener("click", () => { setPref("accent", "custom"); mark(wrap); });
+  const wrap = h("label", { class: "sw sw-own" + (prefs.accent === "custom" ? " on" : ""), title: "Kendi rengim", style: `--own:${prefs.custom}` }, own);
+  const dots = h("div", { class: "swatches", role: "group", "aria-label": "Arayüz rengi" }, ...["auto", ...Object.keys(ACCENTS)].map((k) => h("button", { type: "button", class: "sw" + (k === "auto" ? " sw-auto" : "") + (prefs.accent === k ? " on" : ""), "aria-pressed": prefs.accent === k ? "true" : "false",
+    style: k === "auto" ? null : `background:${ACCENTS[k][0]}`, title: names[k], "aria-label": names[k], onclick: (e) => { setPref("accent", k); mark(e.currentTarget); } })), wrap);
   return card("Görünüm ve dil",
     h("p", { class: "muted small" }, "Bu tarayıcıda saklanır. Dil değişince sayfa yenilenir."),
-    prefRow("Görünüm stili", seg([["classic", "Klasik"], ["calm", "Sakin"], ["console", "Konsol"], ["bold", "Cesur"], ["apple", "Apple"], ["stone", "Taş"], ["flow", "Akış"]], prefs.style, (v) => setPref("style", v))),
+    prefRow("Görünüm stili", lookPicker()),
     prefRow("Tema", seg([["auto", "Otomatik (sistem)"], ["light", "Açık tema"], ["dark", "Koyu tema"]], prefs.theme, (v) => setPref("theme", v))),
-    prefRow("Vurgu rengi", dots),
+    prefRow("Arayüz rengi", dots),
+    h("p", { class: "muted small" }, "Seçtiğiniz renk zemini, panelleri ve duvar kağıdını da boyar. İlk daire stilin kendi rengine döner; son daireden istediğiniz rengi seçebilirsiniz."),
     prefRow("Yoğunluk", seg([["comfortable", "Rahat"], ["compact", "Sıkışık"]], prefs.density, (v) => setPref("density", v))),
     prefRow("Animasyonlar", seg([["on", "Animasyon açık"], ["off", "Animasyon kapalı"]], prefs.motion, (v) => setPref("motion", v))),
     prefRow("Açılış sayfası", sel),

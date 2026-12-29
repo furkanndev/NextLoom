@@ -1029,14 +1029,14 @@
       "Görünüm ve dil",
       "Appearance and language",
       CATS.set,
-      "Panel arayüz stilini (Klasik, Sakin, Konsol, Cesur, Apple, Taş, Akış), Açık/Koyu temayı, vurgu rengini ve Türkçe/English dilini değiştirir.",
-      "Customizes visual layout style, Light/Dark mode, accent color, and Türkçe/English interface language.",
+      "Panel arayüz stilini (Klasik, Masaüstü, Terminal, Kokpit, Mozaik, Cam, Retro, Defter, İstasyon, Taslak, Gözlem, Vitrin, Tablo, Raf, Pastil), Açık/Koyu temayı, arayüz rengini ve Türkçe/English dilini değiştirir.",
+      "Customizes visual layout style, Light/Dark mode, interface color, and Türkçe/English interface language.",
       [
         "Gece kullanımında Koyu tema ile göz yorgunluğunu azaltır, gündüz yüksek kontrast sağlar.",
         "Beğendiğiniz stile ve masaüstü/mobil alışkanlıklarınıza göre arayüzü kişiselleştirir.",
       ],
       [
-        "Switch between 7 distinct UI themes, light/dark modes, and custom accent colors.",
+        "Switch between 15 layouts (Classic, Desktop, Terminal, Cockpit, Mosaic, Glass, Retro, Notebook, Station, Blueprint, Observe, Showcase, Table, Rack, Tiles), light/dark modes, and custom interface colors.",
         "Instant bilingual switching between Turkish and English.",
       ],
       "Tema ayarları bu tarayıcıda ve uygulama penceresinde anında uygulanır.",

@@ -112,19 +112,36 @@ $("#loginForm").addEventListener("submit", async (e) => {
 $("#logoutBtn").onclick = async () => { await fetch("/api/logout", { method: "POST", credentials: "same-origin" }); showLogin(); };
 
 /* ---------- gorunum tercihleri (bu tarayicida saklanir) ---------- */
-const ACCENTS = { blue: ["#2563eb", "#4c8dff"], green: ["#16a34a", "#34d399"], purple: ["#7c3aed", "#a78bfa"], orange: ["#ea580c", "#fb923c"], pink: ["#db2777", "#f472b6"] };
-const STYLES = ["classic", "calm", "console", "bold", "apple", "stone", "flow"];
-const PREF_DEFAULT = { style: "classic", theme: "auto", accent: "blue", density: "comfortable", motion: "on", start: "overview" };
+const ACCENTS = { blue: ["#2563eb", "#4c8dff"], green: ["#15803d", "#34d399"], teal: ["#0f766e", "#2dd4bf"], purple: ["#7c3aed", "#a78bfa"], pink: ["#c81e6a", "#f472b6"], red: ["#c02626", "#ff8a80"], orange: ["#c2410c", "#fb923c"], amber: ["#946200", "#f5c542"], gray: ["#525252", "#c4c4c4"] };
+const STYLES = ["classic", "masaustu", "terminal", "kokpit", "mozaik", "cam", "retro", "defter", "istasyon", "taslak", "gozlem", "vitrin", "tablo", "raf", "pastil"];
+// "Stile uygun" vurgu rengi: her stilin kendi rengi [acik tema, koyu tema]
+const STYLE_ACCENTS = { classic: ACCENTS.blue, masaustu: ["#2f6b4f", "#7fd1a6"], terminal: ["#0f7a3d", "#4ade80"], kokpit: ["#416a0b", "#a3e635"], mozaik: ["#7a2fb8", "#c79bff"], cam: ["#a3266f", "#f5a3cf"], retro: ["#7a2478", "#e0a6dd"], defter: ["#b4232f", "#ff9c9c"], istasyon: ["#00754a", "#4fd39a"], taslak: ["#a3213f", "#ff8fa3"],
+  gozlem: ["#b8430a", "#ff8a2b"], vitrin: ["#96305f", "#f7a3c0"], tablo: ["#2b2b2a", "#e8e8e5"], raf: ["#b92a0c", "#ff8050"], pastil: ["#1f7a4d", "#6fd39b"] };
+const PREF_DEFAULT = { v: 2, style: "classic", theme: "auto", accent: "auto", custom: "#b45309", density: "comfortable", motion: "on", start: "overview" };
 const prefs = { ...PREF_DEFAULT };
-try { Object.assign(prefs, JSON.parse(store.get("hl_prefs") || "{}")); } catch { /* yok say */ }
+try {
+  const old = JSON.parse(store.get("hl_prefs") || "{}");
+  if (!old.v && old.accent === "blue") old.accent = "auto";   // mavi eskiden varsayilandi, secim sayilmaz
+  Object.assign(prefs, old, { v: 2 });
+} catch { /* yok say */ }
 if (store.get("hl_theme") && !store.get("hl_prefs")) prefs.theme = store.get("hl_theme");   // eski surumden tasi
+if (!STYLES.includes(prefs.style)) prefs.style = prefs.style === "console" ? "terminal" : "classic";   // kaldirilan eski stiller
 const darkMQ = matchMedia("(prefers-color-scheme: dark)");
 function applyPrefs() {
   const r = document.documentElement, dark = prefs.theme === "dark" || (prefs.theme === "auto" && darkMQ.matches);
   r.dataset.theme = dark ? "dark" : "light";
-  const a = ACCENTS[prefs.accent] || ACCENTS.blue;
-  r.style.setProperty("--accent", a[dark ? 1 : 0]); r.style.setProperty("--c1", a[dark ? 1 : 0]);
-  r.dataset.style = STYLES.includes(prefs.style) ? prefs.style : "classic";
+  r.dataset.style = prefs.style;
+  const own = (STYLE_ACCENTS[prefs.style] || ACCENTS.blue)[dark ? 1 : 0];
+  const picked = prefs.accent === "custom" ? TINT.pair(/^#[0-9a-f]{6}$/i.test(prefs.custom) ? prefs.custom : PREF_DEFAULT.custom) : ACCENTS[prefs.accent];
+  const accent = picked ? picked[dark ? 1 : 0] : own;
+  for (const v of [...TINT_VARS, "--c2", "--c3"]) r.style.removeProperty(v);
+  r.style.setProperty("--accent", accent); r.style.setProperty("--c1", accent);
+  r.toggleAttribute("data-tint", !!picked);
+  if (picked) {   // renk secildi: stilin butun yuzeyleri o renge kayar (tint.js)
+    const cs = getComputedStyle(r), set = TINT_VARS.map((v) => [v, TINT.css(cs.getPropertyValue(v).trim(), own, accent)]);
+    set.push(["--c2", TINT.apart(cs.getPropertyValue("--c2").trim(), accent, 130)], ["--c3", TINT.apart(cs.getPropertyValue("--c3").trim(), accent, -110)]);
+    for (const [k, v] of set) if (v) r.style.setProperty(k, v);
+  }
   r.dataset.density = prefs.density; r.dataset.motion = prefs.motion;
 }
 function setPref(k, v) { prefs[k] = v; store.set("hl_prefs", JSON.stringify(prefs)); applyPrefs(); if (typeof drawCharts === "function") drawCharts(); }
@@ -212,7 +229,7 @@ function updateStats(list) {
     tweenText(e, v);
     e.subEl.textContent = sub ? " " + sub : "";
     e.bar.parentElement.hidden = pct == null;
-    if (pct != null) { e.bar.style.width = Math.min(100, pct) + "%"; e.bar.className = pct > 90 ? "bad" : pct > 75 ? "warn" : ""; }
+    if (pct != null) { e.root.style.setProperty("--p", Math.min(100, pct)); e.bar.style.width = Math.min(100, pct) + "%"; e.bar.className = pct > 90 ? "bad" : pct > 75 ? "warn" : ""; }
   });
   cardOrder.apply(box);
 }
