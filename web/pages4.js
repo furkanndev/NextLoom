@@ -298,10 +298,9 @@
     const today = new Date().toISOString().slice(0, 10);
     const minDay = new Date(Date.now() - 30 * 86400 * 1000).toISOString().slice(0, 10);
 
-    wrap.replaceChildren(
-      fcBanner,
-      h("div", { class: "card" }, h("h3", {}, "Yavaşlama olayları"), ...evNodes),
-      h("div", { class: "card" },
+    const grid = h("div", { class: "reorder", "data-reorder": "tasks" },
+      ord("events", h("div", { class: "card" }, h("h3", {}, "Yavaşlama olayları"), ...evNodes), true),
+      ord("hourly", h("div", { class: "card" },
         h("div", { class: "row-gap wrap" },
           h("h3", { class: "grow" }, "Saatlik özet"),
           h("input", {
@@ -316,7 +315,9 @@
               h("table", { class: "mini" },
                 h("thead", {}, h("tr", {}, ...["Saat", "En çok CPU", "En çok RAM", "En çok disk"].map((x) => h("th", {}, x)))),
                 h("tbody", {}, ...hrRows)))
-          : h("p", { class: "muted" }, "Bu gün için saatlik özet yok.")));
+          : h("p", { class: "muted" }, "Bu gün için saatlik özet yok.")), true));
+    wrap.replaceChildren(...[fcBanner, grid].filter(Boolean));
+    await cardOrder.apply(grid);
   }
 
   async function tasksLoad() {

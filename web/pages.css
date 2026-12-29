@@ -77,6 +77,13 @@ code.fp { display: block; font: 11px/1.5 ui-monospace, Consolas, monospace; word
 .reorder > .wide { flex-basis: 100%; }
 .reorder > * > .card { height: 100%; margin: 0; }
 [data-reorder] > .stat, [data-reorder] > [data-ord] :is(h3, .sect-head, .svc-top) { cursor: grab; }
+/* kart gizleme: kosedeki carpi (Ayarlar'da baslik satirinda), yalnizca "Kartlari duzenle" acikken */
+.card-off { display: none !important; }
+.stat { position: relative; } [data-reorder] .card, [data-cards] .card { position: relative; }
+.card-x { position: absolute; top: -9px; right: -7px; z-index: 3; display: none; place-items: center; width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--panel2); color: var(--muted); font: 16px/1 system-ui, sans-serif; cursor: pointer; }
+.cards-edit .card-x { display: grid; }
+.card-x:hover { color: var(--bad); border-color: var(--bad); }
+.sect-head > .card-x { position: static; flex: none; margin-left: auto; } .cards-edit .sect-head > .card-x + .card-q { margin-left: 0; }
 [data-reorder] > .dragging { opacity: .45; outline: 2px dashed var(--accent); }
 
 .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; margin-bottom: 6px; background: var(--panel2); border-radius: 10px; }

@@ -239,7 +239,7 @@
       h("div", { class: "acts-row" },
         h("button", { class: "btn small primary", disabled: domRes && !domRes.caddy_ok, onclick: domAdd }, "+ Alan adı ekle")));
 
-    box.append(volCard, domCard);
+    box.append(ord("volumes", volCard), ord("domains", domCard));
   };
 
   /* ---------- 4. Ozel Compose Uygulamasi Sihirbazi ---------- */
@@ -339,7 +339,7 @@
     return h("div", { class: "incoming" },
       h("h3", {}, "Gönderilen projeler"),
       h("p", { class: "muted small" }, "Kurulum sihirbazından geldi, henüz kurulmadı."),
-      h("div", { class: "cards" }, ...projects.map((p) => h("div", { class: "card svc" },
+      h("div", { class: "cards", "data-reorder": "incoming" }, ...projects.map((p) => h("div", { class: "card svc", "data-ord": p.id },
         h("div", { class: "svc-top" }, h("div", {}, h("b", {}, p.name), h("span", { class: "muted small" }, [p.commit, p.date, p.port ? ":" + p.port : ""].filter(Boolean).join(" · ")))),
         h("div", { class: "acts" },
           h("button", { class: "btn small primary", onclick: async () => {
@@ -368,7 +368,7 @@
         h("button", { class: "btn small primary", onclick: () => uploadProject(null) }, "+ Projemi ekle"),
         h("button", { class: "btn small ghost", onclick: openCustomAppWizard }, "+ Compose ile ekle")),
       incomingBlock((inc && inc.projects) || []),
-      list.length ? h("div", { class: "cards" }, ...list.map((a) => h("div", { class: "card svc", "data-id": a.id },
+      list.length ? h("div", { class: "cards", "data-reorder": "customapps" }, ...list.map((a) => h("div", { class: "card svc", "data-id": a.id, "data-ord": a.id },
         h("div", { class: "svc-top" }, h("div", {}, h("b", {}, a.name), h("span", { class: "muted small" }, "hlapp-custom-" + a.id + (a.version ? " · " + a.version : "")))),
         h("div", { class: "acts" },
           a.pubport ? h("a", { class: "btn small primary", href: `https://${location.hostname}:${a.pubport}`, target: "_blank", rel: "noopener" }, "Aç") : null,
@@ -385,6 +385,7 @@
           } }, "Kaldır"))))) : h("p", { class: "muted small" }, "Henüz özel uygulama eklenmedi."),
       h("p", { class: "muted small", id: "customEmpty", hidden: true }, "Eşleşen uygulama yok."));
     container.replaceChildren(wrap);
+    wrap.querySelectorAll("[data-reorder]").forEach(cardOrder.apply);
     renderMarket();   // sayaclar ve suzgec ozel uygulamalari da kapsasin
   };
 
@@ -758,6 +759,6 @@
           } }, running ? "Eşitleniyor..." : "Şimdi eşitle")));
     })() : null;
 
-    return [encCard, mediaCard].filter(Boolean);
+    return [ord("encryption", encCard), ord("media", mediaCard)].filter(Boolean);
   };
 })();

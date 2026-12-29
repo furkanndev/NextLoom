@@ -1673,6 +1673,9 @@
       cardEl.append(btn);
     }
 
+    const hide = window.cardOrder && cardOrder.hideButton(cardEl);
+    if (hide) { if (sectHead) cardEl.querySelector(".card-q").before(hide); else cardEl.append(hide); }
+
     const info = resolveCardInfo(cardEl);
     cardEl.setAttribute("data-card-key", info.key);
 

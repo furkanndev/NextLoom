@@ -155,18 +155,22 @@ def register(app, core):
         return web.json_response({"ok": True})
 
     # ---- diger sayfalardaki kartlarin sirasi (sayfa basina anahtar listesi)
-    pages = ("stats", "overview", "monitors", "network", "system", "servers")
+    pages = ("stats", "overview", "monitors", "network", "system", "servers", "svcextra", "apps", "customapps", "incoming",
+             "updates", "backups", "security", "settings", "tasks", "services")   # services: yalniz gizlenenler, sirasi svc_order'da
 
     async def cards_get(request):
-        return web.json_response({"orders": F.settings(core).get("card_order", {})})
+        s = F.settings(core)
+        return web.json_response({"orders": s.get("card_order", {}), "hidden": s.get("card_hidden", {})})
 
     async def cards_set(request):
         b = await request.json()
-        page, order = (b.get("page"), b.get("order")) if isinstance(b, dict) else (None, None)
-        if page not in pages or not isinstance(order, list) or len(order) > 200 or not all(isinstance(x, str) and 0 < len(x) <= 120 for x in order):
+        page = b.get("page") if isinstance(b, dict) else None
+        given = {setting: b[k] for k, setting in (("order", "card_order"), ("hidden", "card_hidden")) if k in b} if page in pages else {}
+        if not given or not all(isinstance(v, list) and len(v) <= 200 and all(isinstance(x, str) and 0 < len(x) <= 120 for x in v) for v in given.values()):
             return F.bad("Geçersiz sıralama.")
         s = F.settings(core)
-        s["card_order"] = {**s.get("card_order", {}), page: order}
+        for setting, keys in given.items():
+            s[setting] = {**s.get(setting, {}), page: keys}
         F.save_settings(core, s)
         return web.json_response({"ok": True})
 

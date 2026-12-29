@@ -85,7 +85,8 @@ async function loadApps() {
       h("div", { class: "callout note" }, h("b", {}, "Bilgi"), h("span", {}, "Uygulamalar Docker ile kendi klasörlerinde çalışır ve HTTPS ile erişime açılır. Kurulum sırasında Caddy birkaç saniye yeniden başlar. Sunucunuzun belleği sınırlıdır; her kartta tahmini bellek ihtiyacı yazar.")),
       h("div", { class: "chips filter-bar", id: "marketState" }),
       h("div", { class: "market-bar" }, q, h("div", { class: "chips", id: "marketCats" })),
-      h("div", { class: "cards", id: "marketGrid" }),
+      h("div", { class: "cards", id: "marketGrid", "data-reorder": "apps" }),
+      h("p", { class: "muted", id: "marketEmpty", hidden: true }, "Eşleşen uygulama yok."),
       h("div", { id: "customAppsBox" }));
     if (window.renderCustomAppsBlock) window.renderCustomAppsBlock($("#customAppsBox"));
   }
@@ -102,10 +103,14 @@ function renderMarket() {
     market.state, (v) => { market.state = v; renderMarket(); }));
   filterCustomApps();
   const q = market.q.trim().toLocaleLowerCase(LANG);
-  const list = c.apps.filter((a) => (!market.cat || a.category === market.cat) && APP_STATE[market.state](a) && (!q || (a.name + " " + a.category + " " + a.desc).toLocaleLowerCase(LANG).includes(q)))
-    .sort((x, y) => (y.installed - x.installed) || x.name.localeCompare(y.name, LANG));
+  /* Kartlar silinmez, yalnizca gizlenir: suruklenip kaydedilen sirada hepsi kalir. Sira kaydedilmediyse once kurulu olanlar. */
+  const match = (a) => (!market.cat || a.category === market.cat) && APP_STATE[market.state](a) && (!q || (a.name + " " + a.category + " " + a.desc).toLocaleLowerCase(LANG).includes(q));
+  if (cardOrder.busy()) return;   // surukleme sirasinda liste yenilenmesin
+  const list = [...c.apps].sort((x, y) => (y.installed - x.installed) || x.name.localeCompare(y.name, LANG));
   const busy = c.apps.some((a) => a.job === "running");
-  $("#marketGrid").replaceChildren(...(list.length ? list.map((a, i) => appCard(a, c.free_ram, busy, i)) : [h("p", { class: "muted" }, "Eşleşen uygulama yok.")]));
+  $("#marketGrid").replaceChildren(...list.map((a, i) => { const el = ord(a.id, appCard(a, c.free_ram, busy, i)); el.hidden = !match(a); return el; }));
+  $("#marketEmpty").hidden = list.some(match);
+  cardOrder.apply($("#marketGrid"));
   markSeen($("#marketGrid"));
 }
 /* Ozel uygulamalar ayri blokta cizilir; ayni suzgec onlara da uygulanir */
@@ -212,7 +217,6 @@ async function sysLoad() {
   const hwCardNode = window.hwPowerCard ? await window.hwPowerCard(() => sysLoad()) : null;
   const energyNode = window.energyCard ? await window.energyCard(() => sysLoad()) : null;
   const journalNode = window.journalExplorerCard ? window.journalExplorerCard() : null;
-  const ord = (key, node, wide) => { if (node) { node.dataset.ord = key; if (wide) node.classList.add("wide"); } return node; };
   let grid;
   $("#sysBody").replaceChildren(
     s.failed.length ? h("div", { class: "alert bad" }, h("span", { class: "dot bad" }), h("b", {}, "Başarısız systemd servisleri"), h("span", { class: "muted" }, s.failed.join(", "))) : null,

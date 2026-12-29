@@ -158,7 +158,7 @@ let cur = null, timers = [];
 function stopAll() { timers.forEach(clearInterval); timers = []; if (typeof hideChartTip === "function") hideChartTip(); }
 function route() {
   const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : (views.includes(prefs.start) ? prefs.start : "overview");
-  if (v === cur) return; cur = v; stopAll();
+  if (v === cur) return; cur = v; stopAll(); if (window.cardOrder) cardOrder.edit(false);
   views.forEach((x) => { $("#v-" + x).hidden = x !== v; });
   document.querySelectorAll("#nav a, #bar a, #moreList a").forEach((a) => a.classList.toggle("active", a.dataset.view === v));
   scrollTo(0, 0);
@@ -418,6 +418,7 @@ async function loadServices() {
   const rank = (n) => { const i = svcOrder.indexOf(n); return i < 0 ? 1e6 : i; };
   s.sort((a, b) => rank(a.name) - rank(b.name));
   $("#svcGrid").replaceChildren(...s.map((x, i) => svcCard(x, i)));
+  await cardOrder.apply($("#svcGrid"));
   applySvcFilter();
   markSeen($("#svcGrid"));
 }
@@ -453,7 +454,7 @@ let svcOrder = null, svcDragging = null;
   });
   document.addEventListener("dragend", async () => {
     if (!svcDragging) return; svcDragging.classList.remove("dragging"); svcDragging = null;
-    svcOrder = [...grid().children].map((c) => c.dataset.name).filter(Boolean);
+    svcOrder = [...grid().children].map((c) => c.dataset.name).filter(Boolean); cardOrder.apply(grid());
     const r = await postJson("/api/svcorder", { order: svcOrder }); toast(r.ok ? "Sıra kaydedildi" : r.error || "Sıra kaydedilemedi");
   });
 }

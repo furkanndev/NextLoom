@@ -91,18 +91,19 @@ async function updLoad() {
     const r = await postJson("/api/updates/upgrade", { password: pw }); toast(r.ok ? "Güncelleme başladı" : r.error || "Başlatılamadı"); updLoad();
   };
   const sec = await getJson("/api/secupdates");
-  $("#updBody").replaceChildren(
-    secUpdCard(sec, updLoad),
-    j.reboot_required ? h("div", { class: "alert warn" }, h("span", { class: "dot bad" }), h("b", {}, "Yeniden başlatma gerekli"), h("span", { class: "muted" }, "Güncellemeler için sunucunun yeniden başlatılması gerekiyor.")) : null,
-    h("div", { class: "grid2" },
-      card("Bekleyen paketler", j.count ? h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Paket", "Sürüm", ""].map((x) => h("th", {}, x)))),
+  if (cardOrder.busy()) return;   // surukleme sirasinda liste yenilenmesin
+  const grid = h("div", { class: "reorder", "data-reorder": "updates" }, ...[
+      ord("security", secUpdCard(sec, updLoad), true),
+      ord("packages", card("Bekleyen paketler", j.count ? h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Paket", "Sürüm", ""].map((x) => h("th", {}, x)))),
         h("tbody", {}, ...j.packages.map((p) => h("tr", {}, h("td", {}, p.name), h("td", {}, p.version), h("td", {}, p.security ? badge("warn", "güvenlik") : "")))))) : h("p", { class: "muted" }, "Bekleyen güncelleme yok."),
         h("div", { class: "row-gap wrap" },
           h("button", { class: "btn primary", disabled: running || !j.count, onclick: run }, running ? "Çalışıyor..." : "Tümünü güncelle"),
-          h("button", { class: "btn", disabled: running, onclick: async () => { const r = await postJson("/api/updates/check", {}); toast(r.ok ? "Denetleniyor" : r.error || "Başarısız"); updLoad(); } }, "Yeniden denetle"))),
-      card("Son işlem günlüğü", h("pre", { class: "log small" }, j.log || "Henüz bir işlem yok."),
+          h("button", { class: "btn", disabled: running, onclick: async () => { const r = await postJson("/api/updates/check", {}); toast(r.ok ? "Denetleniyor" : r.error || "Başarısız"); updLoad(); } }, "Yeniden denetle")))),
+      ord("log", card("Son işlem günlüğü", h("pre", { class: "log small" }, j.log || "Henüz bir işlem yok."),
         h("p", { class: "muted small" }, running ? "İşlem sürüyor..." : j.job.state === "error" ? "Son işlem hata ile bitti; günlüğe bakın." : j.job.state === "done" && j.job.left ? "Son işlem tamamlandı ama bazı paketler bekletildi. Ubuntu bazı güncellemeleri kademeli dağıtır; başka bir paketin kaldırılmasını gerektirenler de atlanır."
-          : j.job.state === "done" ? "Son işlem tamamlandı." : ""))));
+          : j.job.state === "done" ? "Son işlem tamamlandı." : "")))].filter(Boolean));
+  $("#updBody").replaceChildren(...[j.reboot_required ? h("div", { class: "alert warn" }, h("span", { class: "dot bad" }), h("b", {}, "Yeniden başlatma gerekli"), h("span", { class: "muted" }, "Güncellemeler için sunucunun yeniden başlatılması gerekiyor.")) : null, grid].filter(Boolean));
+  await cardOrder.apply(grid);
 }
 /* Otomatik guvenlik guncellemeleri (unattended-upgrades) */
 function secUpdCard(s, reload) {

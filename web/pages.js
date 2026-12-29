@@ -1,6 +1,8 @@
 "use strict";
 /* Ek sayfalar: uyarilar, Docker bakim, Guvenlik, Ag, Yedekler, Etkinlik, Ayarlar. Sunucu verisi yalnizca DOM dugumleri olarak yazilir. */
 
+/* Karti surukle-birak sirasina katar (card_order.js); wide: satirin tamamini kaplar */
+const ord = (key, node, wide) => { if (node) { node.dataset.ord = key; if (wide) node.classList.add("wide"); } return node; };
 const card = (title, ...kids) => h("div", { class: "card sect" }, title ? h("h3", {}, title) : null, ...kids);
 const badge = (level, text) => h("span", { class: "badge " + level }, text);
 const row = (k, v, level) => h("div", { class: "kv" }, h("span", { class: "k" }, k), h("span", { class: "v" }, level ? badge(level, v) : v));
@@ -38,11 +40,13 @@ PAGES.dockerCard = async () => {
     if (!(await confirmBox(label + "?", "Kullanılmayan veriler kalıcı olarak silinir. Çalışan servisler etkilenmez.", "Temizle", "danger"))) return;
     const r = await postJson("/api/docker/prune", { kind }); toast(r.ok ? "Temizlendi" : "Hata: " + (r.output || r.error)); PAGES.dockerCard();
   } }, label);
-  $("#svcExtra").replaceChildren(card("Docker disk kullanımı",
+  $("#svcExtra").replaceChildren(ord("docker", card("Docker disk kullanımı",
     h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Tür", "Toplam", "Boyut", "Geri kazanılabilir"].map((x) => h("th", {}, x)))),
       h("tbody", {}, ...rows.map((r) => h("tr", {}, h("td", {}, r.Type), h("td", {}, r.TotalCount), h("td", {}, r.Size), h("td", {}, r.Reclaimable))))),
-    h("div", { class: "acts-row" }, act("builder", "Derleme önbelleğini temizle"), act("dangling", "Etiketsiz imajları sil"), act("images", "Kullanılmayan tüm imajları sil"))));
+    h("div", { class: "acts-row" }, act("builder", "Derleme önbelleğini temizle"), act("dangling", "Etiketsiz imajları sil"), act("images", "Kullanılmayan tüm imajları sil")))));
+  await cardOrder.hideOff($("#svcExtra"));   // diger kartlar beklenirken gizlenen kart gorunmesin
   if (window.dockerExtraCards) await window.dockerExtraCards();
+  await cardOrder.apply($("#svcExtra"));
 };
 
 /* ---------- Guvenlik ---------- */
@@ -120,7 +124,7 @@ async function secLoad(force) {
   const upd = h("button", { class: "btn small", onclick: () => { window.__termPrefill = "sudo apt update && sudo apt upgrade"; location.hash = "#terminal"; } }, "Güncellemeyi terminale yaz");
   const firstJail = (s.fail2ban_jails && s.fail2ban_jails[0] && s.fail2ban_jails[0].jail) || "";
 
-  const f2bCard = s.fail2ban ? card("Fail2ban",
+  const f2bCard = s.fail2ban ? ord("fail2ban", card("Fail2ban",
     ...(s.fail2ban_jails && s.fail2ban_jails.length ? s.fail2ban_jails.map((j) =>
       h("div", { class: "check" },
         h("div", {}, h("b", {}, j.jail), h("div", { class: "muted small" }, `Şu an engelli: ${j.currently_banned} · Toplam: ${j.total_banned}`),
@@ -131,21 +135,20 @@ async function secLoad(force) {
     s.failed_ips.length ? h("div", { style: "margin-top:8px" }, h("b", { class: "small" }, "Şüpheli SSH adresleri:"),
       h("div", { class: "chips", style: "margin-top:4px" }, ...s.failed_ips.map(([ip, cnt]) =>
         h("span", { class: "chip" }, `${ip} (${cnt})`, " ",
-          h("button", { class: "btn small danger", disabled: !sudoOk, onclick: () => banOp("ban", ip, firstJail) }, "Engelle"))))) : null)
-    : (s.failed_ips.length ? card("Başarısız SSH adresleri",
+          h("button", { class: "btn small danger", disabled: !sudoOk, onclick: () => banOp("ban", ip, firstJail) }, "Engelle"))))) : null))
+    : (s.failed_ips.length ? ord("failedssh", card("Başarısız SSH adresleri",
         h("div", { class: "chips" }, ...s.failed_ips.map(([ip, cnt]) =>
           h("span", { class: "chip" }, `${ip} (${cnt})`, " ",
-            h("button", { class: "btn small danger", disabled: !sudoOk, onclick: () => banOp("ban", ip, "") }, "UFW ile engelle"))))) : null);
+            h("button", { class: "btn small danger", disabled: !sudoOk, onclick: () => banOp("ban", ip, "") }, "UFW ile engelle")))))) : null);
 
-  $("#secBody").replaceChildren(
-    card("Kontrol listesi", ...checks.map(([k, v, lv, d]) => h("div", { class: "check" }, h("div", {}, h("b", {}, k), h("div", { class: "muted small" }, d)), badge(lv, v))),
+  const grid = h("div", { class: "reorder", "data-reorder": "security" },
+    ord("checks", card("Kontrol listesi", ...checks.map(([k, v, lv, d]) => h("div", { class: "check" }, h("div", {}, h("b", {}, k), h("div", { class: "muted small" }, d)), badge(lv, v))),
       h("div", { class: "acts-row" },
         h("button", { class: "btn small " + (s.ufw_active ? "danger" : "primary"), disabled: !sudoOk, onclick: ufwToggle }, s.ufw_active ? "UFW'yi kapat" : "UFW'yi aç"),
         h("button", { class: "btn small", disabled: !sudoOk, onclick: ufwAdd }, "Kural ekle"),
         upd),
-      !sudoOk ? h("p", { class: "muted small" }, "Parolasız sudo olmadan UFW değişiklikleri devre dışıdır.") : null),
-    h("div", { class: "grid2" },
-      card("UFW kuralları",
+      !sudoOk ? h("p", { class: "muted small" }, "Parolasız sudo olmadan UFW değişiklikleri devre dışıdır.") : null), true),
+      ord("ufw", card("UFW kuralları",
         s.ufw_default_in ? h("p", { class: "muted small" }, `Varsayılan gelen politika: ${s.ufw_default_in}.`) : null,
         h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["#", "Port", "İşlem", "Kaynak", "Not", ""].map((x) => h("th", {}, x)))),
           h("tbody", {}, ...s.ufw_rules.map((r) => h("tr", {},
@@ -159,8 +162,8 @@ async function secLoad(force) {
                 ? h("button", { class: "btn small ghost", disabled: !sudoOk, onclick: () => ufwRuleOp("restrict_lan", r) }, "Ev ağına daralt") : null,
               " ",
               h("button", { class: "btn small danger", disabled: !sudoOk, onclick: () => ufwRuleOp("delete", r) }, "Sil"))))))),
-        h("p", { class: "muted small" }, "Not: 0.0.0.0'a doğrudan yayınlanan Docker portları UFW'yi atlayabilir; NextLoom katalog uygulamaları Caddy arkasında 127.0.0.1'de çalışır.")),
-      card("Dinleyen portlar ve aktif bağlantılar", h("p", { class: "muted small" }, "Yerel = yalnızca sunucunun kendisi; Ağ = diğer cihazlar da erişebilir."),
+        h("p", { class: "muted small" }, "Not: 0.0.0.0'a doğrudan yayınlanan Docker portları UFW'yi atlayabilir; NextLoom katalog uygulamaları Caddy arkasında 127.0.0.1'de çalışır."))),
+      ord("ports", card("Dinleyen portlar ve aktif bağlantılar", h("p", { class: "muted small" }, "Yerel = yalnızca sunucunun kendisi; Ağ = diğer cihazlar da erişebilir."),
         h("div", { class: "chips" }, ...s.ports.map((p) => h("span", { class: "chip" }, h("span", { class: "dot " + (p.local ? "on" : "warn") }), p.port + (p.local ? " yerel" : " ağ")))),
         h("h3", { style: "margin-top:14px" }, "Açık oturumlar"),
         s.sessions.length ? h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Tür", "Kullanıcı", "Nereden", "Başlangıç"].map((x) => h("th", {}, x)))),
@@ -172,9 +175,11 @@ async function secLoad(force) {
             h("td", {}, document.createTextNode(c.peer)),
             h("td", {}, document.createTextNode(c.proc || "-")),
             h("td", { class: "acts" }, !c.peer.startsWith("127.") && c.peer !== "::1"
-              ? h("button", { class: "btn small ghost", disabled: !sudoOk, onclick: () => banOp("ban", c.peer, "") }, "Engelle") : null)))))) : h("div", { class: "muted small" }, "Aktif TCP bağlantısı yok.")),
+              ? h("button", { class: "btn small ghost", disabled: !sudoOk, onclick: () => banOp("ban", c.peer, "") }, "Engelle") : null)))))) : h("div", { class: "muted small" }, "Aktif TCP bağlantısı yok."))),
       f2bCard,
-      window.sshKeysCard ? await window.sshKeysCard() : null));
+      window.sshKeysCard ? ord("sshkeys", await window.sshKeysCard()) : null);
+  $("#secBody").replaceChildren(grid);
+  await cardOrder.apply(grid);
 }
 PAGES.__secRefresh = () => secLoad(true);
 
@@ -221,13 +226,15 @@ async function netLoad() {
 }
 
 /* ---------- Yedekler ---------- */
+let bkExtra = [];   // sifreleme ve medya kartlari: bir kez cizilir, yenilemede ayni dugum kalir (form silinmesin)
 PAGES.backups = () => {
-  $("#bkBody").replaceChildren(h("div", { id: "bkMain" }), h("div", { id: "bkExtra" }));
+  bkExtra = [];
+  $("#bkBody").replaceChildren(h("div", { id: "bkAlerts" }), h("div", { id: "bkGrid", class: "reorder", "data-reorder": "backups" }));
   every(bkLoad, 4000);
   if (window.bkEncryptionAndMediaCards) {
     window.bkEncryptionAndMediaCards().then((cards) => {
-      const ex = $("#bkExtra");
-      if (ex && cards && cards.length) ex.replaceChildren(h("div", { class: "grid2", style: "margin-top:12px" }, ...cards));
+      bkExtra = cards || [];
+      bkLoad();
     });
   }
 };
@@ -235,43 +242,45 @@ const bkItem = (a) => h("li", {}, h("b", {}, a.name), h("span", { class: "muted 
   a.skipped.length ? h("div", { class: "muted small" }, h("span", {}, "Yedeğe girmeyen:"), " " + a.skipped.join(", ")) : null);
 async function bkLoad() {
   const b = await getJson("/api/backups"); if (!b) return;
-  const target = $("#bkMain") || $("#bkBody");
   const mig = await getJson("/api/backups/migrate/status") || { state: "none" };
   const trial = await getJson("/api/backups/test");
   const inc = await getJson("/api/backups/inc");
+  const grid = $("#bkGrid"); if (!grid || cardOrder.busy()) return;   // surukleme sirasinda liste yenilenmesin
   const running = b.job.state === "running";
   $("#bkRun").disabled = running; $("#bkRun").textContent = running ? "Yedekleniyor..." : "Şimdi yedekle";
   $("#bkMeta").textContent = b.items.length ? `${b.items.length} yedek, ${fmtSize(b.total)}` : "Henüz yedek yok";
   const ret = h("select", { onchange: async (e) => { await postJson("/api/backups/settings", { retention: +e.target.value }); toast("Kaydedildi"); } },
     ...[3, 7, 14, 30].map((n) => h("option", { value: n, selected: n === b.retention }, n + " yedek")));
   const auto = h("input", { type: "checkbox", checked: b.auto_backup, onchange: async (e) => { await postJson("/api/backups/settings", { auto_backup: e.target.checked }); toast(e.target.checked ? "Otomatik yedek açıldı" : "Otomatik yedek kapatıldı"); } });
-  target.replaceChildren(
+  $("#bkAlerts").replaceChildren(...[
     b.job.state === "error" ? h("div", { class: "alert bad" }, h("span", { class: "dot bad" }), h("b", {}, "Son yedek başarısız"), h("span", { class: "muted" }, b.job.error)) : null,
-    card("Zamanlama", h("label", { class: "inline" }, auto, " Otomatik yedekle, her gece saat "), h("select", { "aria-label": "Yedek saati", onchange: async (e) => { const r = await postJson("/api/backups/settings", { auto_hour: +e.target.value }); toast(r.ok ? "Kaydedildi" : r.error || "Başarısız"); } }, ...Array.from({ length: 24 }, (_, i) => h("option", { value: i, selected: i === b.auto_hour }, String(i).padStart(2, "0") + ":00"))),
+    (b.job.warnings || []).length ? h("div", { class: "alert warn" }, h("span", { class: "dot warn" }), h("b", {}, "Son yedek uyarıları"), ...b.job.warnings.map((w) => h("span", { class: "muted" }, w))) : null].filter(Boolean));
+  await cardOrder.sync(grid, [
+    ord("schedule", card("Zamanlama", h("label", { class: "inline" }, auto, " Otomatik yedekle, her gece saat "), h("select", { "aria-label": "Yedek saati", onchange: async (e) => { const r = await postJson("/api/backups/settings", { auto_hour: +e.target.value }); toast(r.ok ? "Kaydedildi" : r.error || "Başarısız"); } }, ...Array.from({ length: 24 }, (_, i) => h("option", { value: i, selected: i === b.auto_hour }, String(i).padStart(2, "0") + ":00"))),
       h("label", { class: "inline" }, "Saklanacak yedek sayısı: ", ret),
-      h("p", { class: "muted small" }, "Yedekler " + b.dir + " klasöründe tutulur (yalnızca sizin kullanıcınız okuyabilir). Bu klasör sunucunun diskindedir; sunucu bozulursa kaybolur. Önemli yedekleri düzenli olarak indirip başka yere saklayın.")),
-    card("Yedek dosyaları", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Ad", "Boyut", "Tarih", ""].map((x) => h("th", {}, x)))),
+      h("p", { class: "muted small" }, "Yedekler " + b.dir + " klasöründe tutulur (yalnızca sizin kullanıcınız okuyabilir). Bu klasör sunucunun diskindedir; sunucu bozulursa kaybolur. Önemli yedekleri düzenli olarak indirip başka yere saklayın.")), true),
+    ord("files", card("Yedek dosyaları", h("div", { class: "scroll" }, h("table", { class: "mini" }, h("thead", {}, h("tr", {}, ...["Ad", "Boyut", "Tarih", ""].map((x) => h("th", {}, x)))),
       h("tbody", {}, ...(b.items.length ? b.items.map((it) => h("tr", {}, h("td", {}, it.name, it.name.endsWith(".enc") ? [" ", badge("ok", "şifreli")] : null), h("td", {}, fmtSize(it.size)), h("td", {}, fmtTime(it.mtime)),
         h("td", { class: "acts" },
           h("button", { class: "btn small ghost", onclick: () => bkInspect(it.name) }, "İçerik / Geri yükle"), " ",
           it.name.endsWith(".enc") ? null : [h("button", { class: "btn small ghost", onclick: () => bkMigrate(it.name) }, "Tamamını geri yükle"), " "],
           h("button", { class: "btn small", onclick: () => bkDownload(it.name) }, "İndir"), " ",
-          h("button", { class: "btn small danger", onclick: () => bkDelete(it.name) }, "Sil")))) : [h("tr", {}, h("td", { colspan: 4, class: "muted" }, "Henüz yedek yok."))]))))),
-    trial && window.backupTestCard ? window.backupTestCard(trial) : null,
-    inc && window.backupIncCard ? window.backupIncCard(inc) : null,
-    bkMoveCard(mig),
-    bkRemoteCard(b),
-    (b.job.warnings || []).length ? h("div", { class: "alert warn" }, h("span", { class: "dot warn" }), h("b", {}, "Son yedek uyarıları"), ...b.job.warnings.map((w) => h("span", { class: "muted" }, w))) : null,
-    card("Bu yedekte neler var?",
+          h("button", { class: "btn small danger", onclick: () => bkDelete(it.name) }, "Sil")))) : [h("tr", {}, h("td", { colspan: 4, class: "muted" }, "Henüz yedek yok."))]))))), true),
+    trial && window.backupTestCard ? ord("test", window.backupTestCard(trial), true) : null,
+    inc && window.backupIncCard ? ord("incremental", window.backupIncCard(inc), true) : null,
+    ord("move", bkMoveCard(mig), true),
+    ord("remote", bkRemoteCard(b), true),
+    ord("includes", card("Bu yedekte neler var?",
       h("b", {}, "Servis ayarları ve panel"), h("ul", { class: "list" }, ...b.includes.map((p) => h("li", {}, p))),
       (b.services || []).length ? [h("b", {}, "Temel servislerin verisi"), h("ul", { class: "list" }, ...b.services.map(bkItem))] : null,
       h("b", {}, "Uygulamalar sayfasından kurulan uygulamalar"),
       (b.apps || []).length ? h("ul", { class: "list" }, ...b.apps.map(bkItem))
         : h("p", { class: "muted small" }, "Katalogdan kurulu uygulama yok."),
       h("p", { class: "muted small" }, "Bu servisler ve verisi olan uygulamalar, verileri tutarlı kopyalanabilsin diye yedek sırasında kısa süre durdurulur ve hemen yeniden başlatılır."),
-      h("p", { class: "muted small" }, "Yedek; parola kasası veritabanını, Caddy sertifika anahtarlarını ve Samba parolasını (.env) içerir. İndirmek için panel parolası gerekir; dosyayı güvenli bir yerde saklayın. Geri yükleme adımları Yardım > Yedekleme bölümündedir.")),
-    card("Bu yedekte neler YOK?", h("ul", { class: "list" }, ...(b.excludes || []).map((x) => h("li", {}, h("b", {}, x.path), h("div", { class: "muted small" }, x.why)))),
-      h("p", { class: "muted small" }, "Bunlar büyük olduğu için yedeğe bilerek alınmaz. Fotoğraflarınızı ve önemli dosyalarınızı ayrıca harici bir diske ya da başka bir bilgisayara kopyalayın (ör. Samba ağ sürücüsünden sürükleyip bırakarak).")));
+      h("p", { class: "muted small" }, "Yedek; parola kasası veritabanını, Caddy sertifika anahtarlarını ve Samba parolasını (.env) içerir. İndirmek için panel parolası gerekir; dosyayı güvenli bir yerde saklayın. Geri yükleme adımları Yardım > Yedekleme bölümündedir.")), true),
+    ord("excludes", card("Bu yedekte neler YOK?", h("ul", { class: "list" }, ...(b.excludes || []).map((x) => h("li", {}, h("b", {}, x.path), h("div", { class: "muted small" }, x.why)))),
+      h("p", { class: "muted small" }, "Bunlar büyük olduğu için yedeğe bilerek alınmaz. Fotoğraflarınızı ve önemli dosyalarınızı ayrıca harici bir diske ya da başka bir bilgisayara kopyalayın (ör. Samba ağ sürücüsünden sürükleyip bırakarak).")), true),
+    ...bkExtra].filter(Boolean));
 }
 let bkUploadText = "";
 function bkUpload(file) {
@@ -480,17 +489,19 @@ PAGES.settings = async () => {
 
   const rev = h("button", { class: "btn", onclick: async () => { const r = await postJson("/api/settings/revoke-sessions", {}); toast(r.ok ? r.closed + " oturum kapatıldı" : "Başarısız"); PAGES.settings(); } }, "Diğer oturumları kapat");
 
-  $("#setBody").replaceChildren(h("div", { class: "grid2" },
-    card("Panel parolası", h("p", { class: "muted small" }, "Panele girişte kullandığınız parola. Değişince diğer tüm oturumlar kapanır."), l1, l2, l3, m1, b1),
-    card("Sunucu kullanıcı parolası", h("p", { class: "muted small" }, `Kullanıcı: ${info.linux_user || "-"}. SSH, Uzak Masaüstü (RDP) ve Cockpit girişi için geçerlidir.`), l4, l5, m2, b2,
-      h("p", { class: "muted small" }, "Kullanıcı adı panelden değiştirilemez: panel, otomatik giriş, Samba ve Docker yolları bu ada bağlıdır. Güvenli adımlar için Yardım > Hesap yönetimi bölümüne bakın.")),
-    card("Oturumlar", row("Açık oturum sayısı", String(info.sessions ?? "-")), ...sessionRows(info.session_list || []), h("p", { class: "muted small" }, "Oturumlar 12 saat sonra kendiliğinden kapanır. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve panel parolasını değiştirin."), rev),
-    window.totpCard ? await window.totpCard() : null,
-    await certCard(),
-    appearanceCard(), powerCard(), window.hwPowerCard ? await window.hwPowerCard(() => PAGES.settings()) : null, await autoUpdateCard(), await autoRebootCard(), await notifyCard(),
-    window.exportCard ? await window.exportCard() : null,
-    window.statusPageCard ? await window.statusPageCard() : null));
+  $("#setBody").replaceChildren(h("div", { class: "grid2", "data-reorder": "settings" }, ...[
+    ord("panelpw", card("Panel parolası", h("p", { class: "muted small" }, "Panele girişte kullandığınız parola. Değişince diğer tüm oturumlar kapanır."), l1, l2, l3, m1, b1)),
+    ord("linuxpw", card("Sunucu kullanıcı parolası", h("p", { class: "muted small" }, `Kullanıcı: ${info.linux_user || "-"}. SSH, Uzak Masaüstü (RDP) ve Cockpit girişi için geçerlidir.`), l4, l5, m2, b2,
+      h("p", { class: "muted small" }, "Kullanıcı adı panelden değiştirilemez: panel, otomatik giriş, Samba ve Docker yolları bu ada bağlıdır. Güvenli adımlar için Yardım > Hesap yönetimi bölümüne bakın."))),
+    ord("sessions", card("Oturumlar", row("Açık oturum sayısı", String(info.sessions ?? "-")), ...sessionRows(info.session_list || []), h("p", { class: "muted small" }, "Oturumlar 12 saat sonra kendiliğinden kapanır. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve panel parolasını değiştirin."), rev)),
+    window.totpCard ? ord("totp", await window.totpCard()) : null,
+    ord("cert", await certCard()),
+    ord("appearance", appearanceCard()), ord("power", powerCard()), window.hwPowerCard ? ord("hwpower", await window.hwPowerCard(() => PAGES.settings())) : null,
+    ord("autoupdate", await autoUpdateCard()), ord("autoreboot", await autoRebootCard()), ord("notify", await notifyCard()),
+    window.exportCard ? ord("export", await window.exportCard()) : null,
+    window.statusPageCard ? ord("statuspage", await window.statusPageCard()) : null].filter(Boolean)));
   makeCollapsible($("#setBody"));
+  await cardOrder.apply($("#setBody .grid2"));
 };
 
 /* Ayarlar kartlari: tek sutunlu liste; basliga tiklayinca acilir/kapanir, durum bu tarayicida hatirlanir (varsayilan: kapali) */
