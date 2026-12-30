@@ -38,6 +38,13 @@ class Looks(unittest.TestCase):
         body = re.search(r"const STYLE_ACCENTS = \{(.*?)\};", read("app.js"), re.S).group(1)
         self.assertEqual(re.findall(r"(\w+): (?:\[|ACCENTS)", body), self.styles)
 
+    def test_version_is_visible_in_every_style(self):
+        css = read("styles.css")
+        hidden = {name for rule in re.findall(r"([^{}]*)\{ display: none; \}", css) for name in re.findall(r'\[data-style="(\w+)"\] \.side-foot \.ver\b', rule)}
+        shown = set(re.findall(r'data-style="(\w+)"', re.search(r"^.*\) \.ver-main \{ display: block;", css, re.M)[0]))
+        self.assertTrue(hidden)
+        self.assertLessEqual(hidden, shown)
+
     def test_names_have_english(self):
         i18n = "".join(read(p.name) for p in WEB.glob("i18n*.js"))
         for _, label in self.looks:

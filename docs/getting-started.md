@@ -105,6 +105,7 @@ Need the full picture? **Open in Tasks** shows every process, grouped by the ser
 - **Restart / Stop / Start** control the container; stopping a service others depend on (Caddy, AdGuard Home) asks you to confirm first.
 - **Logs** and **Shell** help when something misbehaves.
 - **Update image** pulls a newer version. **Check for updates** at the top looks for new versions without downloading anything.
+- **Domain name** (under the settings icon) opens a service at a name such as `https://jellyfin.ev`. The **Local domains** card at the bottom names all services and apps at once and, if AdGuard Home is installed, adds the DNS records.
 - **How to use** explains what the service is for and the first steps after installing it.
 
 ## 6. Install an app

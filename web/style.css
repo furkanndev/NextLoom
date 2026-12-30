@@ -168,3 +168,5 @@ ul.f-conf { margin: 6px 0; padding-left: 20px; overflow-wrap: anywhere; }
 .energy-cur { width:6em; }
 .scan-list { max-height: 46vh; }
 .scan-list td { white-space: nowrap; }
+.dom-rows { display: grid; gap: 8px; max-height: 46vh; overflow: auto; margin: 10px 0; }
+.dom-rows > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 10px; align-items: center; }

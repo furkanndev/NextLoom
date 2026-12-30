@@ -41,21 +41,6 @@ class TestDockerAdv(unittest.TestCase):
         self.assertEqual(vols[1]["name"], "vol_used")
         self.assertEqual(vols[1]["used_by"], ["immich"])
 
-    def test_domain_validation_and_caddy_block(self):
-        err, d = docker_adv.validate_domain_entry("Jellyfin.EV.", 18096)
-        self.assertIsNone(err)
-        self.assertEqual(d["domain"], "jellyfin.ev")
-        self.assertEqual(d["port"], 18096)
-
-        err2, _ = docker_adv.validate_domain_entry("localhost", 8000)
-        self.assertIsNotNone(err2)
-
-        blk = docker_adv.caddy_domain_block("ab12", "jellyfin.ev", 18096)
-        self.assertIn("# BEGIN nextloom-domain ab12", blk)
-        stripped = docker_adv.strip_domain_block("header {}\n\n" + blk + "\nfooter {}\n", "ab12")
-        self.assertNotIn("jellyfin.ev", stripped)
-        self.assertIn("footer {}", stripped)
-
 
 if __name__ == "__main__":
     unittest.main()

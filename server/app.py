@@ -599,8 +599,10 @@ async def api_services(request):
     names = [n for n in SERVICES if n in by or n in gone] + sorted(n for n in by if n not in SERVICES)
     out = []
     stremio = layout.stremio_domain(LAYOUT.services)
+    import domains
     import imgscan
     import svcports
+    names_of = domains.by_service(sys.modules[__name__])
     scans = scan_results()
     sites = svcports.targets(sys.modules[__name__])
     for name in names:
@@ -610,7 +612,7 @@ async def api_services(request):
         from advparse import extract_container_version
         out.append({
             "name": name, **{k: meta[k] for k in ("label", "desc", "port", "critical")},
-            **({"port": sites[name]["port"]} if name in sites else {}), "movable": name in sites,
+            **({"port": sites[name]["port"]} if name in sites else {}), "movable": name in sites, "domain": names_of.get(name, ""),
             "scheme": meta.get("scheme", "https"), "path": meta.get("path", ""),
             "state": c.get("State", "missing"),
             "status": c.get("Status", ""), "compose": "com.docker.compose.project.working_dir=" in (c.get("Labels") or ""),
@@ -1088,6 +1090,7 @@ def make_app():
     import docker_ext
     import svcmanage
     import svcports
+    import domains
     import procs
     import totp
     import power_ext
@@ -1119,6 +1122,7 @@ def make_app():
     docker_ext.register(app, sys.modules[__name__])
     svcmanage.register(app, sys.modules[__name__])
     svcports.register(app, sys.modules[__name__])
+    domains.register(app, sys.modules[__name__])
     totp.register(app, sys.modules[__name__])
     power_ext.register(app, sys.modules[__name__])
     files_ext.register(app, sys.modules[__name__])

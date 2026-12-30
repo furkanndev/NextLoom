@@ -959,3 +959,9 @@ nav.bar, #moreList { background: color-mix(in srgb, var(--panel) 74%, transparen
 .sw-auto { background: conic-gradient(#c2410c, #1f7a4d, #7a2fb8, #a3266f, #c2410c); }
 .swatches { flex-wrap: wrap; } .sw-own { position: relative; display: block; overflow: hidden; background: var(--own); border: 2px dashed var(--muted); }
 .sw-own.on { overflow: visible; } .sw-own input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; } .sw-own:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+
+/* Yan menude surum yazisini gizleyen stillerde surum sayfanin altinda durur. */
+.ver-main { display: none; }
+@media (min-width: 761px) {
+  :root:is([data-style="terminal"], [data-style="cam"], [data-style="istasyon"], [data-style="taslak"], [data-style="gozlem"], [data-style="raf"]) .ver-main { display: block; margin: 28px 0 0; }
+}

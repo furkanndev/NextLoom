@@ -8,7 +8,7 @@ const SVC_TIP = {
   adguard: ["Modemde ya da cihazda DNS adresi olarak {ip} yazın; kurmak tek başına yetmez.", "Set {ip} as the DNS server on your router or device; installing alone is not enough."],
   stremio: ["Tarayıcıda 'Aç', sonra Settings > Streaming > Add URL ile https://{stremio}:12470 ekleyip seçin.", "Press 'Open', then Settings > Streaming > Add URL: https://{stremio}:12470 and select it."],
   samba: ["Bilgisayarda sürücü olarak bağlayın: karttaki 'Windows'a bağla'.", "Map it as a drive on your PC: 'Connect from Windows' on the card."],
-  tailscale: ["Başlatın, loglardaki giriş bağlantısını onaylayın, telefona Tailscale kurun.", "Start it, approve the sign-in link from the logs, install Tailscale on your phone."],
+  tailscale: ["Başlatın, giriş bağlantısını onaylayın, sunucu adresini duyurun, telefona Tailscale kurun.", "Start it, approve the sign-in link, advertise the server address, install Tailscale on your phone."],
   sertifika: ["Elle kullanılmaz; yalnızca cihazlarınıza sertifikayı kurun.", "Nothing to operate; just install the certificate on your devices."],
   jellyfin: ["'Aç' ile hesap oluşturun, kütüphane olarak /data/media altını ekleyin.", "Press 'Open', create the account, add a library under /data/media."],
   qbittorrent: ["'Aç' ile girin (ilk parola 'Loglar'da), bağlantı ya da torrent ekleyin.", "Press 'Open' (first password is in 'Logs'), add a link or torrent."],

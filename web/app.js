@@ -191,6 +191,7 @@ function showVersion() {
   el.textContent = "NextLoom v" + ver;
   el.title = "NextLoom sürümü: " + ver;
   el.hidden = false;
+  $("#verMain").textContent = el.textContent;   // yan menude surumu gostermeyen stiller icin (styles.css: .ver-main)
 }
 async function enter() {
   const i = await api("/api/info").then((r) => r.json()).catch(() => null);
@@ -498,7 +499,7 @@ function svcCard(x, i) {
       h("span", { class: "state" }, h("span", { class: "dot " + (on ? "on" : x.state === "restarting" ? "bad" : "off") }), busy ? "işleniyor" : on ? "çalışıyor" : missing ? "yok" : "durdu")),
     h("div", { class: "res" }, on && x.cpu ? [h("span", {}, "CPU " + x.cpu), h("span", {}, "RAM " + (x.mem || "-")), x.net_io ? h("span", {}, tr("Ağ") + " " + x.net_io) : null] : h("span", {}, x.status),
       x.version ? h("span", { class: "svc-ver", title: x.image || "Sürüm" }, x.version) : null,
-      x.port ? h("span", { class: "svc-port" }, "Port " + x.port) : null),
+      x.port ? h("span", { class: "svc-port" }, x.domain ? h("a", { href: "https://" + x.domain, target: "_blank", rel: "noopener", title: "Port " + x.port }, x.domain) : "Port " + x.port) : null),
     h("div", { class: "acts" },
       url && on ? h("a", { class: "btn small primary", href: url, target: "_blank", rel: "noopener" }, "Aç") : null,
       on ? act("restart", "Yeniden başlat") : act("start", "Başlat", "primary"),

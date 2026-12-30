@@ -290,3 +290,19 @@ Object.assign(EN, {
   "Panelden bağladığınız disklerin adı burada çıkmaz: 'Disk ekle' penceresinde 'Ayır' deyip yeni adla bağlayın.": "Disks you connected from the panel are not listed here: in 'Add disk' choose 'Detach' and connect again with the new name.",
   "Bu diski panel bağladı; adını değiştirmek için 'Ayır' deyip yeni adla bağlayın.": "The panel connected this disk; to rename it choose 'Detach' and connect it again with the new name.",
 });
+/* Yerel alan adlari */
+Object.assign(EN, {
+  "Alan adı": "Domain name", "Hedef": "Target", "Not": "Note", "Adları ver": "Assign names", "Nasıl yapılır?": "How do I do this?", "Adları toplu düzenle": "Edit all names", "Hepsinin uzantısı (örnek: ev ya da home)": "Ending for all names (for example ev or home)", "Hiçbir ad değişmedi.": "No name was changed.",
+  "Uzantıyı değiştirirseniz ve Tailscale kullanıyorsanız, Tailscale'in DNS sayfasındaki alanı da yeni uzantıyla değiştirin.": "If you change the ending and use Tailscale, also change the domain on Tailscale's DNS page to the new ending.", "Alan adını sil": "Delete the domain name", "Alan adları hazır": "Domain names are ready", "Alan adları ayarlanıyor...": "Setting up domain names...",
+  "Servis ve uygulamalara ad ver": "Name services and apps", "Başka bir porta ad ver": "Name another port", "En az bir servis seçin.": "Select at least one service.", "Alan adı bilgisi alınamadı.": "Could not load domain names.",
+  "Tanımlı yerel alan adı yok.": "No local domain names yet.", "Yerel hedef port (127.0.0.1)": "Local target port (127.0.0.1)",
+  "Port ezberlemek yerine servisleri https://jellyfin.ev gibi adlarla açın. Adlar yalnızca ev ağınızda çalışır.": "Open services by names such as https://jellyfin.ev instead of remembering ports. The names work only on your home network.",
+  "AdGuard Home'a kayıt otomatik eklenir. Adlar, DNS olarak AdGuard kullanan cihazlarda açılır. İşlem sırasında web adresleri ve DNS birkaç saniye kesilir.": "The record is added to AdGuard Home automatically. The names open on devices that use AdGuard as their DNS. Web addresses and DNS pause for a few seconds during the change.",
+  "AdGuard Home kurulu değil: adları DNS sunucunuzda bu sunucunun IP adresine kendiniz yönlendirmeniz gerekir.": "AdGuard Home is not installed: you need to point the names to this server's IP address on your own DNS server.",
+  "İlk açılışta adresi https:// ile yazın; yoksa tarayıcı arama yapabilir. Eski IP ve port adresleri de çalışmaya devam eder.": "Type the address with https:// the first time, or the browser may search for it. The old IP and port addresses keep working.",
+  "Bu uygulama yalnızca kendi IP adresiyle çalışır; alan adı sizi o adrese yönlendirir.": "This app works only at its own IP address; the domain name redirects you there.",
+  "Listede olmayan bir program için. Programın sunucuda 127.0.0.1 üzerinde HTTP ile dinlediği portu yazın.": "For a program that is not in the list. Enter the port it listens on over HTTP at 127.0.0.1 on the server.",
+  "Servise ve verilerine dokunulmaz; IP ve port adresi çalışmaya devam eder.": "The service and its data are not touched; the IP and port address keeps working.",
+  "Sonuç alınamadı. Sayfayı yenileyip alan adları kartına bakın.": "No result received. Refresh the page and check the domain names card.",
+  "Yerel alan adı ayarlanamadı": "Local domain name setup failed", "Yerel alan adları güncellendi": "Local domain names updated",
+});

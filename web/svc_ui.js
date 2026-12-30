@@ -19,6 +19,7 @@ function svcMenuItems(x, can) {
       upd && x.update_info && x.update_info.repo && { id: "notes", label: "Sürüm notları", sub: T("Yeni sürümde neler değişti", "What changed in the new version") },
       !missing && { id: "details", label: "Detay / Ayar", sub: T("Bilgiler, ayar dosyası, önceki sürüme dönüş", "Information, configuration, roll back") },
       !missing && x.movable && { id: "port", label: "Portu değiştir", sub: T(`Şu an ${x.port}`, `Currently ${x.port}`) },
+      !missing && x.movable && { id: "domain", label: "Alan adı", sub: x.domain || T("Port yerine adla açma", "Open it by name instead of port") },
       !missing && can.password && x.name !== "samba" && { id: "password", label: "Parola", sub: T("Giriş parolasını değiştirme", "Changing the login password") }],
     [!missing && { id: "logs", label: "Loglar", sub: T("Uygulamanın günlüğü", "The app's log") },
       !missing && can.scan && { id: "scan", label: "Güvenlik taraması", sub: T("Bilinen açıkları arar", "Looks for known vulnerabilities") },
@@ -28,13 +29,22 @@ function svcMenuItems(x, can) {
   ].map((g) => g.filter(Boolean)).filter((g) => g.length);
 }
 
+/* Alan adlari: 'jellyfin.ev' + 'ev' -> 'jellyfin'; uzanti tutmuyorsa son parca atilir. */
+const domainBase = (name, suffix) => (name.endsWith("." + suffix) ? name.slice(0, -suffix.length - 1) : name.replace(/\.[^.]*$/, ""));
+/* En cok kullanilan uzanti (hic ad yoksa ev). */
+function domainSuffix(names) {
+  const n = {};
+  for (const x of names) { const s = x.split(".").pop(); n[s] = (n[s] || 0) + 1; }
+  return Object.keys(n).sort((a, b) => n[b] - n[a])[0] || "ev";
+}
+
 /* ---------- DOM ---------- */
-const SVC_MENU_ICON = { help: "help", samba: "set-gear", guide: "link", signups: "security", update: "updates", notes: "audit", details: "set-gear", port: "network", password: "vaultwarden", logs: "tasks", scan: "security", shell: "terminal", reset: "set-restore", remove: "set-trash" };
+const SVC_MENU_ICON = { help: "help", samba: "set-gear", guide: "link", signups: "security", update: "updates", notes: "audit", details: "set-gear", port: "network", domain: "link", password: "vaultwarden", logs: "tasks", scan: "security", shell: "terminal", reset: "set-restore", remove: "set-trash" };
 const svcCan = (x) => ({ help: typeof helpFor === "function" && !!helpFor(x.name), shell: !!window.openContainerShell, scan: !!window.svcScan, password: !!PAGES.svcPassword });
 async function svcMenu(x) {
   const run = {
     help: () => helpGo(helpFor(x.name)), samba: () => sambaDialog(), guide: () => sambaGuide(), signups: () => svcCloseSignups(x), update: () => svcImageUpdate(x), notes: () => svcNotes(x), details: () => openSvcDetails(x),
-    port: () => svcPort(x), password: () => PAGES.svcPassword(x), logs: () => showLogs(x), scan: () => window.svcScan(x), shell: () => window.openContainerShell(x.name), reset: () => svcReset(x), remove: () => svcRemove(x),
+    port: () => svcPort(x), domain: () => svcDomain(x), password: () => PAGES.svcPassword(x), logs: () => showLogs(x), scan: () => window.svcScan(x), shell: () => window.openContainerShell(x.name), reset: () => svcReset(x), remove: () => svcRemove(x),
   };
   let picked = null;
   const item = (m) => h("button", { type: "button", class: "svc-mi" + (m.danger ? " danger" : m.crit ? " mark crit" : m.mark ? " mark" : ""), onclick: () => { picked = m.id; $("#dlg").close("go"); } },
@@ -84,6 +94,114 @@ async function svcPort(x) {
   if (!ok) return;
   SERVER.ports = { ...SERVER.ports, [x.name]: to };
   await modal(x.label + ": " + tr("port değişti"), [h("p", {}, "Yeni adres:"), h("p", {}, h("a", { href: addr(to), target: "_blank", rel: "noopener" }, addr(to)))], [{ label: "Kapat", value: "x", kind: "primary" }]);
+}
+
+/* ---------- Yerel alan adlari ---------- */
+/* Isi baslatir ve bitmesini bekler; hata metni ya da "" dondurur. */
+async function domainJob(path, body) {
+  const r = await postJson("/api/domains/" + path, body);
+  if (!r.ok) return r.error || "Başarısız.";
+  toast("Alan adları ayarlanıyor...");
+  let s = null;
+  for (let i = 0; i < 150; i++) {   // Caddy yeniden baslarken istekler bir sure bosa duser
+    await new Promise((done) => setTimeout(done, 2000));
+    s = await getJson("/api/domains");
+    if (s && s.job.state !== "running") break;
+  }
+  loadServices(); if (PAGES.dockerCard) PAGES.dockerCard();
+  if (!s || s.job.state === "running") return "Sonuç alınamadı. Sayfayı yenileyip alan adları kartına bakın.";
+  if (s.job.state === "error") return s.job.step;
+  domainJob.warning = s.job.warning;
+  return "";
+}
+const domainLink = (name) => h("a", { href: "https://" + name, target: "_blank", rel: "noopener" }, "https://" + name);
+const domainNote = (d) => h("p", { class: "muted small" }, d.adguard
+  ? "AdGuard Home'a kayıt otomatik eklenir. Adlar, DNS olarak AdGuard kullanan cihazlarda açılır. İşlem sırasında web adresleri ve DNS birkaç saniye kesilir."
+  : "AdGuard Home kurulu değil: adları DNS sunucunuzda bu sunucunun IP adresine kendiniz yönlendirmeniz gerekir.");
+async function domainDone(names) {
+  await modal("Alan adları hazır", [
+    ...names.map((n) => h("p", {}, domainLink(n))),
+    domainJob.warning ? h("p", { class: "warnbox" }, domainJob.warning) : null,
+    h("p", { class: "muted small" }, "İlk açılışta adresi https:// ile yazın; yoksa tarayıcı arama yapabilir. Eski IP ve port adresleri de çalışmaya devam eder."),
+  ], [{ label: "Kapat", value: "x", kind: "primary" }]);
+}
+async function svcDomain(x) {
+  const d = await getJson("/api/domains");
+  const t = d && d.services.find((s) => s.name === x.name);
+  if (!t) { toast("Alan adı bilgisi alınamadı."); return; }
+  const name = h("input", { type: "text", value: t.domain || t.suggest + "." + domainSuffix(d.domains.map((x) => x.domain)), autocapitalize: "off", autocomplete: "off", spellcheck: "false" });
+  const ok = await formDialog(tr(x.label) + ": " + tr("Alan adı"), [
+    h("label", { class: "fld" }, h("span", {}, "Alan adı"), name),
+    t.redirect ? h("p", { class: "muted small" }, "Bu uygulama yalnızca kendi IP adresiyle çalışır; alan adı sizi o adrese yönlendirir.") : null,
+    domainNote(d),
+  ], "Kaydet", "primary", (password) => domainJob("add", { password, items: [{ service: x.name, domain: name.value }] }));
+  if (ok) await domainDone([name.value.trim().toLowerCase()]);
+}
+async function domainsAll(d) {
+  const suffix = domainSuffix(d.domains.map((x) => x.domain));
+  const rows = d.services.filter((s) => !s.domain).map((s) => ({ s, on: h("input", { type: "checkbox", checked: true, "aria-label": tr(s.label) }), name: h("input", { type: "text", value: s.suggest + "." + suffix, autocapitalize: "off", autocomplete: "off", spellcheck: "false", "aria-label": tr(s.label) + ": " + tr("Alan adı") }) }));
+  const picked = () => rows.filter((r) => r.on.checked);
+  const ok = await formDialog("Servis ve uygulamalara ad ver", [
+    domainNote(d),
+    h("div", { class: "dom-rows" }, ...rows.map((r) => h("div", {}, h("label", { class: "inline" }, r.on, " " + tr(r.s.label)), r.name))),
+  ], "Adları ver", "primary", (password) => (picked().length ? domainJob("add", { password, items: picked().map((r) => ({ service: r.s.name, domain: r.name.value })) }) : "En az bir servis seçin."));
+  if (ok) await domainDone(picked().map((r) => r.name.value.trim().toLowerCase()));
+}
+/* Butun adlari tek pencerede degistirir; ortak uzanti kutusu hepsinin sonunu birlikte cevirir. */
+async function domainsEdit(d) {
+  let suffix = domainSuffix(d.domains.map((x) => x.domain));
+  const clean = (v) => v.trim().toLowerCase();
+  const rows = d.domains.map((x) => {
+    const s = d.services.find((y) => y.name === x.service), label = s ? tr(s.label) : x.service || `127.0.0.1:${x.port}`;
+    return { x, label, name: h("input", { type: "text", value: x.domain, autocapitalize: "off", autocomplete: "off", spellcheck: "false", "aria-label": label + ": " + tr("Alan adı") }) };
+  });
+  const all = h("input", { type: "text", value: suffix, autocapitalize: "off", autocomplete: "off", spellcheck: "false", oninput: () => {
+    const next = clean(all.value).replace(/^\.+/, "");
+    for (const r of rows) r.name.value = domainBase(clean(r.name.value), suffix) + "." + next;
+    suffix = next;
+  } });
+  const changed = () => rows.filter((r) => clean(r.name.value) !== r.x.domain);
+  const ok = await formDialog("Adları toplu düzenle", [
+    h("label", { class: "fld" }, h("span", {}, "Hepsinin uzantısı (örnek: ev ya da home)"), all),
+    h("div", { class: "dom-rows" }, ...rows.map((r) => h("div", {}, h("span", {}, r.label), r.name))),
+    domainNote(d),
+    h("p", { class: "muted small" }, "Uzantıyı değiştirirseniz ve Tailscale kullanıyorsanız, Tailscale'in DNS sayfasındaki alanı da yeni uzantıyla değiştirin."),
+  ], "Kaydet", "primary", (password) => (changed().length ? domainJob("add", { password, items: changed().map((r) => (r.x.service
+    ? { service: r.x.service, domain: r.name.value } : { port: r.x.port, label: r.x.label, replace: r.x.id, domain: r.name.value })) }) : "Hiçbir ad değişmedi."));
+  if (ok) await domainDone(changed().map((r) => clean(r.name.value)));
+}
+async function domainManual(d, old) {   // old: duzenlenen kayit
+  const name = h("input", { type: "text", value: old ? old.domain : "", placeholder: "notlar.ev", autocapitalize: "off", autocomplete: "off", spellcheck: "false" });
+  const port = h("input", { type: "number", value: old ? old.port : "", min: "1", max: "65535", placeholder: "3005", inputmode: "numeric" });
+  const label = h("input", { type: "text", value: old ? old.label : "" });
+  const ok = await formDialog(old ? old.domain + ": " + tr("Düzenle") : "Başka bir porta ad ver", [
+    h("p", { class: "muted small" }, "Listede olmayan bir program için. Programın sunucuda 127.0.0.1 üzerinde HTTP ile dinlediği portu yazın."),
+    h("label", { class: "fld" }, h("span", {}, "Alan adı"), name),
+    h("label", { class: "fld" }, h("span", {}, "Yerel hedef port (127.0.0.1)"), port),
+    h("label", { class: "fld" }, h("span", {}, "Not"), label), domainNote(d),
+  ], "Kaydet", "primary", (password) => domainJob("add", { password, items: [{ domain: name.value, port: port.value, label: label.value, ...(old ? { replace: old.id } : {}) }] }));
+  if (ok) await domainDone([name.value.trim().toLowerCase()]);
+}
+function domainCardBody(d) {
+  if (!d) return [h("p", { class: "muted small" }, "Alan adı bilgisi alınamadı.")];
+  const label = (n) => { const s = d.services.find((x) => x.name === n); return s ? tr(s.label) : n; };
+  const del = async (x) => {
+    const ok = await formDialog(x.domain + ": " + tr("Alan adını sil"), [h("p", {}, "Servise ve verilerine dokunulmaz; IP ve port adresi çalışmaya devam eder.")], "Sil", "danger", (password) => domainJob("delete", { password, id: x.id }));
+    if (ok) toast(domainJob.warning || "Silindi");
+  };
+  const edit = (x) => { const s = d.services.find((y) => y.name === x.service); return x.service ? s && (() => svcDomain(s)) : () => domainManual(d, x); };   // konteyneri kaldirilmis servis yalniz silinir
+  return [
+    h("p", { class: "muted small" }, "Port ezberlemek yerine servisleri https://jellyfin.ev gibi adlarla açın. Adlar yalnızca ev ağınızda çalışır."),
+    d.domains.length ? h("div", { class: "scroll" }, h("table", { class: "mini" },
+      h("thead", {}, h("tr", {}, ...["Alan adı", "Hedef", "Not", ""].map((x) => h("th", {}, x)))),
+      h("tbody", {}, ...d.domains.map((x) => h("tr", {}, h("td", {}, domainLink(x.domain)), h("td", {}, x.service ? label(x.service) : `127.0.0.1:${x.port}`), h("td", {}, x.label || "-"),
+        h("td", { class: "acts" }, edit(x) ? h("button", { class: "btn small", onclick: edit(x) }, "Düzenle") : null, " ", h("button", { class: "btn small danger", onclick: () => del(x) }, "Sil"))))))) : h("p", { class: "muted small" }, "Tanımlı yerel alan adı yok."),
+    h("div", { class: "acts-row" },
+      d.services.some((s) => !s.domain) ? h("button", { class: "btn small primary", disabled: !d.caddy_ok, onclick: () => domainsAll(d) }, "Servis ve uygulamalara ad ver") : null,
+      d.domains.length > 1 ? h("button", { class: "btn small", disabled: !d.caddy_ok, onclick: () => domainsEdit(d) }, "Adları toplu düzenle") : null,
+      h("button", { class: "btn small", disabled: !d.caddy_ok, onclick: () => domainManual(d) }, "Başka bir porta ad ver"),
+      typeof helpGo === "function" ? h("button", { class: "btn small ghost", onclick: () => helpGo("alan-adlari") }, "Nasıl yapılır?") : null),
+  ];
 }
 
 /* ---------- Samba ---------- */

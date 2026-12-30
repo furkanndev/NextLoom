@@ -697,6 +697,7 @@ def register(app, core):
             st.pop(aid, None)
             save_state(core, st)
             core.SERVICES.pop(svc_name(aid), None)
+            await core.domains_sync()   # uygulamanin alan adi da gider
             job.update(state="done", step="Kaldırıldı")
             audit(request, "katalog.kaldirildi", f"{aid} veri_silindi={wipe}")
         except Exception as e:  # noqa: BLE001

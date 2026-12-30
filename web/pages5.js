@@ -202,42 +202,7 @@
             : null))))))
       : h("p", { class: "muted small" }, "Docker volume bulunamadı."));
 
-    const doms = (domRes && domRes.domains) || [];
-    const domAdd = async () => {
-      const domInp = h("input", { type: "text", placeholder: "jellyfin.ev veya medya.local" });
-      const portInp = h("input", { type: "number", min: "1", max: "65535", placeholder: "18096 veya 8096" });
-      const lblInp = h("input", { type: "text", placeholder: "Açıklama (isteğe bağlı)" });
-      const v = await modal("Yerel alan adı ekle", [
-        h("p", { class: "muted small" }, `Caddy HTTPS ters vekil kuralı eklenir. '.local' adresleri Avahi ile ağda otomatik yayınlanır${domRes && domRes.lan_ip ? ` (${domRes.lan_ip})` : ""}; '.ev' gibi özel adlar için AdGuard DNS Yeniden Yazma kuralı ekleyin.`),
-        h("label", { class: "fld" }, h("span", {}, "Alan adı"), domInp),
-        h("label", { class: "fld" }, h("span", {}, "Yerel hedef port (127.0.0.1)"), portInp),
-        h("label", { class: "fld" }, h("span", {}, "Not"), lblInp),
-      ], [{ label: "Vazgeç", value: "no" }, { label: "Ekle", value: "ok", kind: "primary" }]);
-      if (v !== "ok") return;
-      const pw = await askPassword("Alan adı eklensin mi?", `${domInp.value} → 127.0.0.1:${portInp.value}`);
-      if (!pw) return;
-      const r = await postJson("/api/domains/add", { domain: domInp.value, port: +portInp.value, label: lblInp.value, password: pw });
-      toast(r.ok ? "Alan adı eklendi" : (r.error || "Eklenemedi"));
-      if (PAGES.dockerCard) PAGES.dockerCard();
-    };
-
-    const domCard = card("Yerel alan adları (HTTPS ters vekil)",
-      h("p", { class: "muted small" }, `Port ezberlemek yerine https://uygulama.local veya özel yerel adreslerle erişin.${domRes && domRes.avahi_ok ? " mDNS (.local) etkin." : ""}`),
-      doms.length ? h("div", { class: "scroll" }, h("table", { class: "mini" },
-        h("thead", {}, h("tr", {}, ...["Alan adı", "Hedef port", "Not", ""].map((x) => h("th", {}, x)))),
-        h("tbody", {}, ...doms.map((d) => h("tr", {},
-          h("td", {}, h("a", { href: `https://${d.domain}`, target: "_blank", rel: "noopener" }, d.domain)),
-          h("td", {}, `127.0.0.1:${d.port}`),
-          h("td", {}, d.label || "-"),
-          h("td", { class: "acts" }, h("button", { class: "btn small danger", onclick: async () => {
-            const pw = await askPassword(`${d.domain} silinsin mi?`, "Caddy yönlendirme bloğu kaldırılır.");
-            if (!pw) return;
-            const r = await postJson("/api/domains/delete", { id: d.id, password: pw });
-            toast(r.ok ? "Silindi" : (r.error || "Silinemedi"));
-            if (PAGES.dockerCard) PAGES.dockerCard();
-          } }, "Sil"))))))) : h("p", { class: "muted small" }, "Tanımlı yerel alan adı yok."),
-      h("div", { class: "acts-row" },
-        h("button", { class: "btn small primary", disabled: domRes && !domRes.caddy_ok, onclick: domAdd }, "+ Alan adı ekle")));
+    const domCard = card("Yerel alan adları (HTTPS ters vekil)", ...domainCardBody(domRes));
 
     box.append(ord("volumes", volCard), ord("domains", domCard));
   };

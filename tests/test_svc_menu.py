@@ -119,6 +119,11 @@ class ServiceMenu(unittest.TestCase):
             self.assertRegex(read("icons.js"), rf'(?m)^\s*"?{re.escape(icon)}"?: "M')
         self.assertEqual(untranslated([m["label"] for m in items]), [])
 
+class DomainNames(unittest.TestCase):
+    def test_ending_is_swapped_for_every_name(self):
+        got = run("svc_ui.js", 'domainBase("jellyfin.ev", "ev")', 'domainBase("a.b.home", "ev")', 'domainBase("x.ev.arpa", "ev.arpa")', 'domainBase("x.", "")', 'domainSuffix(["a.ev", "b.home", "c.home"])', "domainSuffix([])")
+        self.assertEqual(got, ["jellyfin", "a.b", "x", "x", "home", "ev"])
+
 
 if __name__ == "__main__":
     unittest.main()

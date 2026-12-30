@@ -156,6 +156,7 @@ def register(app, core):
     from aiohttp import web
 
     import catalog as C
+    import domains
     import features as F
     editing = [0]   # su an Caddyfile'a yazabilecek istek sayisi
     task: list[asyncio.Task] = []   # gorev cop toplayiciya gitmesin
@@ -167,6 +168,10 @@ def register(app, core):
             return await handler(request)
         if JOB["state"] == "running":
             return F.bad("Bir servisin portu değiştiriliyor; bitmesini bekleyin.", 409)
+        if domains.JOB["state"] == "running":
+            return F.bad("Alan adları ayarlanıyor; bitmesini bekleyin.", 409)
+        if request.path.startswith("/api/domains/"):   # kendi arka plan isini baslatir (domains.JOB)
+            return await handler(request)
         editing[0] += 1
         try:
             return await handler(request)
@@ -176,7 +181,9 @@ def register(app, core):
     app.middlewares.append(one_caddy_editor)
 
     def others_busy() -> bool:
-        return bool(editing[0]) or getattr(core, "PROJECT_JOB", {}).get("state") == "running" or any(j.get("state") == "running" for j in C.JOBS.values())
+        return bool(editing[0]) or domains.JOB["state"] == "running" or getattr(core, "PROJECT_JOB", {}).get("state") == "running" or any(j.get("state") == "running" for j in C.JOBS.values())
+
+    core.caddy_busy = lambda: JOB["state"] == "running" or others_busy()   # domains.py
 
     async def ufw(action: list, port: int, comment: str = "") -> list:
         """Her LAN kaynagi icin kural; gercekten eklenen/silinen kaynaklari dondurur."""
@@ -274,6 +281,7 @@ def register(app, core):
         try:
             await ufw(["delete", "allow"], old)
             move_monitors(hosts, old, new)
+            await core.domains_sync()   # kendi adresine yonlenen alan adlari yeni porta baksin
         except Exception as e:  # noqa: BLE001
             core.audit(request, "servis.port_uyari", f"{name}: {str(e)[:120]}")
         JOB.update(state="done", step="Hazır")

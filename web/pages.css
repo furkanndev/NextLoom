@@ -41,6 +41,7 @@ svg.dg { width: 100%; height: auto; max-height: 300px; display: block; fill: non
 .dg-t { fill: var(--text); font: 600 12.5px system-ui, sans-serif; stroke: none; } .dg-s { fill: var(--muted); font: 11px system-ui, sans-serif; stroke: none; }
 .dg-l { stroke: var(--muted); stroke-width: 1.6; fill: none; stroke-linecap: round; }
 .dg-n { fill: var(--accent); stroke: none; } .dg-nt { fill: var(--accent-ink); font: 700 12px system-ui, sans-serif; stroke: none; } .dg-in { fill: var(--panel2); stroke: var(--line); }
+.dg-m { fill: var(--bad); stroke: var(--panel); stroke-width: 2; } .dg-mt { fill: #fff; font: 700 13px system-ui, sans-serif; stroke: none; } .dg-check { fill: none; stroke: var(--accent-ink); stroke-width: 2; } .dg-knob { fill: var(--accent-ink); }
 .dg-ok { fill: var(--ok); opacity: .85; stroke: none; } .dg-warn { fill: var(--warn); opacity: .85; stroke: none; }
 .svc-help { display: flex; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); } .svc-help:last-child { border-bottom: 0; }
 

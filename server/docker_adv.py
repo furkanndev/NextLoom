@@ -1,4 +1,4 @@
-"""NextLoom - Gelismis Docker ozellikleri: konteyner kabugu (exec), ozel Compose sihirbazi, volume gezgini, imaj geri alma (rollback) ve yerel alan adlari."""
+"""NextLoom - Gelismis Docker ozellikleri: konteyner kabugu (exec), ozel Compose sihirbazi, volume gezgini ve imaj geri alma (rollback)."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ import asyncio
 import json
 import os
 import re
-import secrets
 import shutil
 import signal
 import struct
@@ -28,8 +27,6 @@ except ImportError:
 
 _APP_ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{1,28}$")
 _VOL_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
-_DOMAIN_RE = re.compile(r"^(?=.{3,120}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
-_DOM_MARK = "nextloom-domain"
 
 
 def validate_custom_app(
@@ -135,35 +132,6 @@ def parse_docker_volumes(vol_ls_json_lines: str, df_v_json_lines: str, ps_mounts
     return out
 
 
-def validate_domain_entry(domain: str, target_port: int) -> tuple[str | None, dict]:
-    dom = str(domain or "").strip().lower().rstrip(".")
-    if not _DOMAIN_RE.match(dom):
-        return "Geçersiz yerel alan adı (örn. jellyfin.ev veya medya.local).", {}
-    try:
-        port = int(target_port)
-    except (TypeError, ValueError):
-        return "Port geçersiz.", {}
-    if isinstance(target_port, bool) or not 1 <= port <= 65535:
-        return "Port 1–65535 arasında olmalı.", {}
-    return None, {"domain": dom, "port": port}
-
-
-def caddy_domain_block(dom_id: str, domain: str, target_port: int) -> str:
-    return (
-        f"# BEGIN {_DOM_MARK} {dom_id}\n"
-        f"{domain} {{\n"
-        f"\ttls internal {{\n\t\tprotocols tls1.2 tls1.3\n\t}}\n"
-        f"\treverse_proxy 127.0.0.1:{target_port}\n"
-        f"\theader {{\n\t\tStrict-Transport-Security \"max-age=31536000\"\n\t\t-Server\n\t}}\n"
-        f"}}\n"
-        f"# END {_DOM_MARK} {dom_id}\n"
-    )
-
-
-def strip_domain_block(text: str, dom_id: str) -> str:
-    return re.sub(rf"\n?# BEGIN {_DOM_MARK} {re.escape(dom_id)}\n.*?# END {_DOM_MARK} {re.escape(dom_id)}\n", "\n", text, flags=re.S)
-
-
 def register(app, core) -> None:
     import catalog as C
     import features as F
@@ -173,8 +141,6 @@ def register(app, core) -> None:
     r = app.router
     custom_file: Path = core.DATA / "custom_apps.json"
     rollback_file: Path = core.DATA / "rollback.json"
-    domains_file: Path = core.DATA / "domains.json"
-    avahi_procs: dict[str, asyncio.subprocess.Process] = {}
 
     def _load_json(p: Path, default):
         try:
@@ -697,100 +663,9 @@ def register(app, core) -> None:
         customs.pop(aid, None)
         _save_json(custom_file, customs)
         core.SERVICES.pop(f"hlapp-custom-{aid}", None)
+        await core.domains_sync()   # alan adi baska uygulamaya gecebilecek porta bakip kalmasin
         core._cache["ps"] = (0.0, core._cache["ps"][1])
         core.audit(request, "katalog.ozel_kaldir", f"{aid} sil={wipe}")
-        return web.json_response({"ok": True})
-
-    # ---- Yerel Alan Adlari (Caddy + Avahi .local mDNS)
-    async def _sync_avahi_for_domains() -> None:
-        doms = _load_json(domains_file, [])
-        wanted = {d["domain"] for d in doms if d.get("domain", "").endswith(".local")}
-        for k in list(avahi_procs):
-            if k not in wanted:
-                p = avahi_procs.pop(k)
-                try:
-                    p.terminate()
-                except ProcessLookupError:
-                    pass
-        if not wanted or not shutil.which("avahi-publish") or F.DRYRUN:
-            return
-        ip = await C.lan_ip()
-        for dom in wanted:
-            p = avahi_procs.get(dom)
-            if p is None or p.returncode is not None:
-                try:
-                    avahi_procs[dom] = await asyncio.create_subprocess_exec(
-                        "avahi-publish", "-a", "-R", dom, ip,
-                        stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
-                    )
-                except OSError:
-                    pass
-
-    async def avahi_ctx(app_):
-        await _sync_avahi_for_domains()
-        yield
-        for p in avahi_procs.values():
-            try:
-                p.terminate()
-            except ProcessLookupError:
-                pass
-
-    app.cleanup_ctx.append(avahi_ctx)
-
-    async def api_domains_get(request):
-        doms = _load_json(domains_file, [])
-        ip = await C.lan_ip()
-        return web.json_response({
-            "domains": doms,
-            "lan_ip": ip,
-            "caddy_ok": C.CADDYFILE.exists(),
-            "avahi_ok": bool(shutil.which("avahi-publish")),
-        })
-
-    async def api_domains_add(request):
-        try:
-            b = await request.json()
-        except Exception:
-            return F.bad("Geçersiz istek.")
-        err, parsed = validate_domain_entry(b.get("domain", ""), b.get("port"))
-        if err:
-            return F.bad(err)
-        await F.reauth(core, request, str(b.get("password", "")))
-        if not C.CADDYFILE.exists():
-            return F.bad("Caddyfile bulunamadı; önce Caddy ile kurulum yapın.")
-        doms = _load_json(domains_file, [])
-        if any(x["domain"] == parsed["domain"] for x in doms):
-            return F.bad("Bu alan adı zaten tanımlı.", 409)
-        dom_id = secrets.token_hex(4)
-        txt = strip_domain_block(C.CADDYFILE.read_text(), dom_id).rstrip("\n") + "\n\n" + caddy_domain_block(dom_id, parsed["domain"], parsed["port"])
-        try:
-            await C.caddy_apply(txt)
-        except Exception as e:  # noqa: BLE001
-            return F.bad(str(e)[:240], 500)
-        for src in await C.lan_sources():
-            await F.sh("ufw", "allow", "from", src, "to", "any", "port", "443", "proto", "tcp", "comment", "NextLoom HTTPS Domain", sudo=True, mut=True)
-        doms.append({"id": dom_id, "domain": parsed["domain"], "port": parsed["port"], "label": str(b.get("label") or "")[:40]})
-        _save_json(domains_file, doms)
-        await _sync_avahi_for_domains()
-        core.audit(request, "ag.alan_adi_ekle", f"{parsed['domain']} -> :{parsed['port']}")
-        return web.json_response({"ok": True})
-
-    async def api_domains_del(request):
-        try:
-            b = await request.json()
-        except Exception:
-            return F.bad("Geçersiz istek.")
-        dom_id = str(b.get("id", ""))
-        await F.reauth(core, request, str(b.get("password", "")))
-        doms = _load_json(domains_file, [])
-        keep = [x for x in doms if x.get("id") != dom_id]
-        if len(keep) == len(doms):
-            return F.bad("Kayıt bulunamadı.", 404)
-        if C.CADDYFILE.exists():
-            await C.caddy_apply(strip_domain_block(C.CADDYFILE.read_text(), dom_id).rstrip("\n") + "\n")
-        _save_json(domains_file, keep)
-        await _sync_avahi_for_domains()
-        core.audit(request, "ag.alan_adi_sil", dom_id)
         return web.json_response({"ok": True})
 
     r.add_get("/ws/exec/{name}", ws_exec)
@@ -807,6 +682,3 @@ def register(app, core) -> None:
     r.add_post("/api/apps/incoming/{id}/install", api_incoming_install)
     r.add_post("/api/apps/incoming/{id}/delete", api_incoming_delete)
     r.add_post("/api/apps/custom/{id}/remove", api_custom_remove)
-    r.add_get("/api/domains", api_domains_get)
-    r.add_post("/api/domains/add", api_domains_add)
-    r.add_post("/api/domains/delete", api_domains_del)

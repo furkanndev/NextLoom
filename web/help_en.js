@@ -113,13 +113,6 @@ const GUIDE_EN = {
     ["iPhone/iPad: in the Files app use the ... menu > Connect to Server and enter smb://{ip}/NextLoom-Downloads.", "Linux (file manager): Other Locations > type smb://{ip}/NextLoom-Downloads in Connect to Server.", "If it will not connect, check that the port is open from a Mac/Linux terminal with nc -vz {ip} 445."],
     "If you cannot connect",
     ["Map the drive with the LAN address ({ip}). If you use the direct-cable address for speed, the drive opens only while the cable is plugged in; do not use temporary addresses starting with 169.254.", "Clean up old sessions with the net use * /delete /y command and map again.", "Make sure Samba is running on the Services page.", "If you changed the password in the 'Samba settings' window, map the drive again with the new password.", "The security settings are strict (SMB3, encryption required). Very old devices (old TV/phone apps) may not be able to connect."]] },
-  tailscale: { title: "Access from outside your home with Tailscale", tags: "tailscale vpn remote outside access wireguard", tx: [
-    "Tailscale joins your devices into an encrypted private network. Without opening any port on the router you can reach your panel from your phone or from another city.",
-    "Devices connect to the server through the Tailscale network.",
-    ["Start Tailscale on the Services page.", "Get the login link: open the https://login.tailscale.com/a/... address in the output of 'docker logs tailscale' on the server and confirm with your account.", "Install the Tailscale app on your phone/computer and sign in with the same account.", "See the Tailscale status and the server's 100.x.y.z address on the Network page.", "To reach the panel make Caddy answer on that address too (see below)."],
-    "Caddy currently answers only on {ip}. Add the Tailscale address to the panel block (extend the first line with a comma in the Caddyfile) and restart Caddy:",
-    "In the firewall, port 18000 is already allowed from the 100.64.0.0/10 source.",
-    "Until you do this step there is no access from outside your home."] },
   docker: { title: "Docker basics and common commands", tags: "docker compose container image command logs ps restart prune volume", tx: [
     "The panel manages Docker for you, but knowing a few commands in the terminal makes your work easier. You can run the commands on the panel's Terminal page.",
     "Seeing the state", "Managing", "With Compose (in the compose folder)", "Cleaning up",
