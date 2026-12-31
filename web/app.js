@@ -211,6 +211,7 @@ function showVersion() {
   el.title = "NextLoom sürümü: " + ver;
   el.hidden = false;
   $("#verMain").textContent = el.textContent;   // yan menude surumu gostermeyen stiller icin (styles.css: .ver-main)
+  $("#verBrand").replaceChildren(h("span", { class: "vb-v" }, "v" + SERVER.version), SERVER.build ? h("span", { class: "vb-b" }, " · build " + SERVER.build) : null);
 }
 async function enter() {
   const i = await api("/api/info").then((r) => r.json()).catch(() => null);
