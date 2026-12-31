@@ -68,5 +68,14 @@ Object.assign(EN, {
   "Ev ağına yeni port açıldı": "A new port is open to the home network", "Yönetici grubuna yeni üye eklendi": "A new member was added to the admin group",
   "Sunucuya yeni kullanıcı eklendi": "A new user was added to the server", "Güvenlik duvarı kapatıldı": "Firewall turned off",
   "Panelden yapılmadı. Sunucudaki değişiklikler: Etkinlik sayfası": "Not done from the panel. See Server changes on the Activity page",
-  "Sunucu değişikliği uyarıları kapatıldı": "Server change alerts closed", "Sunucu değişiklikleri": "Server changes",
+  "Sunucu değişikliği uyarıları kapatıldı": "Server change alerts closed",
+  "Birçok izleme aynı anda yanıt vermiyor": "Many monitors are failing at the same time",
+  "Sunucunun ağ ya da internet bağlantısı kopmuş olabilir.": "The server's network or internet connection may be down.",
+  "Servis dosyası sürümleri": "Service file versions", "henüz değişmedi": "no changes yet", "İzlenecek dosya bulunamadı.": "No files to track were found.",
+  "Servislerin docker-compose.yml dosyaları, Caddyfile ve Samba ayarı değiştikçe eski hali saklanır (dosya başına son 30 sürüm, dakikada bir denetlenir). Elle düzenleyip bir şeyi bozduysanız buradan eski haline dönebilirsiniz. Parola tutan .env dosyaları saklanmaz.":
+    "When the services' docker-compose.yml files, the Caddyfile or the Samba settings change, the old state is kept (the last 30 versions per file, checked every minute). If you edited one by hand and broke something, you can go back from here. .env files, which hold passwords, are not kept.",
+  "Dosya yazılmadan önce Docker Compose ile denetlenir; geçersizse hiçbir şey değişmez.": "The file is checked with Docker Compose before it is written; if it is invalid nothing changes.",
+  "Caddy önce dosyayı denetler, sonra yeniden başlar; hata olursa eski haline kendiliğinden döner. HTTPS adresleri birkaç saniye kesilir.": "Caddy checks the file first, then restarts; on an error it goes back by itself. HTTPS addresses drop for a few seconds.",
+  "Dosya geri döndü ama servis başlatılamadı": "The file went back but the service did not start", "Hatayı düzeltin ya da bir önceki sürüme yeniden dönün.": "Fix the error or go back to the previous version again.",
+  "Dosya eski sürüme döndü": "The file went back to the earlier version", "Servis dosyası eski sürüme döndü": "Service file went back to an earlier version", "Sunucu değişiklikleri": "Server changes",
 });

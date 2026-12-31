@@ -1157,6 +1157,16 @@ def register(app, core):
     r.add_get("/api/network", network_get)
 
     # ------------------------------------------------------------ uyarilar
+    host_cache = {"t": 0.0, "v": set()}
+
+    async def local_hosts() -> set:
+        """Bu sunucunun adlari ve adresleri (izleme hedefi 'yerel mi' karari icin); 5 dakika onbellek. Komut calistirmaz."""
+        if time.time() - host_cache["t"] > 300:
+            import rootcause
+            host_cache["v"] = await asyncio.get_running_loop().run_in_executor(None, rootcause.own_hosts)
+            host_cache["t"] = time.time()
+        return host_cache["v"]
+
     async def alerts_compute():
         m = core.METRICS.latest
         out = []
@@ -1164,10 +1174,10 @@ def register(app, core):
 
         import fixes
 
-        def add(level, title, detail, view=None, fix=None):
+        def add(level, title, detail, view=None, fix=None, **meta):
             st = fixes.steps(fix)
-            out.append({"level": level, "title": title, "detail": detail, "view": view,
-                        "fix": [{"tr": a, "en": b} for a, b in st] if st else None})
+            out.append({"level": level, "title": title, "detail": detail, "view": view, "key": fix,
+                        "fix": [{"tr": a, "en": b} for a, b in st] if st else None, **({"_meta": meta} if meta else {})})
 
         if m:
             dp = 100 * m["disk_used"] / m["disk_total"] if m["disk_total"] else 0
@@ -1187,14 +1197,15 @@ def register(app, core):
         by = {c.get("Names"): c.get("State") for c in ps}
         for n in CRITICAL:
             if n in by and by.get(n) != "running":   # bu sunucuda hic kurulmamis servis icin uyari verilmez
-                add("bad", f"{core.SERVICES[n]['label']} çalışmıyor", core.SERVICES[n]["critical"] or "", "services", "service_down")
+                add("bad", f"{core.SERVICES[n]['label']} çalışmıyor", core.SERVICES[n]["critical"] or "", "services", "service_down", service=n)
         import svcmanage
         if "vaultwarden" in by and svcmanage.signups_open():
             add("warn", "Vaultwarden üyeliği açık", "Ağınızdaki herkes hesap açabilir. Kendi hesabınızı açtıktan sonra kartından üyeliği kapatın.", "services", "vaultwarden_signups")
         mons = getattr(core, "MONITORS", None)
         if mons:
             for m in mons.down():
-                add("bad", f"İzleme: {m['name']} yanıt vermiyor", f"{m['type']} {m['target']}", "monitors", "monitor_down")
+                add("bad", f"İzleme: {m['name']} yanıt vermiyor", f"{m['type']} {m['target']}", "monitors", "monitor_down",
+                    monitor={"type": m.get("type"), "target": m.get("target")})
         bl = list_backups()
         if not bl:
             add("warn", "Hiç yedek alınmamış", "Yedekler sayfasından ilk yedeği alın.", "backups", "no_backup")
@@ -1235,7 +1246,10 @@ def register(app, core):
                 add("bad", "Yönetici grubuna yeni üye eklendi", names("admin", lambda e: e["key"].split()[-1]), "audit", "new_admin")
             if "user" in kinds:
                 add("warn", "Sunucuya yeni kullanıcı eklendi", names("user", lambda e: e["key"].split()[-1]), "audit", "new_user")
-        return out
+        import rootcause
+        active = len([x for x in mons.snapshot() if not x.get("paused")]) if mons else 0
+        ports = {n: [core.SERVICES[n]["port"]] for n in CRITICAL if n in core.SERVICES and core.SERVICES[n].get("port")}
+        return rootcause.group(out, await local_hosts(), ports, active)
 
     async def alerts_get(request):
         return web.json_response(await alerts_compute())

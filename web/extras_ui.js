@@ -117,6 +117,52 @@
       ...(rows.length ? rows : [h("p", { class: "muted" }, "Henüz kayıtlı sürüm yok.")]));
   };
 
+  /* ---------- servis dosyasi surumleri (compose, Caddyfile, smb.conf) ---------- */
+  const APPLY_NOTE = {
+    compose: ["Geri dönünce servis bu dosyayla yeniden başlatılsın (docker compose up -d)", "Restart the service with this file after going back (docker compose up -d)"],
+    samba: ["Geri dönünce Samba yeniden başlatılsın", "Restart Samba after going back"],
+  };
+  async function showFileVersion(f, idx) {
+    const vid = f.ids[idx];
+    const v = await getJson(`/api/filever/${encodeURIComponent(f.id)}/${vid}`);
+    if (!v) { toast("Sürüm okunamadı"); return; }
+    const when = fmtTime(f.versions[idx]);
+    const act = await modal(X(f.label, f.en) + " – " + when, [h("p", { class: "muted small" }, X("Aşağıda bu sürümden şimdiki hale ne değiştiği görünür (- çıkarılan, + eklenen). Parola ve anahtar gibi görünen değerler gizlenir.", "Below is what changed from this version to now (- removed, + added). Values that look like passwords or keys are hidden.")), diffView(v.diff)],
+      [{ label: "Kapat", value: "x" }, ...(v.same ? [] : [{ label: "Bu sürüme dön", value: "restore", kind: "danger" }])]);
+    if (act !== "restore") return;
+    const apply = APPLY_NOTE[f.kind] ? h("input", { type: "checkbox", checked: true }) : null;
+    const body = [h("p", {}, X(`Dosya ${when} haline döner. Şimdiki hal de bir sürüm olarak saklanır; istersen geri alabilirsin.`, `The file goes back to ${when}. The current state is kept as a version too, so you can undo this.`)),
+      f.kind === "compose" ? h("p", { class: "muted small" }, "Dosya yazılmadan önce Docker Compose ile denetlenir; geçersizse hiçbir şey değişmez.") : null,
+      f.kind === "caddy" ? h("p", { class: "muted small" }, "Caddy önce dosyayı denetler, sonra yeniden başlar; hata olursa eski haline kendiliğinden döner. HTTPS adresleri birkaç saniye kesilir.") : null,
+      apply ? h("label", { class: "chk" }, apply, h("span", {}, X(...APPLY_NOTE[f.kind]))) : null].filter(Boolean);
+    let res = null;
+    const ok = await formDialog("Bu sürüme dönülsün mü?", body, "Geri dön", "danger", async (password) => {
+      const r = await postJson("/api/filever/restore", { password, id: f.id, vid, apply: apply ? apply.checked : true });
+      res = r;
+      return r.ok ? null : r.error || "Başarısız.";
+    });
+    if (!ok) return;
+    if (res && res.applied === false) await modal("Dosya geri döndü ama servis başlatılamadı", [h("p", {}, "Hatayı düzeltin ya da bir önceki sürüme yeniden dönün."), h("pre", { class: "code" }, res.output || "")], [{ label: "Tamam", value: "x" }]);
+    else toast("Dosya eski sürüme döndü");
+    PAGES.settings();
+  }
+  async function listFileVersions(f) {
+    const items = f.ids.map((_, i) => h("button", { class: "btn ghost cv-item", onclick: () => { $("#dlg").close("x"); showFileVersion(f, i); } },
+      fmtTime(f.versions[i]), i === 0 ? h("small", { class: "muted" }, " " + tr("(en yeni)")) : null));
+    await modal(X(f.label, f.en), [h("p", { class: "muted small" }, "Bir sürüm seçin; şimdiki halle farkı görünür."), h("div", { class: "cv-list" }, ...items)], [{ label: "Kapat", value: "x" }]);
+  }
+  window.fileverCard = async function () {
+    const list = await getJson("/api/filever");
+    if (!list) return null;
+    const rows = list.map((f) => h("div", { class: "kv" }, h("span", { class: "k" }, X(f.label, f.en)),
+      h("span", { class: "v" }, f.versions.length > 1
+        ? h("button", { class: "btn small", onclick: () => listFileVersions(f) }, tr("Sürümler") + " (" + f.versions.length + ")")
+        : h("span", { class: "muted" }, "henüz değişmedi"))));
+    return card("Servis dosyası sürümleri",
+      h("p", { class: "muted small" }, "Servislerin docker-compose.yml dosyaları, Caddyfile ve Samba ayarı değiştikçe eski hali saklanır (dosya başına son 30 sürüm, dakikada bir denetlenir). Elle düzenleyip bir şeyi bozduysanız buradan eski haline dönebilirsiniz. Parola tutan .env dosyaları saklanmaz."),
+      ...(rows.length ? rows : [h("p", { class: "muted" }, "İzlenecek dosya bulunamadı.")]));
+  };
+
   /* ---------- felaket kurtarma belgesi ---------- */
   window.drCard = function () {
     return card("Felaket kurtarma belgesi",
@@ -130,7 +176,7 @@
     "giris.izleyici": "Salt okunur giriş", "ayar.izleyici_parola": "Salt okunur parola ayarlandı", "ayar.izleyici_kaldir": "Salt okunur kullanıcı kaldırıldı",
     "ayar.surum_geri": "Ayar eski sürüme döndü", "sistem.dr_belgesi": "Kurtarma belgesi açıldı", "mcp.ac": "MCP açıldı", "mcp.kapat": "MCP kapatıldı",
     "mcp.anahtar_yenile": "MCP anahtarı yenilendi", "izleme.ice_aktar": "İzlemeler içe aktarıldı", "widget.ayar": "Canlı bilgi ayarı",
-    "degisiklik.goruldu": "Sunucu değişikliği uyarıları kapatıldı",
+    "degisiklik.goruldu": "Sunucu değişikliği uyarıları kapatıldı", "ayar.dosya_geri": "Servis dosyası eski sürüme döndü",
   });
   const CATS = [["", "Bütün işlemler"], ["giris", "Girişler"], ["ayar", "Ayarlar"], ["servis", "Servisler"], ["katalog", "Uygulamalar"], ["yedek", "Yedekler"],
     ["guvenlik", "Güvenlik"], ["dosya", "Dosyalar"], ["ag", "Ağ"], ["guc", "Güç"], ["sistem", "Sistem"], ["izleme", "İzlemeler"], ["docker", "Docker"], ["widget", "Canlı bilgi"], ["mcp", "MCP"], ["degisiklik", "Sunucu değişiklikleri"]];

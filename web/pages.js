@@ -33,12 +33,14 @@ PAGES.loadAlerts = async () => {
   box.replaceChildren(...a.map((x) => {
     const line = h(x.view ? "a" : "div", { class: "alert " + x.level + (x.fix ? " has-fix" : ""), href: x.view ? "#" + x.view : null },
       h("span", { class: "dot " + (x.level === "bad" ? "bad" : "warn") }), h("b", {}, x.title), x.detail ? h("span", { class: "muted" }, x.detail) : null);
-    if (!x.fix || window.ROLE === "viewer") return line;
+    const caused = x.caused && x.caused.length ? h("div", { class: "alert-caused" }, h("small", { class: "muted" }, T("Muhtemelen bu yüzden:", "Probably because of this:")),
+      h("ul", {}, ...x.caused.map((c) => h("li", {}, h("b", {}, c.title), c.detail ? h("span", { class: "muted" }, " · " + c.detail) : null)))) : null;
+    if (!x.fix || window.ROLE === "viewer") return caused ? h("div", { class: "alert-wrap" }, line, caused) : line;
     const det = h("details", { class: "alert-fix", open: open.has(x.title) },
       h("summary", {}, T("Nasıl düzeltilir?", "How to fix?")),
       h("ol", {}, ...x.fix.map((s) => h("li", {}, LANG === "en" ? s.en : s.tr))));
     det.addEventListener("toggle", () => { if (det.open) open.add(x.title); else open.delete(x.title); });
-    return h("div", { class: "alert-wrap" }, line, det);
+    return h("div", { class: "alert-wrap" }, line, caused, det);
   }));
 };
 
@@ -512,6 +514,7 @@ PAGES.settings = async () => {
     window.viewerCard ? ord("viewer", await window.viewerCard()) : null,
     window.mcpCard ? ord("mcp", await window.mcpCard()) : null,
     window.confverCard ? ord("confver", await window.confverCard()) : null,
+    window.fileverCard ? ord("filever", await window.fileverCard()) : null,
     window.drCard ? ord("dr", window.drCard()) : null].filter(Boolean)));
   makeCollapsible($("#setBody"));
   await cardOrder.apply($("#setBody .grid2"));
@@ -523,6 +526,7 @@ const SET_SUB = () => Object.fromEntries(Object.entries({
   "Salt okunur kullanıcı": T("Ailenize ya da arkadaşınıza yalnızca izleme izni verin", "Give family or a friend a view-only login"),
   "Yapay zeka erişimi (MCP)": T("Claude gibi araçlar sunucunun durumunu okuyabilsin", "Let tools like Claude read the server's status"),
   "Ayar sürümleri": T("Ayarların eski hallerine bakın ve geri dönün", "See earlier versions of settings and roll back"),
+  "Servis dosyası sürümleri": T("docker-compose.yml, Caddyfile ve smb.conf'un eski halleri", "Earlier versions of docker-compose.yml, Caddyfile and smb.conf"),
   "Felaket kurtarma belgesi": T("Sunucuyu sıfırdan geri kurmak için yazdırılabilir özet", "Printable summary for rebuilding the server"),
   "Sunucu kullanıcı parolası": T("SSH, Uzak Masaüstü ve Cockpit girişi", "SSH, Remote Desktop and Cockpit login"),
   "Oturumlar": T("Panele giren cihazlar; tanımadığınızı kapatın", "Devices logged in to the panel; close any you do not know"),

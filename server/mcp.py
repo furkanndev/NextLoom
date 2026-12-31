@@ -118,7 +118,8 @@ def register(app, core):
         out = []
         for a in await core.compute_alerts():
             out.append({"level": a.get("level"), "title": a.get("title"), "detail": a.get("detail"),
-                        "how_to_fix": [s.get("en") for s in (a.get("fix") or [])]})
+                        "how_to_fix": [s.get("en") for s in (a.get("fix") or [])],
+                        **({"probably_caused": [{"title": c.get("title"), "detail": c.get("detail")} for c in a["caused"]]} if a.get("caused") else {})})
         return out
 
     async def t_monitors(_):

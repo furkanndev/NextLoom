@@ -96,6 +96,11 @@ FIXES: dict[str, list[T]] = {
         ("Tanımıyorsanız Güvenlik sayfasında son SSH girişlerine bakın.", "If you do not, check recent SSH logins on the Security page."),
         ("Gerekmiyorsa terminalden silin: sudo deluser KULLANICI", "If it is not needed, delete it from the terminal: sudo deluser USER"),
     ],
+    "network_many": [
+        ("Sunucunun internete çıkıp çıkmadığına Ağ sayfasından bakın (hız testi, bağlantı durumu).", "Check on the Network page whether the server reaches the internet (speed test, link state)."),
+        ("Modemi ve sunucunun Wi-Fi ya da kablo bağlantısını denetleyin.", "Check the modem and the server's Wi-Fi or cable link."),
+        ("İzlemeler başka bir yere (ör. internetteki bir siteye) bakıyorsa sorun o tarafta da olabilir.", "If the monitors check something elsewhere (such as a website), the problem may be on that side."),
+    ],
     "firewall_off": [
         ("Güvenlik sayfasından güvenlik duvarını yeniden açın.", "Turn the firewall back on from the Security page."),
         ("Kapatan siz değilseniz son SSH girişlerine ve Etkinlik kayıtlarına bakın.", "If it was not you, check recent SSH logins and the Activity log."),

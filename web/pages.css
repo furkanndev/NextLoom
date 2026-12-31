@@ -251,3 +251,8 @@ body.ro #v-services button.btn, body.ro #v-monitors button.btn, body.ro #v-serve
 .ch-more summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-top: 4px; }
 .ch-more pre { max-height: 240px; overflow: auto; font-size: 12px; margin: 6px 0 0; }
 @media (max-width: 640px) { .ch-row { grid-template-columns: 44px 1fr; } .ch-cat { grid-column: 2; } .ch-text { grid-column: 1 / -1; } .ch-tags { grid-column: 1 / -1; } }
+
+/* kok nedene gore gruplanan uyarilar */
+.alert-caused { margin: 2px 0 6px 28px; font-size: 12.5px; }
+.alert-caused ul { margin: 4px 0 0; padding-left: 18px; }
+.alert-caused li { margin: 2px 0; overflow-wrap: anywhere; }

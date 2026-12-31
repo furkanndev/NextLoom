@@ -96,6 +96,21 @@
         T("E-posta: SMTP sunucusu, port, kullanıcı ve parola. Gmail/Outlook'ta normal parola değil, bir uygulama parolası gerekir.", "Email: SMTP server, port, user and password. Gmail/Outlook need an app password, not your normal password.")]),
     ] });
 
+  add({ id: "dosya-surumleri", group: "tech", title: T("Servis dosyası sürümleri: compose ve Caddyfile'ı geri almak", "Service file versions: rolling back compose and the Caddyfile"),
+    tags: "compose docker-compose.yml caddyfile smb.conf samba surum geri al eski hali fark bozuldu yaml rollback version diff",
+    blocks: [
+      P(T("Panel dakikada bir temel servislerin ve her uygulamanın docker-compose.yml dosyasına, Caddyfile'a ve Samba'nın smb.conf dosyasına bakar. Bir dosya değiştiyse eski hali saklanır; dosya başına son 30 sürüm tutulur. Dosyayı panel değiştirmiş ya da siz terminalden elle düzenlemiş olmanız fark etmez.",
+        "Every minute the panel looks at the docker-compose.yml of the core services and of every app, the Caddyfile and Samba's smb.conf. When a file changed, the old state is kept; the last 30 versions per file are stored. It does not matter whether the panel changed the file or you edited it by hand in a terminal.")),
+      S([T("Ayarlar > Servis dosyası sürümleri kartında dosyanın satırındaki 'Sürümler'e basın.", "In Settings > Service file versions press 'Versions' on the file's row."),
+        T("Bir sürüm seçin: o sürümden şimdiki hale ne değiştiği görünür.", "Pick a version: you see what changed from it to now."),
+        T("'Bu sürüme dön' deyip panel parolanızı girin. Compose dosyası önce denetlenir, istenirse servis yeni dosyayla yeniden başlatılır.", "Press 'Go back to this version' and enter your panel password. A compose file is checked first, and the service is restarted with it if you want.")]),
+      L([T("Caddyfile geri dönerken Caddy önce dosyayı denetler; hata olursa eski haline kendiliğinden döner.", "When the Caddyfile goes back, Caddy checks it first and goes back by itself on an error."),
+        T("Parola tutan .env dosyaları saklanmaz. Farkta parola ya da anahtar gibi görünen değerler gizlenir; geri dönüşte gerçek değerler kullanılır.", ".env files, which hold passwords, are not kept. Values that look like passwords or keys are hidden in the diff; going back uses the real values."),
+        T("Geri dönmeden önce şimdiki hal de saklanır, yani geri dönüşü de geri alabilirsiniz.", "The current state is kept before going back, so you can undo the rollback too.")]),
+      N(T("Servis yeni dosyayla başlamazsa dosya yine de geri dönmüş olur; pencerede hatanın son satırları görünür. Bir önceki sürüme dönerek eski haline getirebilirsiniz.",
+        "If the service does not start with the file, the file has still gone back; the dialog shows the last lines of the error. Go back to the previous version to restore it.")),
+    ] });
+
   add({ id: "sunucu-degisiklikleri", group: "easy", title: T("Sunucudaki değişiklikler: dün ne değişti?", "Server changes: what changed yesterday?"),
     tags: "degisiklik gecmis dun ne degisti konteyner port guvenlik duvari paket kullanici sudo acilis servisi changes drift what changed container port firewall package user",
     blocks: [
