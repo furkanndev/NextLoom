@@ -34,7 +34,7 @@ PAGES.loadAlerts = async () => {
     const line = h(x.view ? "a" : "div", { class: "alert " + x.level + (x.fix ? " has-fix" : ""), href: x.view ? "#" + x.view : null },
       h("span", { class: "dot " + (x.level === "bad" ? "bad" : "warn") }), h("b", {}, x.title), x.detail ? h("span", { class: "muted" }, x.detail) : null);
     const caused = x.caused && x.caused.length ? h("div", { class: "alert-caused" }, h("small", { class: "muted" }, T("Muhtemelen bu yüzden:", "Probably because of this:")),
-      h("ul", {}, ...x.caused.map((c) => h("li", {}, h("b", {}, c.title), c.detail ? h("span", { class: "muted" }, " · " + c.detail) : null)))) : null;
+      h("ul", {}, ...x.caused.map((c) => h("li", {}, h("b", {}, c.title), c.detail ? h("span", { class: "muted" }, " · ", c.detail) : null)))) : null;
     if (!x.fix || window.ROLE === "viewer") return caused ? h("div", { class: "alert-wrap" }, line, caused) : line;
     const det = h("details", { class: "alert-fix", open: open.has(x.title) },
       h("summary", {}, T("Nasıl düzeltilir?", "How to fix?")),

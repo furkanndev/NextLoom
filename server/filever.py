@@ -28,8 +28,8 @@ ID_RE = re.compile(r"^(base-compose|caddy|samba|app-[a-z0-9][a-z0-9-]{0,62})$")
 VID_RE = re.compile(r"^\d{10,13}$")
 DIR_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
 MASK = "••••••"
-SECRET_KEY = re.compile(r"(pass|secret|token|key|salt|auth|credential|private)", re.I)
-KV_RE = re.compile(r"^(\s*-?\s*[\"']?)([A-Za-z_][\w.-]*)([\"']?\s*[:=]\s*)(\S.*)$")
+SECRET_KEY = re.compile(r"(pass|secret|token|key|salt|auth|credential|private|parola|sifre|şifre|anahtar|gizli)", re.I)
+KV_RE = re.compile(r"^(\s*-?\s*[\"']?)([^\W\d][\w.-]*)([\"']?\s*[:=]\s*)(\S.*)$")   # anahtar adi Unicode harfle baslayabilir (şifre)
 BCRYPT_RE = re.compile(r"\$2[aby]?\$\d\d\$[./A-Za-z0-9]{53}")
 
 

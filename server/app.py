@@ -688,6 +688,8 @@ async def api_services(request):
     names_of = domains.by_service(sys.modules[__name__])
     scans = scan_results()
     sites = svcports.targets(sys.modules[__name__])
+    ch = globals().get("CHANGES")
+    lastc = ch.last_containers() if ch is not None else {}
     for name in names:
         c = by.get(name) or {"State": "removed"}
         meta = SERVICES.get(name) or discovered_meta(c)
@@ -710,6 +712,7 @@ async def api_services(request):
             "never": isinstance(left.get(name), dict) and bool(left[name].get("never")),
             "signups": name == "vaultwarden" and name in by and svcmanage.signups_open(),
             **({"host": stremio} if name == "stremio-server" and stremio else {}),
+            **({"last_change": lastc[name]} if name in lastc else {}),
         })
     return web.json_response(out)
 
@@ -1199,6 +1202,7 @@ def make_app():
     import homepage_import
     import changes
     import filever
+    import srvbrowse
     import demo
     if demo.enabled():
         demo.apply(sys.modules[__name__])
@@ -1242,6 +1246,7 @@ def make_app():
     homepage_import.register(app, sys.modules[__name__])
     changes.register(app, sys.modules[__name__])
     filever.register(app, sys.modules[__name__])
+    srvbrowse.register(app, sys.modules[__name__])
     r.add_get("/", index)
     r.add_static("/", WEB, follow_symlinks=False)
     app.cleanup_ctx.append(sampler)

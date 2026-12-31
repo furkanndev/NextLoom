@@ -12,6 +12,13 @@ import telegram_bot
 
 
 class TestNetAndNotify(unittest.TestCase):
+    def test_transient_errors_are_retried(self):
+        for info in ("TimeoutError", "ClientConnectorError", "HTTP 502", "HTTP 429"):
+            self.assertTrue(notify.transient(info), info)
+        for info in ("HTTP 401", "HTTP 400", "Adres geçersiz.", "Token ve sohbet kimliği gerekli.", "HTTP abc"):
+            self.assertFalse(notify.transient(info), info)
+        self.assertLessEqual(sum(notify.RETRY_WAITS), 10)              # test gonderimi uzun beklemesin
+
     def test_quiet_hours(self):
         cfg = {"quiet_enabled": True, "quiet_start": "23:00", "quiet_end": "08:00"}
         self.assertTrue(notify.in_quiet_hours(cfg, dt.datetime(2026, 1, 1, 23, 30)))

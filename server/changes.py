@@ -176,7 +176,7 @@ def token(e: dict) -> str:
         m = re.match(r"(\d+)", k)
         return m.group(1) if m else ""
     if e["cat"] == "containers":
-        return k.removeprefix("hlapp-")
+        return k.removeprefix("hlapp-").removeprefix("custom-")   # panel kaydi "blog" der, konteyner hlapp-custom-blog
     return k.split()[-1]
 
 
@@ -192,10 +192,16 @@ def attribute(events: list, audit_rows: list) -> list:
         tok = token(e)
         if tok and any(mentions(str(r.get("detail", "")), tok) for r in panel):
             e["via"] = "panel"
-    # panelden kurulan bir uygulamanin Docker'a yayinlattigi port da paneldendir (baska islemlerin portu degil)
+    # panelden kurulan bir uygulamanin actirdigi portlar da paneldendir: Docker'in yayinladigi ic port ve Caddy'nin
+    # HTTPS on portu. Baska bir islemin ayni anda actigi port panele yazilmaz.
     if any(e.get("via") == "panel" and e["cat"] == "containers" and e["op"] == "add" for e in events):
         for e in events:
-            if e["cat"] == "ports" and e["op"] == "add" and str(e.get("new") or "").split(",") == ["docker-proxy"]:
+            if e["cat"] == "ports" and e["op"] == "add" and set(str(e.get("new") or "").split(",")) <= {"docker-proxy", "caddy"}:
+                e["via"] = "panel"
+    # panelin yazdigi guvenlik duvari kurallari "NextLoom" aciklamasi tasir; o sirada panelde islem yapildiysa paneldendir
+    if panel:
+        for e in events:
+            if e["cat"] == "firewall" and e["op"] in ("add", "remove") and "# NextLoom" in e["key"]:
                 e["via"] = "panel"
     if panel:
         for e in events:
@@ -218,6 +224,31 @@ def notable(e: dict) -> str | None:
     if e["cat"] == "firewall" and e["key"] == "(durum)" and e.get("new") == "kapali":
         return "firewall"
     return None
+
+
+def week_line(events: list) -> str:
+    """Haftalik ozet icin tek satir: 'Bu hafta: 2 konteyner güncellendi, 23 paket değişti, 1 yeni açık port'."""
+    c = {"up": 0, "add": 0, "rm": 0, "pkg": 0, "port": 0, "fw": 0, "user": 0, "unit": 0}
+    for e in events:
+        cat, op = e.get("cat"), e.get("op")
+        if cat == "containers":
+            c[{"change": "up", "add": "add", "remove": "rm"}.get(op, "up")] += 1
+        elif cat == "packages":
+            c["pkg"] += sum((e.get("n") or {}).values()) if op == "bulk" else 1
+        elif cat == "ports" and op == "add" and str(e.get("key", "")).endswith(" ag"):
+            c["port"] += 1
+        elif cat == "firewall":
+            c["fw"] += 1
+        elif cat == "users" and op == "add":
+            c["user"] += 1
+        elif cat == "units":
+            c["unit"] += 1
+    parts = [f"{c['up']} konteyner güncellendi" if c["up"] else "", f"{c['add']} konteyner eklendi" if c["add"] else "",
+             f"{c['rm']} konteyner silindi" if c["rm"] else "", f"{c['pkg']} paket değişti" if c["pkg"] else "",
+             f"{c['port']} yeni açık port" if c["port"] else "", f"{c['fw']} güvenlik duvarı değişikliği" if c["fw"] else "",
+             f"{c['user']} yeni kullanıcı/grup üyesi" if c["user"] else "", f"{c['unit']} açılış servisi değişti" if c["unit"] else ""]
+    parts = [p for p in parts if p]
+    return "Bu hafta: " + ", ".join(parts) if parts else "Bu hafta sunucuda değişiklik yok"
 
 
 def describe(e: dict) -> str:
@@ -285,6 +316,26 @@ class Store:
                 continue
             if isinstance(e, dict) and e.get("t", 0) >= since:
                 out.append(e)
+        return out
+
+    def last_containers(self, days: int = 30) -> dict:
+        """Konteyner adi -> son eklenme/imaj degisikligi olayi (servis karti icin). Dosya degismedikce onbellekten."""
+        try:
+            mt = self.events_f.stat().st_mtime
+        except OSError:
+            return {}
+        cache = getattr(self, "_lc", None)
+        if cache and cache[0] == mt and time.time() - cache[1] < 3600:
+            return cache[2]
+        out = {}
+        for e in self.events(time.time() - days * 86400):
+            if e.get("cat") == "containers" and e.get("op") in ("add", "change"):
+                new, old = e.get("new") or {}, e.get("old") or {}
+                out[e["key"]] = {"t": e["t"], "op": e["op"], "via": e.get("via"),
+                                 "from": (old.get("ver") or old.get("id") or "") if e["op"] == "change" else "",
+                                 "to": new.get("ver") or new.get("id") or "",
+                                 "image": new.get("image") if old.get("image") and old.get("image") != new.get("image") else ""}
+        self._lc = (mt, time.time(), out)
         return out
 
     def step(self, now: dict, t: int, audit_rows: list | None = None) -> list:

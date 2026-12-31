@@ -84,7 +84,8 @@
   /* ---------- ayar surumleri ---------- */
   function diffView(lines) {
     if (!lines.length) return h("p", { class: "muted" }, "Bu sürüm şimdiki halle aynı.");
-    return h("pre", { class: "code cv-diff" }, ...lines.map((ln) => h("span", { class: ln.startsWith("+") && !ln.startsWith("+++") ? "add" : ln.startsWith("-") && !ln.startsWith("---") ? "del" : ln.startsWith("@@") ? "hunk" : "" }, ln + "\n")));
+    const head = (ln) => (LANG === "en" && /^(---|\+\+\+) /.test(ln) ? ln.replace(/ sürümü$/, " version").replace(/şimdiki hali$/, "current") : ln);   // sunucu basliklari Turkce yazar
+    return h("pre", { class: "code cv-diff" }, ...lines.map((ln) => h("span", { class: ln.startsWith("+") && !ln.startsWith("+++") ? "add" : ln.startsWith("-") && !ln.startsWith("---") ? "del" : ln.startsWith("@@") ? "hunk" : "" }, head(ln) + "\n")));
   }
   async function showVersion(f, idx) {
     const id = f.ids[idx];

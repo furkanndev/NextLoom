@@ -960,14 +960,13 @@ nav.bar, #moreList { background: color-mix(in srgb, var(--panel) 74%, transparen
 .swatches { flex-wrap: wrap; } .sw-own { position: relative; display: block; overflow: hidden; background: var(--own); border: 2px dashed var(--muted); }
 .sw-own.on { overflow: visible; } .sw-own input { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; opacity: 0; cursor: pointer; } .sw-own:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
 
-/* Yan menude surum yazisini gizleyen stillerde surum logonun hemen altinda durur; logosu gorunmeyen Taslak'ta sayfanin altinda. */
+/* Yan menude surum yazisini gizleyen stillerde surum logonun hemen altinda durur. */
 .ver-main, .ver-brand { display: none; }
 @media (min-width: 761px) {
-  :root[data-style="taslak"] .ver-main { display: block; margin: 28px 0 0; }
-  :root:is([data-style="terminal"], [data-style="cam"], [data-style="istasyon"], [data-style="gozlem"], [data-style="raf"]) .ver-brand {
+  :root:is([data-style="terminal"], [data-style="cam"], [data-style="istasyon"], [data-style="gozlem"], [data-style="raf"], [data-style="taslak"]) .ver-brand {
     display: block; position: absolute; font-size: 10.5px; line-height: 1.25; white-space: nowrap; color: var(--muted); opacity: .85;
     font-weight: 400; letter-spacing: 0; text-transform: none; font-variant-numeric: tabular-nums; pointer-events: none; }
-  :root:is([data-style="terminal"], [data-style="istasyon"], [data-style="gozlem"], [data-style="raf"]) .side .brand { position: relative; }
+  :root:is([data-style="terminal"], [data-style="istasyon"], [data-style="gozlem"], [data-style="raf"], [data-style="taslak"]) .side .brand { position: relative; }
   :root[data-style="cam"] .ver-brand { left: 0; top: 39px; }
   :root[data-style="istasyon"] .ver-brand { left: 0; top: 32px; }
   :root[data-style="raf"] .ver-brand { left: 26px; top: 50px; }
@@ -976,4 +975,9 @@ nav.bar, #moreList { background: color-mix(in srgb, var(--panel) 74%, transparen
   :root[data-style="gozlem"] .ver-brand { left: 50%; top: 28px; transform: translateX(-50%); text-align: center; font-size: 9.5px; }
   :root[data-style="gozlem"] .ver-brand span { display: block; }
   :root[data-style="gozlem"] .ver-brand .vb-b { font-size: 9px; }
+  :root[data-style="taslak"] .side .brand .logo { flex: none; }   /* dar seritte yazi sigmayinca logo sikisip kayboluyordu */
+  :root[data-style="taslak"] .side .brand { margin-bottom: 18px; }
+  :root[data-style="taslak"] .ver-brand { left: 22px; top: 28px; transform: translateX(-50%); text-align: center; font-size: 9.5px; }
+  :root[data-style="taslak"] .ver-brand span { display: block; }
+  :root[data-style="taslak"] .ver-brand .vb-b { font-size: 9px; }
 }

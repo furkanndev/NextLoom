@@ -78,6 +78,12 @@ class Group(unittest.TestCase):
         self.assertTrue(all("_meta" not in x and "caused" not in x for x in out))
         self.assertEqual(R.group([], LOCAL, {}, 0), [])
 
+    def test_own_hosts_has_loopback_and_names(self):
+        hosts = R.own_hosts()
+        self.assertTrue(any(h for h in hosts if not h[0].isdigit()))       # makine adi
+        if sys.platform.startswith("linux"):
+            self.assertIn("127.0.0.1", R.iface_ipv4())                     # butun kartlar okunur (lo dahil)
+
     def test_host_and_port_parsing(self):
         self.assertEqual(R.host_of("https://Gitea.home:3000/x"), "gitea.home")
         self.assertEqual(R.host_of("192.168.1.10:22"), "192.168.1.10")

@@ -107,6 +107,15 @@ class Logic(unittest.TestCase):
         self.assertEqual(C.notable(alone[0]), "port")
         self.assertIsNone(C.notable({"cat": "ports", "op": "add", "key": "tcp 5555 yerel"}))
         self.assertEqual(C.notable({"cat": "firewall", "op": "change", "key": "(durum)", "old": "acik", "new": "kapali"}), "firewall")
+        # panelden kurulan kendi projesi: kayit "blog", konteyner hlapp-custom-blog; HTTPS portunu Caddy acar
+        sw = C.attribute([{"cat": "containers", "op": "add", "key": "hlapp-custom-blog"},
+                          {"cat": "ports", "op": "add", "key": "tcp 18401 ag", "new": "caddy"},
+                          {"cat": "ports", "op": "add", "key": "udp 18401 ag", "new": "caddy"},
+                          {"cat": "firewall", "op": "add", "key": "18401/tcp  ALLOW  192.168.1.0/24  # NextLoom Custom"},
+                          {"cat": "ports", "op": "add", "key": "tcp 7777 ag", "new": "nc"}],
+                         [{"action": "katalog.proje_kur", "detail": "blog (192.168.1.20)"}])
+        self.assertEqual([e.get("via") for e in sw], ["panel", "panel", "panel", "panel", None])
+        self.assertEqual(C.notable(sw[4]), "port")
         # butun kelime: 80 ne 8080 ne de bir IP'nin son hanesiyle eslesir
         near = C.attribute([{"cat": "ports", "op": "add", "key": "tcp 80 ag"}], [{"action": "ag.cihaz_etiket", "detail": "192.168.1.80 -> 8080"}])
         self.assertEqual(C.notable(near[0]), "port")
@@ -118,6 +127,30 @@ class Logic(unittest.TestCase):
         for k in ("new_port", "new_admin", "new_user", "firewall_off"):
             self.assertTrue(fixes.steps(k), k)
         self.assertIn("->", C.describe({"cat": "containers", "op": "change", "key": "jf", "old": {"image": "j", "ver": "1"}, "new": {"image": "j", "ver": "2"}}))
+
+
+class Summaries(unittest.TestCase):
+    def test_week_line(self):
+        ev = [{"cat": "containers", "op": "change", "key": "jf"}, {"cat": "containers", "op": "change", "key": "ag"},
+              {"cat": "containers", "op": "add", "key": "nd"}, {"cat": "packages", "op": "bulk", "key": "22 paket", "n": {"add": 1, "remove": 0, "change": 21}},
+              {"cat": "packages", "op": "add", "key": "htop"}, {"cat": "ports", "op": "add", "key": "tcp 4444 ag"},
+              {"cat": "ports", "op": "add", "key": "tcp 8765 yerel"}, {"cat": "users", "op": "add", "key": "sudo grubu x"}]
+        self.assertEqual(C.week_line(ev), "Bu hafta: 2 konteyner güncellendi, 1 konteyner eklendi, 23 paket değişti, 1 yeni açık port, 1 yeni kullanıcı/grup üyesi")
+        self.assertEqual(C.week_line([]), "Bu hafta sunucuda değişiklik yok")
+
+    def test_last_containers(self):
+        d = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, d, True)
+        s = C.Store(d)
+        self.assertEqual(s.last_containers(), {})
+        now = int(time.time())
+        s.append([{"t": now - 5 * 86400, "cat": "containers", "op": "add", "key": "jf", "new": {"image": "j", "id": "1", "ver": "10.10.2"}},
+                  {"t": now - 3 * 86400, "cat": "containers", "op": "change", "key": "jf", "old": {"image": "j", "id": "1", "ver": "10.10.2"}, "new": {"image": "j", "id": "2", "ver": "10.10.3"}},
+                  {"t": now - 2 * 86400, "cat": "containers", "op": "remove", "key": "eski", "old": {"image": "e"}},
+                  {"t": now - 40 * 86400, "cat": "containers", "op": "add", "key": "cok-eski", "new": {"image": "c"}}])
+        lc = s.last_containers()
+        self.assertEqual(set(lc), {"jf"})
+        self.assertEqual((lc["jf"]["op"], lc["jf"]["from"], lc["jf"]["to"], lc["jf"]["image"]), ("change", "10.10.2", "10.10.3", ""))
 
 
 class StoreFlow(unittest.TestCase):

@@ -503,6 +503,17 @@ function svcUrl(x) {
   const host = x.host && x.host.startsWith(location.hostname.replace(/\./g, "-") + ".") ? x.host : location.hostname;
   return x.port && /^https?$/.test(x.scheme) ? `${x.scheme}://${host}:${x.port}${x.path || ""}` : null;
 }
+/* Kartta son degisiklik: "3 gün önce güncellendi: 10.10.2 → 10.10.3" (Etkinlik > Sunucudaki değişiklikler'den) */
+function svcLastChange(x) {
+  const c = x.last_change; if (!c) return null;
+  const days = Math.floor((Date.now() / 1000 - c.t) / 86400), en = LANG === "en";
+  const when = days < 1 ? (en ? "today" : "bugün") : days === 1 ? (en ? "yesterday" : "dün") : days + (en ? " days ago" : " gün önce");
+  const what = c.op === "add" ? (en ? "Installed" : "kuruldu") : (en ? "Updated" : "güncellendi");
+  const vers = c.op === "change" && (c.from || c.to) ? ": " + (c.image ? c.image + " " : "") + (c.from || "?") + " → " + (c.to || "?") : "";
+  const el = h("a", { class: "svc-last muted small", href: "#audit", title: tr("Sunucudaki değişikliklerde göster") });
+  el.textContent = (en ? what + " " + when : when + " " + what) + vers;   // tr() gecmesin: surum ve imaj adlari cevrilmez
+  return el;
+}
 function svcCard(x, i) {
   const on = x.state === "running", busy = svcBusy.has(x.name), missing = x.state === "missing";
   const url = svcUrl(x);
@@ -523,6 +534,7 @@ function svcCard(x, i) {
       x.version ? h("span", { class: "svc-ver", title: x.image || "Sürüm" }, x.version) : null,
       x.port ? h("span", { class: "svc-port" }, x.domain ? h("a", { href: "https://" + x.domain, target: "_blank", rel: "noopener", title: "Port " + x.port }, x.domain) : "Port " + x.port) : null),
     window.wgRow ? wgRow(x) : null,
+    svcLastChange(x),
     h("div", { class: "acts" },
       url && on ? h("a", { class: "btn small primary", href: url, target: "_blank", rel: "noopener" }, "Aç") : null,
       on ? act("restart", "Yeniden başlat") : act("start", "Başlat", "primary"),

@@ -111,6 +111,35 @@
         "If the service does not start with the file, the file has still gone back; the dialog shows the last lines of the error. Go back to the previous version to restore it.")),
     ] });
 
+  add({ id: "sunucu-klasorleri", group: "easy", title: T("Sunucu klasörlerine bakmak (salt okunur)", "Looking at the server's folders (read-only)"),
+    tags: "dosyalar sunucu klasorleri ev klasoru ust klasor salt okunur gezin nextloom services home folders browse read-only",
+    blocks: [
+      P(T("Dosyalar sayfası normalde yalnızca 'downloads' klasörünü ve takılı diskleri gösterir. Üstteki 'Sunucu klasörleri' sekmesi sunucudaki kullanıcının ev klasörünü (ve içindeki nextloom klasörünü) salt okunur gezmenizi sağlar: servislerin compose dosyaları, Caddyfile, Samba ayarı, uygulamaların klasörleri gibi.",
+        "The Files page normally shows only the 'downloads' folder and the attached disks. The 'Server folders' tab lets you browse the server user's home folder (and the nextloom folder in it) read-only: the services' compose files, the Caddyfile, the Samba settings, the apps' folders and so on.")),
+      L([T("Buradan hiçbir şey silinmez, değiştirilmez, taşınmaz ya da yüklenmez.", "Nothing can be deleted, changed, moved or uploaded here."),
+        T("Metin dosyalarını açıp okuyabilir, resimlere bakabilir, diğer dosyaları indirebilirsiniz.", "You can open and read text files, view images and download other files."),
+        T("Görünmeyenler: nokta ile başlayan her şey (.ssh, .env, .docker ...), panelin ayar klasörü, yedekler, eski sürüm yedekleri, gönderim işleri ve adında parola/anahtar geçen ya da .pem/.key gibi dosyalar. Klasörün altında kaç öğenin gizlendiği yazar.", "Not shown: everything starting with a dot (.ssh, .env, .docker ...), the panel's settings folder, backups, old-version backups, deploy jobs and files whose name contains password/key or that end in .pem/.key. The page says how many items are hidden."),
+        T("Metin dosyalarında parola ya da anahtar gibi görünen değerler önizlemede gizlenir. İçinde böyle değer olan küçük metin dosyaları buradan indirilemez.", "In text files, values that look like passwords or keys are hidden in the preview. Small text files that contain such values cannot be downloaded from here."),
+        T("Salt okunur kullanıcı bu sekmeyi göremez.", "The view-only user cannot see this tab.")]),
+      N(T("Bu sekme yalnızca panelin kullanıcısının okuyabildiği yerleri gösterir ve her gizli bilgiyi tanıyamaz: parola gibi görünmeyen değerler (örneğin bir adresin içine gömülü anahtar) ve ikili dosyalar (veritabanları) olduğu gibi görünür ya da indirilebilir. Bir klasörün içeriğinden emin değilseniz açmayın.",
+        "This tab only shows what the panel's user can read and cannot recognise every secret: values that do not look like passwords (such as a key embedded in an address) and binary files (databases) are shown or downloadable as they are. If you are unsure about a folder's contents, do not open it.")),
+    ] });
+
+  add({ id: "uyari-gruplama", group: "easy", title: T("Uyarılar neden birlikte görünüyor? (kök neden)", "Why are alerts shown together? (root cause)"),
+    tags: "uyari grup kok neden muhtemelen bu yuzden disk dolu bellek caddy adguard izleme dustu ag internet bildirim alert root cause grouped",
+    blocks: [
+      P(T("Bir sorun başka sorunlara yol açtığında panel hepsini ayrı ayrı göstermez. Asıl sorun üstte durur; onun yüzünden olması muhtemel uyarılar altında 'Muhtemelen bu yüzden' başlığıyla listelenir. Bildirim de yalnızca asıl sorun için gelir, yani beş servis düştü diye altı bildirim almazsınız.",
+        "When one problem causes others, the panel does not show them all separately. The main problem stays on top; the alerts it probably caused are listed under it as 'Probably because of this'. Only the main problem sends a notification, so five services going down does not send six notifications.")),
+      HH(T("Hangi sorun neyi altına alır", "What groups under what")),
+      L([T("Disk dolu: duran servisler, sunucunun kendi adreslerine bakan izlemeler ve başarısız yedekler.", "Disk full: stopped services, monitors that check the server's own addresses and failed backups."),
+        T("Bellek dolu: duran servisler ve yerel izlemeler (Linux bellek bitince servisleri kapatabilir).", "Memory full: stopped services and local monitors (Linux can stop services when memory runs out)."),
+        T("Caddy çalışmıyor: sunucunun HTTPS adreslerine bakan izlemeler.", "Caddy not running: monitors that check the server's HTTPS addresses."),
+        T("AdGuard çalışmıyor: DNS izlemeleri. Başka bir kritik servis durunca da o servisin portuna bakan izlemeler.", "AdGuard not running: DNS monitors. When another critical service stops: monitors that check that service's port."),
+        T("İzlemelerin çoğu (en az 3 ve üçte ikisi) aynı anda düşerse: 'Birçok izleme aynı anda yanıt vermiyor'. Bu genellikle ağ ya da internet bağlantısının koptuğunu gösterir.", "Most monitors (at least 3 and two thirds) failing at once: 'Many monitors are failing at the same time'. This usually means the network or internet link is down.")]),
+      N(T("'Muhtemelen' denmesinin sebebi: panel nedeni tahmin eder, kesin bilemez. Asıl sorunu çözdükten sonra alttaki uyarılar kendiliğinden kaybolmuyorsa onlara ayrıca bakın.",
+        "It says 'probably' because the panel guesses the cause; it cannot be sure. If the alerts underneath do not go away once the main problem is fixed, look at them separately.")),
+    ] });
+
   add({ id: "sunucu-degisiklikleri", group: "easy", title: T("Sunucudaki değişiklikler: dün ne değişti?", "Server changes: what changed yesterday?"),
     tags: "degisiklik gecmis dun ne degisti konteyner port guvenlik duvari paket kullanici sudo acilis servisi changes drift what changed container port firewall package user",
     blocks: [

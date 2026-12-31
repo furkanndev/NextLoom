@@ -33,7 +33,7 @@ FILES = {
     "energy.json": ("Enerji", "Energy"),
     "widgets.json": ("Canlı bilgi (widget)", "Live info (widgets)"),
 }
-SECRET_RE = re.compile(r"token|pass|secret|key|hash|salt|auth", re.I)
+SECRET_RE = re.compile(r"token|pass|secret|key|hash|salt|auth|parola|sifre|şifre|anahtar|gizli", re.I)
 MASK = "••••••"
 ID_RE = re.compile(r"^\d{10,13}$")
 

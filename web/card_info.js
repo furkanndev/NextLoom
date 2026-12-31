@@ -196,6 +196,24 @@
       "When editing critical config files under `/etc`, download or copy a backup first."
     ),
 
+    spec(
+      "Sunucu klasörleri",
+      "Server folders",
+      CATS.files,
+      "Panelin kullanıcısının ev klasörünü ve içindeki nextloom klasörünü salt okunur gezmenizi sağlar: servislerin compose dosyaları, Caddyfile, Samba ayarı gibi.",
+      "Lets you browse the panel user's home folder and the nextloom folder in it, read-only: the services' compose files, the Caddyfile, the Samba settings and so on.",
+      [
+        "Terminale girmeden bir servisin hangi ayarla çalıştığına bakabilirsiniz.",
+        "Hiçbir şey silinmez ya da değiştirilmez; parola, anahtar, panel ayarları ve yedekler gösterilmez.",
+      ],
+      [
+        "Check how a service is configured without opening the Terminal.",
+        "Nothing can be deleted or changed; passwords, keys, panel settings and backups are not shown.",
+      ],
+      "Metin dosyalarında parola gibi görünen değerler gizlenir; yine de her gizli bilgiyi tanıyamaz.",
+      "Values that look like passwords are hidden in text files, but not every secret can be recognised."
+    ),
+
     /* Uzak Ekran */
     spec(
       "Uzak ekran (VNC / Masaüstü)",
@@ -1448,6 +1466,7 @@
     if (cardEl.id === "fDrop") {
       return formatSpec(SPEC_MAP.get(norm("Dosya yöneticisi")));
     }
+    if (cardEl.closest("#srvBox")) return formatSpec(SPEC_MAP.get(norm("Sunucu klasörleri")));
     if (cardEl.closest("#v-audit") && cardEl.classList.contains("files")) {
       return formatSpec(SPEC_MAP.get(norm("Etkinlik günlüğü")));
     }
@@ -1657,7 +1676,9 @@
     } else if (cardEl.classList.contains("files")) {
       const label = cardEl.id === "fDrop"
         ? _c("Dosya tarayıcısı ve yükleme alanı", "File browser and drag-drop upload")
-        : _c("Sistem ve panel etkinlik kayıtları", "System & panel audit records");
+        : cardEl.closest("#srvBox")
+          ? _c("Sunucu klasörleri (salt okunur)", "Server folders (read-only)")
+          : _c("Sistem ve panel etkinlik kayıtları", "System & panel audit records");
       const btn = createTrigger();
       const bar = h("div", { class: "card-files-hd" }, h("span", {}, label), btn);
       cardEl.prepend(bar);

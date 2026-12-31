@@ -67,6 +67,18 @@ def _safe_url(url: str) -> bool:
         return False
 
 
+RETRY_WAITS = (2, 6)
+TRANSIENT = {"TimeoutError", "ClientConnectorError", "ServerDisconnectedError", "ClientOSError", "ClientConnectorDNSError",
+             "ServerTimeoutError", "ConnectionResetError", "SMTPServerDisconnected", "SMTPConnectError", "gaierror"}
+
+
+def transient(info: str) -> bool:
+    """Tekrar denemeye deger mi: ag hatasi ya da sunucunun gecici yaniti (429, 5xx)."""
+    if info in TRANSIENT:
+        return True
+    return info.startswith("HTTP ") and info[5:].isdigit() and (info[5:] == "429" or info[5:].startswith("5"))
+
+
 def hook_ok(kind: str, url: str) -> bool:
     """Discord/Slack adresi yalnizca kendi alan adlarina, https ile gidebilir."""
     try:
@@ -149,6 +161,17 @@ def register(app, core):
     core.thresholds = thresholds
 
     async def send(cfg: dict, title: str, text: str) -> tuple[bool, str]:
+        """Gecici hatada (baglanti kurulamadi, zaman asimi, 5xx/429) iki kez daha dener: Wi-Fi ya da hat
+        birkac saniyelik aksadiginda bildirim kaybolmasin."""
+        ok, info = await send_once(cfg, title, text)
+        for wait in RETRY_WAITS:
+            if ok or not transient(info):
+                break
+            await asyncio.sleep(wait)
+            ok, info = await send_once(cfg, title, text)
+        return ok, info
+
+    async def send_once(cfg: dict, title: str, text: str) -> tuple[bool, str]:
         kind = cfg.get("kind", "")
         if not kind:
             return False, "Bildirim kanalı seçilmedi."

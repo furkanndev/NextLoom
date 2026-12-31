@@ -71,6 +71,7 @@ Object.assign(EN, {
   "Sunucu değişikliği uyarıları kapatıldı": "Server change alerts closed",
   "Birçok izleme aynı anda yanıt vermiyor": "Many monitors are failing at the same time",
   "Sunucunun ağ ya da internet bağlantısı kopmuş olabilir.": "The server's network or internet connection may be down.",
+  "Sunucudaki değişikliklerde göster": "Show in server changes",
   "Servis dosyası sürümleri": "Service file versions", "henüz değişmedi": "no changes yet", "İzlenecek dosya bulunamadı.": "No files to track were found.",
   "Servislerin docker-compose.yml dosyaları, Caddyfile ve Samba ayarı değiştikçe eski hali saklanır (dosya başına son 30 sürüm, dakikada bir denetlenir). Elle düzenleyip bir şeyi bozduysanız buradan eski haline dönebilirsiniz. Parola tutan .env dosyaları saklanmaz.":
     "When the services' docker-compose.yml files, the Caddyfile or the Samba settings change, the old state is kept (the last 30 versions per file, checked every minute). If you edited one by hand and broke something, you can go back from here. .env files, which hold passwords, are not kept.",

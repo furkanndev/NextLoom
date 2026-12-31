@@ -71,6 +71,13 @@ class Message(unittest.TestCase):
     def text(self, **k):
         return W.build_weekly({**self.base, **k})
 
+    def test_changes_line(self):
+        self.assertNotIn("Bu hafta", self.text())                       # degisiklik izleme yoksa satir yok
+        t = self.text(changes="Bu hafta: 2 konteyner güncellendi, 23 paket değişti")
+        lines = t.splitlines()
+        self.assertIn("Bu hafta: 2 konteyner güncellendi, 23 paket değişti", lines)
+        self.assertLess(lines.index("Bu hafta: 2 konteyner güncellendi, 23 paket değişti"), next(i for i, x in enumerate(lines) if x.startswith("Etkin uyarı")))
+
     def test_quiet_week(self):
         t = self.text(backup={"mtime": self.now - 3600, "size": 200_000_000}, backup_status={"ok": True}, test={"ok": True, "at": self.now - 2 * DAY})
         for part in ("2026-W52", "Çalışma süresi: 3 gün", "%21.4", "Son yedek: bugün", "Yedek denemesi: sağlam (2 gün önce)", "Kesinti: yok", "Güncelleme: yok", "Etkin uyarı: yok"):

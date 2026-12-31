@@ -6,6 +6,7 @@ Ust duzeyde kalanlar bildirim olarak gider; alttakiler ekranda "muhtemelen bu yu
 Hicbir sey silinmez: sonuclar yalniz bir uyarinin altina girer. Saf fonksiyon, testlerde dogrudan denenir.
 """
 import socket
+import struct
 from urllib.parse import urlsplit
 
 LOCAL_SUFFIX = (".home", ".lan", ".local", ".internal", ".localhost")
@@ -23,6 +24,7 @@ def own_hosts() -> set:
         out.update(socket.gethostbyname_ex(name)[2])
     except OSError:
         pass
+    out.update(iface_ipv4())   # dogrudan kablo gibi varsayilan yolda olmayan kartlar
     for probe in ("192.168.0.1", "10.0.0.1"):
         try:
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
@@ -30,6 +32,27 @@ def own_hosts() -> set:
                 out.add(s.getsockname()[0])
         except OSError:
             pass
+    return out
+
+
+def iface_ipv4() -> set:
+    """Butun ag kartlarinin IPv4 adresleri (Linux, SIOCGIFADDR). Komut calistirmaz; desteklenmeyen yerde bos doner."""
+    try:
+        import fcntl
+    except ImportError:   # Windows
+        return set()
+    out = set()
+    try:
+        names = [n for _, n in socket.if_nameindex()]
+    except OSError:
+        return out
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        for n in names:
+            try:
+                res = fcntl.ioctl(s.fileno(), 0x8915, struct.pack("256s", n.encode()[:15]))
+                out.add(socket.inet_ntoa(res[20:24]))
+            except OSError:
+                continue   # adresi olmayan kart
     return out
 
 

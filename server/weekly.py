@@ -111,6 +111,8 @@ def build_weekly(d: dict) -> str:
     if d["services"]:
         upd.append("servisler: " + ", ".join(d["services"][:8]))
     lines.append("Güncelleme: " + ("; ".join(upd) or "yok"))
+    if d.get("changes"):
+        lines.append(d["changes"])
     lines.append("Etkin uyarı: " + (", ".join(a["title"] for a in d["alerts"][:6]) or "yok"))
     return "\n".join(lines)
 
@@ -133,7 +135,19 @@ def register(app, core) -> None:
             "test": core.backup_test_last(), "outages": core.MONITORS.outages.summary(now - WEEK, now),
             "apt": None if pk is None else len(pk), "security": sum(p["security"] for p in pk or []),
             "services": sorted(n for n, v in core.SVC_UPDATES.items() if v.get("state") == "available"),
+            "changes": changes_line(now),
         })
+
+    def changes_line(now: float) -> str | None:
+        st = getattr(core, "CHANGES", None)
+        if st is None:
+            return None
+        import changes
+        ev = [e for e in st.events(now - WEEK) if e.get("cat") != "baseline"]
+        base = st.load().get("base")
+        if not base:
+            return None
+        return changes.week_line(ev) + ("" if base <= now - WEEK else " (izleme bu hafta başladı)")
 
     core.weekly_text = weekly_text
 

@@ -114,7 +114,7 @@
   PAGES.audit = tabs;
   // sunucu degisikligi uyarisindan gelince dogrudan degisiklikler sekmesi acilsin
   document.addEventListener("click", (ev) => {
-    const a = ev.target.closest && ev.target.closest('a.alert[href="#audit"]');
+    const a = ev.target.closest && ev.target.closest('a.alert[href="#audit"], a.svc-last');
     if (a) CH.tab = "changes";
   }, true);
 })();
