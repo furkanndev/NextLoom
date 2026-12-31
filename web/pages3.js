@@ -136,10 +136,36 @@ async function notifyCard() {
   const th = c.thresholds;
   const num = (k, label, min = 1, max = 120) => { const i = h("input", { type: "number", value: th[k] ?? "", min: String(min), max: String(max) }); return [h("label", { class: "pref" }, h("span", {}, label), i), i]; };
   const [r1, dw] = num("disk_warn", "Disk uyarı eşiği (%)", 50, 99), [r2, db] = num("disk_bad", "Disk kritik eşiği (%)", 51, 100), [r3, tw] = num("temp_warn", "Sıcaklık uyarı eşiği (°C)", 40, 110), [r4, tb] = num("temp_bad", "Sıcaklık kritik eşiği (°C)", 41, 120), [r5, mw] = num("mem_warn", "Bellek uyarı eşiği (%)", 50, 100), [r6, bcpu] = num("bb_cpu_on", "Kara kutu CPU eşiği (%)", 50, 99), [r7, bio] = num("bb_io_on", "Kara kutu disk bekleme eşiği (%)", 15, 95), [r8, bmem] = num("bb_mem_avail_on", "Kara kutu düşük boş RAM (%)", 2, 40), [r9, bdur] = num("bb_start_after", "Kara kutu en az süre (sn)", 30, 600), [r10, bdays] = num("bb_keep_days", "Kara kutu saklama süresi (gün)", 7, 90);
-  const kind = h("select", {}, ...[["", "Kapalı"], ["ntfy", "ntfy"], ["telegram", "Telegram"], ["webhook", "Genel webhook"]].map(([v, l]) => h("option", { value: v, selected: c.kind === v }, l)));
+  const kind = h("select", {}, ...[["", "Kapalı"], ["ntfy", "ntfy"], ["telegram", "Telegram"], ["discord", "Discord"], ["slack", "Slack"], ["gotify", "Gotify"], ["email", "E-posta (SMTP)"], ["webhook", "Genel webhook"]].map(([v, l]) => h("option", { value: v, selected: c.kind === v }, l)));
   const url = h("input", { type: "text", value: c.url || "", placeholder: "https://ntfy.sh/konu-adiniz" });
   const token = h("input", { type: "password", placeholder: c.token_set ? "(kayıtlı; değiştirmek için yazın)" : "Bot token", autocomplete: "off" });
   const chat = h("input", { type: "text", value: c.chat || "", placeholder: "Sohbet kimliği" });
+  const gTok = h("input", { type: "password", placeholder: c.gotify_token_set ? "(kayıtlı; değiştirmek için yazın)" : "Gotify uygulama anahtarı", autocomplete: "off" });
+  const sHost = h("input", { type: "text", value: c.smtp_host || "", placeholder: "smtp.gmail.com" });
+  const sPort = h("input", { type: "number", value: c.smtp_port || 587, min: "1", max: "65535" });
+  const sTls = h("select", {}, ...[["starttls", "STARTTLS (genelde 587)"], ["ssl", "SSL (genelde 465)"]].map(([v, l]) => h("option", { value: v, selected: (c.smtp_tls || "starttls") === v }, l)));
+  const sUser = h("input", { type: "text", value: c.smtp_user || "", placeholder: "kullanici@ornek.com", autocomplete: "off" });
+  const sPass = h("input", { type: "password", placeholder: c.smtp_pass_set ? "(kayıtlı; değiştirmek için yazın)" : "SMTP parolası / uygulama parolası", autocomplete: "off" });
+  const mFrom = h("input", { type: "text", inputmode: "email", value: c.mail_from || "", placeholder: "sunucu@ornek.com" });
+  const mTo = h("input", { type: "text", inputmode: "email", value: c.mail_to || "", placeholder: "siz@ornek.com" });
+  const fld = (label, el) => h("label", { class: "fld" }, h("span", {}, label), el);
+  const grp = {
+    url: fld("Adres (ntfy, Discord, Slack, Gotify ya da webhook)", url),
+    tg: h("div", {}, fld("Telegram bot token", token), fld("Telegram sohbet kimliği", chat)),
+    gotify: fld("Gotify uygulama anahtarı", gTok),
+    email: h("div", {}, fld("SMTP sunucusu", sHost), fld("SMTP portu", sPort), fld("Bağlantı", sTls), fld("SMTP kullanıcı adı", sUser), fld("SMTP parolası", sPass), fld("Gönderen adres", mFrom), fld("Alıcı adres", mTo),
+      h("p", { class: "muted small" }, "Gmail ve Outlook için hesabınızda bir uygulama parolası oluşturup onu yazın; sertifika her zaman doğrulanır.")),
+  };
+  const PH = { ntfy: "https://ntfy.sh/konu-adiniz", discord: "https://discord.com/api/webhooks/...", slack: "https://hooks.slack.com/services/...", gotify: "http://192.168.1.10:8070", webhook: "https://ornek.com/kanca" };
+  const showFor = () => {
+    const k = kind.value;
+    grp.url.hidden = !["ntfy", "discord", "slack", "gotify", "webhook"].includes(k);
+    grp.tg.hidden = k !== "telegram";
+    grp.gotify.hidden = k !== "gotify";
+    grp.email.hidden = k !== "email";
+    url.placeholder = tr(PH[k] || "");
+  };
+  kind.addEventListener("change", showFor);
   const botEn = h("input", { type: "checkbox", checked: !!c.bot_enabled });
   const qEn = h("input", { type: "checkbox", checked: !!c.quiet_enabled });
   const qStart = h("input", { type: "time", value: c.quiet_start || "23:00" });
@@ -152,15 +178,17 @@ async function notifyCard() {
   const msg = h("p", { class: "err", role: "alert" });
   const body = () => ({
     password: pw.value, kind: kind.value, url: url.value, token: token.value, chat: chat.value,
+    gotify_token: gTok.value, smtp_host: sHost.value, smtp_port: +sPort.value, smtp_tls: sTls.value, smtp_user: sUser.value, smtp_pass: sPass.value, mail_from: mFrom.value, mail_to: mTo.value,
     bot_enabled: botEn.checked, quiet_enabled: qEn.checked, quiet_start: qStart.value, quiet_end: qEnd.value,
     notify_login: nLogin.checked, weekly_enabled: wEn.checked, weekly_day: +wDay.value, weekly_hour: +wHour.value,
     thresholds: { disk_warn: dw.value, disk_bad: db.value, temp_warn: tw.value, temp_bad: tb.value, mem_warn: mw.value, bb_cpu_on: bcpu.value, bb_io_on: bio.value, bb_mem_avail_on: bmem.value, bb_start_after: bdur.value, bb_keep_days: bdays.value },
   });
+  showFor();
   return card("Uyarı eşikleri ve bildirimler",
     h("p", { class: "muted small" }, "Eşik aşılınca Genel Bakış'ta uyarı çıkar. Bir bildirim kanalı seçerseniz aynı uyarılar ile Kara Kutu yavaşlama/OOM teşhisleri (suçlusuyla birlikte) telefonunuza gönderilir."),
     r1, r2, r3, r4, r5, r6, r7, r8, r9, r10,
     h("label", { class: "fld" }, h("span", {}, "Bildirim kanalı"), kind),
-    h("label", { class: "fld" }, h("span", {}, "ntfy / webhook adresi"), url), h("label", { class: "fld" }, h("span", {}, "Telegram bot token"), token), h("label", { class: "fld" }, h("span", {}, "Telegram sohbet kimliği"), chat),
+    grp.url, grp.tg, grp.gotify, grp.email,
     h("label", { class: "inline" }, botEn, " İki yönlü Telegram bot komutları (/durum, /uyarilar, /servisler, /yedekle, /guncelle, /yeniden_baslat)"),
     h("label", { class: "inline" }, nLogin, " Yeni IP'den panel veya SSH girişi olduğunda anında bildir"),
     h("div", { class: "row-gap wrap", style: "margin:6px 0;align-items:center" },
@@ -169,7 +197,7 @@ async function notifyCard() {
       h("label", { class: "inline" }, wEn, " Haftalık özet raporu"), wDay, wHour),
     h("label", { class: "fld" }, h("span", {}, "Panel parolası (doğrulama)"), pw), msg,
     h("div", { class: "row-gap wrap" },
-      h("button", { class: "btn primary", onclick: async () => { msg.textContent = ""; const r = await postJson("/api/settings/notify", body()); if (r.ok) { toast("Kaydedildi"); pw.value = token.value = ""; } else msg.textContent = r.error || "Başarısız."; } }, "Kaydet"),
+      h("button", { class: "btn primary", onclick: async () => { msg.textContent = ""; const r = await postJson("/api/settings/notify", body()); if (r.ok) { toast("Kaydedildi"); pw.value = token.value = gTok.value = sPass.value = ""; } else msg.textContent = r.error || "Başarısız."; } }, "Kaydet"),
       h("button", { class: "btn", onclick: async () => { msg.textContent = ""; const r = await postJson("/api/settings/notify/test", { password: pw.value }); if (r.error) msg.textContent = r.error; else toast(r.ok ? "Test bildirimi gönderildi" : "Gönderilemedi: " + r.info); } }, "Test gönder"),
       h("button", { class: "btn", onclick: async () => { msg.textContent = ""; const r = await postJson("/api/settings/notify/weekly", { password: pw.value }); if (r.ok) toast("Haftalık özet gönderildi"); else msg.textContent = r.error || "Başarısız."; } }, "Özeti şimdi gönder")));
 }

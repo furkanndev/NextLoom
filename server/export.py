@@ -180,6 +180,8 @@ def register(app, core):
                 "alerts": alerts, "now": time.time(),
                 "energy": core.energy_now() if hasattr(core, "energy_now") else None}
 
+    core.export_raw = raw   # mcp.py ayni anlik veriyi kullanir
+
     def authorized(request) -> bool | None:
         want = token()
         if not want:

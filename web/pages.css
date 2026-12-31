@@ -212,3 +212,25 @@ dialog.wide { width: min(860px, 96vw); }
 .cmdk-row .muted { flex: none; font-size: 13px; }
 .cmdk-foot { display: flex; gap: 16px; padding: 9px 18px; border-top: 1px solid var(--line); }
 @media (max-width: 760px) { .cmdk-btn, .cmdk-foot { display: none; } #cmdk { margin-top: 16px; } }
+
+/* ---------- nasil duzeltilir (uyari altinda acilir adimlar) ---------- */
+.alert-wrap { display: flex; flex-direction: column; gap: 0; }
+.alert-wrap > .alert.has-fix { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.alert-fix { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 10px 10px; background: var(--panel); padding: 6px 14px 8px; font-size: 13px; }
+.alert-fix summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+.alert-fix ol { margin: 6px 0 2px; padding-left: 20px; } .alert-fix li { margin: 3px 0; }
+
+/* ---------- salt okunur oturum ---------- */
+.ro-banner { background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+body.ro #monAdd, body.ro #monImport, body.ro .svc-gear,
+body.ro #v-services button.btn, body.ro #v-monitors button.btn, body.ro #v-servers button.btn, body.ro #v-updates button.btn, body.ro #v-security button.btn { display: none !important; }
+
+/* ---------- ayar surumleri, etkinlik suzgeci, Homepage ice aktarma ---------- */
+.cv-diff { max-height: 52vh; overflow: auto; font-size: 12px; }
+.cv-diff .add { color: var(--ok); } .cv-diff .del { color: var(--bad); } .cv-diff .hunk { color: var(--muted); }
+.cv-list { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow: auto; }
+.cv-item { justify-content: flex-start; text-align: left; }
+.au-filter { margin: 0 0 12px; gap: 8px; }
+.au-filter input[type=search] { flex: 1 1 260px; min-width: 0; }
+.hp-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }
+.hp-row { align-items: flex-start; gap: 8px; } .hp-row code { font-size: 12px; word-break: break-all; }

@@ -304,5 +304,6 @@ Object.assign(EN, {
   "Listede olmayan bir program için. Programın sunucuda 127.0.0.1 üzerinde HTTP ile dinlediği portu yazın.": "For a program that is not in the list. Enter the port it listens on over HTTP at 127.0.0.1 on the server.",
   "Servise ve verilerine dokunulmaz; IP ve port adresi çalışmaya devam eder.": "The service and its data are not touched; the IP and port address keeps working.",
   "Sonuç alınamadı. Sayfayı yenileyip alan adları kartına bakın.": "No result received. Refresh the page and check the domain names card.",
+  "Canlı bilgi": "Live info",
   "Yerel alan adı ayarlanamadı": "Local domain name setup failed", "Yerel alan adları güncellendi": "Local domain names updated",
 });

@@ -1,11 +1,14 @@
-"""NextLoom - uyari esikleri ve bildirimler (ntfy, Telegram, genel webhook)."""
+"""NextLoom - uyari esikleri ve bildirimler (ntfy, Telegram, Discord, Slack, Gotify, e-posta, genel webhook)."""
 import asyncio
 import datetime as dt
 import ipaddress
 import json
 import re
+import smtplib
 import socket
+import ssl
 import time
+from email.message import EmailMessage
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -22,7 +25,10 @@ RANGES = {
     "disk_warn": (50, 99), "disk_bad": (51, 100), "temp_warn": (40, 110), "temp_bad": (41, 120), "mem_warn": (50, 100),
     "bb_cpu_on": (50, 99), "bb_io_on": (15, 95), "bb_mem_avail_on": (2, 40), "bb_start_after": (30, 600), "bb_keep_days": (7, 90),
 }
-KINDS = ("", "ntfy", "telegram", "webhook")
+KINDS = ("", "ntfy", "telegram", "discord", "slack", "gotify", "email", "webhook")
+HOOK_HOSTS = {"discord": ("discord.com", "discordapp.com"), "slack": ("hooks.slack.com",)}
+EMAIL_RE = re.compile(r"^[^@\s,;<>]{1,64}@[A-Za-z0-9.-]{1,190}\.[A-Za-z]{2,}$")
+HOST_RE = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
 COOLDOWN = 6 * 3600
 _HHMM_RE = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 
@@ -59,6 +65,53 @@ def _safe_url(url: str) -> bool:
         return True
     except (OSError, ValueError):
         return False
+
+
+def hook_ok(kind: str, url: str) -> bool:
+    """Discord/Slack adresi yalnizca kendi alan adlarina, https ile gidebilir."""
+    try:
+        u = urlparse(url)
+    except ValueError:
+        return False
+    return u.scheme == "https" and not u.username and (u.hostname or "") in HOOK_HOSTS[kind] and len(u.path) > 10
+
+
+def email_cfg_error(n: dict) -> str | None:
+    if not HOST_RE.match(n.get("smtp_host", "")):
+        return "SMTP sunucusu geçersiz."
+    if not 1 <= int(n.get("smtp_port") or 0) <= 65535:
+        return "SMTP portu 1-65535 arasında olmalı."
+    if n.get("smtp_tls") not in ("ssl", "starttls"):
+        return "Bağlantı türü SSL ya da STARTTLS olmalı."
+    for k in ("mail_from", "mail_to"):
+        if not EMAIL_RE.match(n.get(k, "")):
+            return "Gönderen ve alıcı geçerli e-posta adresi olmalı."
+    return None
+
+
+def send_email(n: dict, title: str, text: str) -> tuple[bool, str]:
+    """Esitlemeli SMTP gonderimi (executor'da calisir). Sertifika her zaman dogrulanir."""
+    msg = EmailMessage()
+    msg["Subject"] = title[:200]
+    msg["From"] = n["mail_from"]
+    msg["To"] = n["mail_to"]
+    msg.set_content(text)
+    ctx = ssl.create_default_context()
+    try:
+        if n.get("smtp_tls") == "ssl":
+            srv = smtplib.SMTP_SSL(n["smtp_host"], int(n["smtp_port"]), timeout=15, context=ctx)
+        else:
+            srv = smtplib.SMTP(n["smtp_host"], int(n["smtp_port"]), timeout=15)
+            srv.starttls(context=ctx)
+        with srv:
+            if n.get("smtp_user"):
+                srv.login(n["smtp_user"], n.get("smtp_pass", ""))
+            srv.send_message(msg)
+        return True, "gönderildi"
+    except smtplib.SMTPAuthenticationError:
+        return False, "SMTP kullanıcı adı/parola kabul edilmedi"
+    except (OSError, smtplib.SMTPException) as e:
+        return False, type(e).__name__
 
 
 def _lan_target(url: str) -> bool:
@@ -99,8 +152,12 @@ def register(app, core):
         kind = cfg.get("kind", "")
         if not kind:
             return False, "Bildirim kanalı seçilmedi."
+        if kind == "email":
+            if email_cfg_error(cfg):
+                return False, "E-posta ayarı eksik."
+            return await asyncio.get_running_loop().run_in_executor(None, send_email, cfg, title, text)
         try:
-            lan = kind in ("ntfy", "webhook") and _lan_target(cfg.get("url", ""))
+            lan = kind in ("ntfy", "webhook", "gotify") and _lan_target(cfg.get("url", ""))
             async with ClientSession(timeout=ClientTimeout(total=10), connector=TCPConnector(ssl=False) if lan else None) as s:
                 if kind == "ntfy":
                     if not _safe_url(cfg.get("url", "")):
@@ -112,6 +169,18 @@ def register(app, core):
                     if not tok or not chat:
                         return False, "Token ve sohbet kimliği gerekli."
                     async with s.post(f"https://api.telegram.org/bot{tok}/sendMessage", json={"chat_id": chat, "text": f"{title}\n{text}"}) as resp:
+                        return resp.status < 300, f"HTTP {resp.status}"
+                if kind in HOOK_HOSTS:
+                    if not hook_ok(kind, cfg.get("url", "")):
+                        return False, "Adres geçersiz."
+                    body = {"content": f"**{title}**\n{text}"[:1900]} if kind == "discord" else {"text": f"*{title}*\n{text}"}
+                    async with s.post(cfg["url"], json=body) as resp:
+                        return resp.status < 300, f"HTTP {resp.status}"
+                if kind == "gotify":
+                    if not _safe_url(cfg.get("url", "")) or not cfg.get("gotify_token"):
+                        return False, "Gotify adresi ve uygulama anahtarı gerekli."
+                    async with s.post(cfg["url"].rstrip("/") + "/message", json={"title": title, "message": text, "priority": 5},
+                                      headers={"X-Gotify-Key": cfg["gotify_token"]}) as resp:
                         return resp.status < 300, f"HTTP {resp.status}"
                 if kind == "webhook":
                     if not _safe_url(cfg.get("url", "")):
@@ -164,6 +233,10 @@ def register(app, core):
             "url": n.get("url", ""),
             "chat": n.get("chat", ""),
             "token_set": bool(n.get("token")),
+            "gotify_token_set": bool(n.get("gotify_token")),
+            "smtp_host": n.get("smtp_host", ""), "smtp_port": int(n.get("smtp_port") or 587), "smtp_tls": n.get("smtp_tls", "starttls"),
+            "smtp_user": n.get("smtp_user", ""), "smtp_pass_set": bool(n.get("smtp_pass")),
+            "mail_from": n.get("mail_from", ""), "mail_to": n.get("mail_to", ""),
             "bot_enabled": bool(n.get("bot_enabled", False)),
             "quiet_enabled": bool(n.get("quiet_enabled", False)),
             "quiet_start": n.get("quiet_start", "23:00"),
@@ -217,9 +290,30 @@ def register(app, core):
             "weekly_enabled": bool(b.get("weekly_enabled", False)),
             "weekly_day": wday,
             "weekly_hour": whour,
+            "gotify_token": str(b.get("gotify_token", "")).strip()[:200] or old.get("gotify_token", ""),
+            "smtp_host": str(b.get("smtp_host", "")).strip()[:253],
+            "smtp_tls": str(b.get("smtp_tls", "starttls")),
+            "smtp_user": str(b.get("smtp_user", "")).strip()[:200],
+            "smtp_pass": str(b.get("smtp_pass", ""))[:200] or old.get("smtp_pass", ""),
+            "mail_from": str(b.get("mail_from", "")).strip()[:254],
+            "mail_to": str(b.get("mail_to", "")).strip()[:254],
         }
-        if kind in ("ntfy", "webhook") and not _safe_url(n["url"]):
+        try:
+            n["smtp_port"] = int(b.get("smtp_port") or 587)
+        except (TypeError, ValueError):
+            return F.bad("SMTP portu sayı olmalı.")
+        if any(c in n[k] for k in ("smtp_host", "smtp_user", "mail_from", "mail_to") for c in "\r\n"):
+            return F.bad("Alanlarda satır sonu olamaz.")
+        if kind in ("ntfy", "webhook", "gotify") and not _safe_url(n["url"]):
             return F.bad("Adres http(s):// ile başlamalı ve geçerli olmalı.")
+        if kind in HOOK_HOSTS and not hook_ok(kind, n["url"]):
+            return F.bad("Discord adresi https://discord.com/api/webhooks/..., Slack adresi https://hooks.slack.com/... olmalı.")
+        if kind == "gotify" and not n["gotify_token"]:
+            return F.bad("Gotify uygulama anahtarı gerekli.")
+        if kind == "email":
+            err = email_cfg_error(n)
+            if err:
+                return F.bad(err)
         d["thresholds"], d["notify"] = th, n
         save(d)
         core.audit(request, "ayar.bildirim", kind or "kapalı")

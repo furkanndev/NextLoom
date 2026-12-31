@@ -78,6 +78,18 @@ canvas { width: 100%; height: 170px; display: block; }
 .svc .res { font-size: 12px; color: var(--muted); display: flex; gap: 14px; min-height: 18px; flex-wrap: wrap; }
 .svc .res .svc-port { margin-left: auto; font-variant-numeric: tabular-nums; }
 .svc .res .svc-ver { font-variant-numeric: tabular-nums; }
+/* canli bilgi (widget): renk temadan gelir, butun gorunum stillerinde ayni yapi */
+.svc .svc-wg { display: flex; flex-wrap: wrap; gap: 6px; min-height: 0; }
+.svc .svc-wg[hidden] { display: none; }
+.svc .wg-it { display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); font-size: 12px; }
+.svc .wg-it b { font-variant-numeric: tabular-nums; font-weight: 600; }
+.svc .wg-it small { color: var(--muted); font-size: 11px; }
+.svc .wg-add, .svc .wg-err { font: inherit; font-size: 12px; padding: 2px 8px; border-radius: 8px; cursor: pointer; background: transparent; }
+.svc .wg-add { color: var(--muted); border: 1px dashed var(--line-strong, var(--line)); }
+.svc .wg-add:hover { color: var(--text); }
+.svc .wg-err { color: var(--muted); border: 1px solid var(--line); }
+.svc .wg-err::before { content: "!"; display: inline-block; width: 14px; height: 14px; margin-right: 5px; border-radius: 50%; background: var(--warn, #d97706); color: #fff; font-size: 10px; line-height: 14px; text-align: center; font-weight: 700; }
+label.chk { display: flex; align-items: center; gap: 6px; margin: 8px 0; font-size: 13px; }
 .svc .acts { display: flex; gap: 6px; flex-wrap: wrap; }
 .svc.removed { border-style: dashed; align-content: start; } .svc.removed .svc-top, .svc.removed p { opacity: .65; } .svc.removed p { margin: 0; }
 .warnbox { margin: 0; padding: 9px 12px; border-radius: 8px; border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
@@ -170,3 +182,6 @@ ul.f-conf { margin: 6px 0; padding-left: 20px; overflow-wrap: anywhere; }
 .scan-list td { white-space: nowrap; }
 .dom-rows { display: grid; gap: 8px; max-height: 46vh; overflow: auto; margin: 10px 0; }
 .dom-rows > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 10px; align-items: center; }
+.svc .wg-trend { padding: 2px 6px; align-items: center; }
+.svc .wg-spark { width: 64px; height: 18px; display: block; }
+.svc .wg-spark polyline { fill: none; stroke: var(--accent); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }

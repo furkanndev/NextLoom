@@ -34,6 +34,7 @@ async function api(path, opts = {}) {
   banner(null);
   // 401 iki anlama gelir: oturum dustu ({"error":"auth"}) ya da islem parolasi yanlis. Yalnizca ilki giris ekranina atar.
   if (r.status === 401 && path !== "/api/login" && (await r.clone().json().catch(() => ({}))).error === "auth") { showLogin(); throw new Error("auth"); }
+  if (r.status === 403 && window.ROLE === "viewer" && (o.method || "GET") !== "GET") { const j = await r.clone().json().catch(() => ({})); if (j.error === "readonly") toast(j.message); }
   return r;
 }
 function banner(msg) { const b = $("#banner"); b.hidden = !msg; if (msg) b.textContent = msg; }
@@ -80,8 +81,21 @@ async function boot() {
   const lv = $("#loginVer");
   if (lv && r.version) { lv.textContent = "NextLoom v" + r.version + (r.build ? " build " + r.build : ""); lv.hidden = false; }
   if (!r.configured) { showLogin("Panel parolası henüz belirlenmedi. Sunucuda 'set-password' komutunu çalıştırın."); return; }
-  if (!r.authenticated) { showLogin(); return; }
+  window.DEMO = !!r.demo;
+  if (!r.authenticated) { showLogin(r.demo ? "Demo panel: salt okunurdur ve servis verileri sahtedir. Parolayı paneli paylaşan kişiden alın." : undefined); return; }
+  setRole(r.role);
   enter();
+}
+/* Salt okunur oturum: yalnizca durum sayfalari gorunur, islem dugmeleri gizlenir (sunucu da reddeder). */
+const VIEWER_VIEWS = ["overview", "monitors", "network", "system", "security", "servers", "services", "updates", "help"];
+function setRole(role) {
+  window.ROLE = role || "owner";
+  document.body.classList.toggle("ro", window.ROLE === "viewer");
+  const b = $("#roBanner");
+  if (b) {
+    b.hidden = window.ROLE !== "viewer";
+    b.textContent = tr(window.DEMO ? "Demo: salt okunur panel, servis verileri sahte." : "Salt okunur oturum: durumu görebilirsiniz, değişiklik yapamazsınız.");
+  }
 }
 $("#loginForm").addEventListener("submit", async (e) => {
   e.preventDefault(); $("#loginErr").textContent = "";
@@ -105,6 +119,7 @@ $("#loginForm").addEventListener("submit", async (e) => {
     return;
   }
   loginChallenge = "";
+  setRole(j.role);
   $("#pw").value = "";
   if ($("#totpCode")) $("#totpCode").value = "";
   enter();
@@ -159,7 +174,10 @@ const PRIMARY = ["overview", "services", "terminal", "files"];
 let SERVER = { caps: { docker: true, caddy: true, samba: true, apt: true, ufw: true, xrdp: true, desktop: true } };
 const NEEDS = { apps: (c) => c.docker && c.caddy, services: (c) => c.docker, screen: (c) => c.desktop, updates: (c) => c.apt };
 let NAV = NAV_ALL;
-function filterNav() { NAV = NAV_ALL.map((g) => ({ ...g, items: g.items.filter(([id]) => !NEEDS[id] || NEEDS[id](SERVER.caps)) })); }
+function filterNav() {
+  const ro = window.ROLE === "viewer";
+  NAV = NAV_ALL.map((g) => ({ ...g, items: g.items.filter(([id]) => (!NEEDS[id] || NEEDS[id](SERVER.caps)) && (!ro || VIEWER_VIEWS.includes(id))) })).filter((g) => g.items.length);
+}
 const views = NAV_ALL.flatMap((g) => g.items.map((i) => i[0]));
 const PAGES = {};   // pages.js ve help.js sayfalari buraya kaydeder
 function navLink(id, label, withText = true) { return h("a", { href: "#" + id, "data-view": id }, iconSvg(id), withText ? h("span", {}, label) : null); }
@@ -174,7 +192,8 @@ $("#moreSheet").addEventListener("click", () => { $("#moreSheet").hidden = true;
 let cur = null, timers = [];
 function stopAll() { timers.forEach(clearInterval); timers = []; if (typeof hideChartTip === "function") hideChartTip(); }
 function route() {
-  const v = views.includes(location.hash.slice(1)) ? location.hash.slice(1) : (views.includes(prefs.start) ? prefs.start : "overview");
+  const ok = (x) => views.includes(x) && (window.ROLE !== "viewer" || VIEWER_VIEWS.includes(x));
+  const v = ok(location.hash.slice(1)) ? location.hash.slice(1) : (ok(prefs.start) ? prefs.start : "overview");
   if (v === cur) return; cur = v; stopAll(); if (window.cardOrder) cardOrder.edit(false);
   views.forEach((x) => { $("#v-" + x).hidden = x !== v; });
   document.querySelectorAll("#nav a, #bar a, #moreList a").forEach((a) => a.classList.toggle("active", a.dataset.view === v));
@@ -196,6 +215,7 @@ function showVersion() {
 async function enter() {
   const i = await api("/api/info").then((r) => r.json()).catch(() => null);
   if (i) { SERVER = i; $("#host").textContent = i.hostname; document.title = i.hostname + " - NextLoom"; showVersion(); }
+  if (window.DEMO && SERVER.caps) SERVER.caps.docker = true;   // demo: sahte servisler, makinede Docker olmasa da gorunur
   filterNav(); buildNav();
   $("#login").hidden = true; $("#app").hidden = false; cur = null; route();
 }
@@ -439,6 +459,7 @@ async function loadServices() {
   await cardOrder.apply($("#svcGrid"));
   applySvcFilter();
   markSeen($("#svcGrid"));
+  if (window.wgTick) wgTick();
 }
 /* Tumu / acik / kapali suzgeci dugmeleri (Servisler ve Uygulamalar ortak) */
 function filterChips(items, current, onPick) {
@@ -500,6 +521,7 @@ function svcCard(x, i) {
     h("div", { class: "res" }, on && x.cpu ? [h("span", {}, "CPU " + x.cpu), h("span", {}, "RAM " + (x.mem || "-")), x.net_io ? h("span", {}, tr("Ağ") + " " + x.net_io) : null] : h("span", {}, x.status),
       x.version ? h("span", { class: "svc-ver", title: x.image || "Sürüm" }, x.version) : null,
       x.port ? h("span", { class: "svc-port" }, x.domain ? h("a", { href: "https://" + x.domain, target: "_blank", rel: "noopener", title: "Port " + x.port }, x.domain) : "Port " + x.port) : null),
+    window.wgRow ? wgRow(x) : null,
     h("div", { class: "acts" },
       url && on ? h("a", { class: "btn small primary", href: url, target: "_blank", rel: "noopener" }, "Aç") : null,
       on ? act("restart", "Yeniden başlat") : act("start", "Başlat", "primary"),

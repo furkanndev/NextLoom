@@ -124,6 +124,41 @@ def check_password(password: str) -> bool:
     return hmac.compare_digest(_hash(password, salt), want)
 
 
+def _viewer_file() -> Path:
+    return DATA / "viewer.json"
+
+
+def viewer_configured() -> bool:
+    return _viewer_file().exists()
+
+
+def check_viewer(password: str) -> bool:
+    """Salt okunur kullanicinin parolasi (ayri dosya, ayni scrypt). Bu parolayla acilan oturum hicbir islem yapamaz."""
+    try:
+        rec = json.loads(_viewer_file().read_text())
+        salt = bytes.fromhex(rec["salt"])
+        want = bytes.fromhex(rec["hash"])
+    except Exception:
+        return False
+    return hmac.compare_digest(_hash(password, salt), want)
+
+
+def set_viewer_password(password: str | None) -> None:
+    """None: salt okunur kullaniciyi kaldirir. Her durumda acik izleyici oturumlari kapanir."""
+    if password is None:
+        _viewer_file().unlink(missing_ok=True)
+    else:
+        DATA.mkdir(parents=True, exist_ok=True)
+        salt = secrets.token_bytes(16)
+        tmp = _viewer_file().with_suffix(".tmp")
+        tmp.write_text(json.dumps({"salt": salt.hex(), "hash": _hash(password, salt).hex()}))
+        os.chmod(tmp, 0o600)
+        tmp.replace(_viewer_file())
+    for tok in [t for t, m in SESSION_META.items() if m.get("role") == "viewer"]:
+        SESSIONS.pop(tok, None)
+        SESSION_META.pop(tok, None)
+
+
 def set_password_cli(from_stdin: bool = False) -> None:
     DATA.mkdir(parents=True, exist_ok=True)
     os.chmod(DATA, 0o700)
@@ -187,6 +222,36 @@ def session_ok(request: web.Request) -> bool:
     return True
 
 
+def session_role(request: web.Request) -> str:
+    """'owner' (panel parolasi) ya da 'viewer' (salt okunur). Oturum yoksa bos."""
+    tok = request.cookies.get("hl_session") or ""
+    if tok not in SESSIONS:
+        return ""
+    return (SESSION_META.get(tok) or {}).get("role", "owner")
+
+
+# Salt okunur oturumun okuyabildigi uclar. Liste disindaki her sey (dosyalar, kayitlar, ayarlar, terminal,
+# konteyner ortam degiskenleri, gunlukler) kapali: bunlarda parola ya da kisisel veri bulunabilir.
+VIEWER_GET = ("/api/me", "/api/ping", "/api/metrics", "/api/info", "/api/services", "/api/alerts", "/api/widgets",
+              "/api/monitors", "/api/servers", "/api/status-summary", "/api/system/hardware", "/api/system/cpu-live",
+              "/api/system/mem-live", "/api/system/sensors", "/api/system/disk-usage", "/api/system/smart/status",
+              "/api/network", "/api/network/link", "/api/network/speed", "/api/disks", "/api/energy", "/api/cardorder",
+              "/api/svcorder", "/api/updates", "/api/svcupdates", "/api/secupdates", "/api/blackbox/", "/api/docker/df",
+              "/api/power/hw", "/api/catalog", "/api/status-page", "/api/domains", "/api/docker/volumes")
+VIEWER_GET_DENY = ("/api/widgets/", "/api/servers/my-token", "/api/status-page/settings")
+
+
+def viewer_allowed(request: web.Request) -> bool:
+    p = request.path
+    if request.method == "POST" and p == "/api/logout":
+        return True
+    if request.method not in ("GET", "HEAD") or p.startswith("/ws/"):
+        return False
+    def hit(rules):   # "/" ile biten kural onek, digerleri tam eslesme
+        return any(p.startswith(x) if x.endswith("/") else p == x for x in rules)
+    return hit(VIEWER_GET) and not hit(VIEWER_GET_DENY)
+
+
 def same_origin(request: web.Request) -> bool:
     origin = request.headers.get("Origin")
     if not origin:
@@ -195,7 +260,7 @@ def same_origin(request: web.Request) -> bool:
 
 
 PUBLIC = {"/api/ping", "/api/login", "/api/me", "/api/status-summary",
-          "/api/export/prometheus", "/api/export/json", "/api/status-page"}   # disa aktarma: kendi anahtarini dogrular (export.py)
+          "/api/export/prometheus", "/api/export/json", "/api/status-page", "/api/mcp"}   # disa aktarma: kendi anahtarini dogrular (export.py)
 TOTP_CHALLENGES: dict[str, tuple[str, float]] = {}
 
 
@@ -203,10 +268,13 @@ TOTP_CHALLENGES: dict[str, tuple[str, float]] = {}
 async def guard(request: web.Request, handler):
     path = request.path
     api = path.startswith("/api/") or path.startswith("/ws/")
-    if api and not same_origin(request):
+    # MCP istemcileri cerez degil Bearer anahtari kullanir ve Origin gondermez; Origin gelirse yine denetlenir.
+    if api and not same_origin(request) and not (path == "/api/mcp" and "Origin" not in request.headers):
         return web.json_response({"error": "origin"}, status=403)
     if api and path not in PUBLIC and not session_ok(request):
         return web.json_response({"error": "auth"}, status=401)
+    if api and path not in PUBLIC and session_role(request) == "viewer" and not viewer_allowed(request):
+        return web.json_response({"error": "readonly", "message": "Salt okunur oturum: bu işlem için panel parolasıyla girin."}, status=403)
     resp = await handler(request)
     resp.headers.setdefault("X-Content-Type-Options", "nosniff")
     resp.headers.setdefault("Referrer-Policy", "no-referrer")
@@ -231,7 +299,13 @@ async def api_ping(request):
 
 async def api_me(request):
     # surum ve derleme numarasi giris ekraninda gosterilir; oturum gerekmez
-    return web.json_response({"authenticated": session_ok(request), "configured": auth_configured(), "version": VERSION, "build": BUILD})
+    ok = session_ok(request)
+    out = {"authenticated": ok, "configured": auth_configured(), "version": VERSION, "build": BUILD}
+    if ok:
+        out["role"] = session_role(request)
+    if getattr(sys.modules[__name__], "DEMO", False):
+        out["demo"] = True   # giris ekrani demo oldugunu soyler
+    return web.json_response(out)
 
 
 async def api_login(request):
@@ -272,6 +346,10 @@ async def api_login(request):
             audit(request, "giris.kurtarma_kodu")
     else:
         ok = await asyncio.get_running_loop().run_in_executor(None, check_password, pw)
+        if not ok and pw and viewer_configured() and await asyncio.get_running_loop().run_in_executor(None, check_viewer, pw):
+            FAILS.pop(ip, None)
+            audit(request, "giris.izleyici")
+            return _start_session(request, ip, "viewer")
         if not ok:
             cnt += 1
             FAILS[ip] = (cnt, time.time() + (300 if cnt >= 5 else 0))
@@ -295,18 +373,23 @@ async def api_login(request):
 
     FAILS.pop(ip, None)
     audit(request, "giris.basarili")
+    return _start_session(request, ip, "owner")
+
+
+def _start_session(request, ip: str, role: str):
+    core_mod = sys.modules[__name__]
     tok = secrets.token_urlsafe(32)
     SESSIONS[tok] = time.time() + SESSION_TTL
     now = int(time.time())
     ua = request.headers.get("User-Agent", "")[:300]
-    SESSION_META[tok] = {"ip": ip, "ua": ua, "t": now, "seen": now}
+    SESSION_META[tok] = {"ip": ip, "ua": ua, "t": now, "seen": now, "role": role}
     for old in [k for k, e in SESSIONS.items() if e < time.time()]:   # suresi dolanlari temizle
         SESSIONS.pop(old, None)
     for k in [k for k in SESSION_META if k not in SESSIONS]:
         SESSION_META.pop(k, None)
     if hasattr(core_mod, "notify_panel_login"):
         asyncio.create_task(core_mod.notify_panel_login(ip, ua[:80]))
-    resp = web.json_response({"ok": True})
+    resp = web.json_response({"ok": True, "role": role})
     resp.set_cookie("hl_session", tok, max_age=SESSION_TTL, httponly=True, secure=True, samesite="Strict", path="/")
     return resp
 
@@ -1108,6 +1191,16 @@ def make_app():
     import statuspage
     import energy
     import imgscan
+    import widgets
+    import access
+    import confver
+    import drdoc
+    import mcp
+    import homepage_import
+    import demo
+    if demo.enabled():
+        demo.apply(sys.modules[__name__])
+        demo.register(app, sys.modules[__name__])   # widgets'tan once: ilk rota kazanir
     features.register(app, sys.modules[__name__])
     backups_ext.register(app, sys.modules[__name__])
     catalog.register(app, sys.modules[__name__])
@@ -1139,6 +1232,12 @@ def make_app():
     statuspage.register(app, sys.modules[__name__])
     energy.register(app, sys.modules[__name__])
     imgscan.register(app, sys.modules[__name__])
+    widgets.register(app, sys.modules[__name__])
+    access.register(app, sys.modules[__name__])
+    confver.register(app, sys.modules[__name__])
+    drdoc.register(app, sys.modules[__name__])
+    mcp.register(app, sys.modules[__name__])
+    homepage_import.register(app, sys.modules[__name__])
     r.add_get("/", index)
     r.add_static("/", WEB, follow_symlinks=False)
     app.cleanup_ctx.append(sampler)

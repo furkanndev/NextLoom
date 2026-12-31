@@ -310,6 +310,9 @@ def register(app, core):
         err = valid_new_password(b.get("new", ""), 10)
         if err:
             return bad(err)
+        if hasattr(core, "check_viewer") and core.viewer_configured() and \
+                await asyncio.get_running_loop().run_in_executor(None, core.check_viewer, b["new"]):
+            return bad("Panel parolası salt okunur kullanıcının parolasıyla aynı olamaz.")
         salt = secrets.token_bytes(16)
         core.DATA.mkdir(parents=True, exist_ok=True)
         tmp = core.DATA / "auth.json.tmp"
@@ -444,29 +447,49 @@ def register(app, core):
 
     # ------------------------------------------------------------ olay gunlugu
     async def api_audit(request):
+        """Olay gunlugu. q: ayrinti/islem/IP icinde arama, cat: islem onegi (servis, yedek ...),
+        since: bu zamandan (unix sn) sonrasi. Aramada arsivlenmis audit.log.1 de okunur."""
+        q = request.query
         try:
-            lim = max(10, min(1000, int(request.query.get("limit", "200"))))
+            lim = max(10, min(1000, int(q.get("limit", "200"))))
+            since = int(q.get("since", "0") or 0)
         except ValueError:
-            lim = 200
-        f = core.DATA / "audit.log"
+            lim, since = 200, 0
+        needle = q.get("q", "").strip().casefold()[:80]
+        cat = q.get("cat", "").strip()[:30]
+        filtered = bool(needle or cat or since)
+        lines = []
+        for f in ((core.DATA / "audit.log.1", core.DATA / "audit.log") if filtered else (core.DATA / "audit.log",)):
+            if f.exists():
+                lines += f.read_text(errors="replace").splitlines()
         rows = []
-        if f.exists():
-            for ln in f.read_text(errors="replace").splitlines()[-lim:]:
-                try:
-                    row = json.loads(ln)
-                except ValueError:
-                    continue
-                ua = row.pop("ua", "")
-                row["device"] = device_name(ua) if ua else ""
-                dev = row["device"]
-                where = (dev + " cihazından, " if dev else "") + f"{row.get('ip', '?')} adresinden"
-                act = row.get("action", "")
-                if act == "giris.basarili" and not row.get("detail"):
-                    row["detail"] = f"Panele {where} giriş yapıldı"
-                elif act == "giris.basarisiz":
-                    row["detail"] = f"Panele {where} hatalı parola denendi ({row.get('detail', '')})".replace(" ()", "")
-                rows.append(row)
-        return web.json_response(rows[::-1])
+        for ln in reversed(lines):
+            if len(rows) >= lim:
+                break
+            try:
+                row = json.loads(ln)
+            except ValueError:
+                continue
+            if since and row.get("t", 0) < since:
+                continue
+            act = str(row.get("action", ""))
+            if cat and act.split(".")[0] != cat:
+                continue
+            if needle and needle not in " ".join((act, str(row.get("detail", "")), str(row.get("ip", "")))).casefold():
+                continue
+            ua = row.pop("ua", "")
+            row["device"] = device_name(ua) if ua else ""
+            dev = row["device"]
+            where = (dev + " cihazından, " if dev else "") + f"{row.get('ip', '?')} adresinden"
+            act = row.get("action", "")
+            if act == "giris.basarili" and not row.get("detail"):
+                row["detail"] = f"Panele {where} giriş yapıldı"
+            elif act == "giris.basarisiz":
+                row["detail"] = f"Panele {where} hatalı parola denendi ({row.get('detail', '')})".replace(" ()", "")
+            elif act == "giris.izleyici":
+                row["detail"] = f"Salt okunur kullanıcı {where} giriş yaptı"
+            rows.append(row)
+        return web.json_response(rows)
 
     r.add_get("/api/audit", api_audit)
 
@@ -1139,59 +1162,63 @@ def register(app, core):
         out = []
         th = core.thresholds() if hasattr(core, "thresholds") else {"disk_warn": 80, "disk_bad": 90, "temp_warn": 75, "temp_bad": 85, "mem_warn": 92}
 
-        def add(level, title, detail, view=None):
-            out.append({"level": level, "title": title, "detail": detail, "view": view})
+        import fixes
+
+        def add(level, title, detail, view=None, fix=None):
+            st = fixes.steps(fix)
+            out.append({"level": level, "title": title, "detail": detail, "view": view,
+                        "fix": [{"tr": a, "en": b} for a, b in st] if st else None})
 
         if m:
             dp = 100 * m["disk_used"] / m["disk_total"] if m["disk_total"] else 0
             if dp > th["disk_bad"]:
-                add("bad", "Disk dolmak üzere", f"%{dp:.0f} dolu", "services")
+                add("bad", "Disk dolmak üzere", f"%{dp:.0f} dolu", "services", "disk")
             elif dp > th["disk_warn"]:
-                add("warn", "Disk doluluğu yüksek", f"%{dp:.0f} dolu", "services")
+                add("warn", "Disk doluluğu yüksek", f"%{dp:.0f} dolu", "services", "disk")
             if m.get("temp") and m["temp"] > th["temp_bad"]:
-                add("bad", "Sıcaklık çok yüksek", f"{m['temp']:.0f} °C")
+                add("bad", "Sıcaklık çok yüksek", f"{m['temp']:.0f} °C", None, "temp")
             elif m.get("temp") and m["temp"] > th["temp_warn"]:
-                add("warn", "Sıcaklık yüksek", f"{m['temp']:.0f} °C")
+                add("warn", "Sıcaklık yüksek", f"{m['temp']:.0f} °C", None, "temp")
             if m["swap_total"] and 100 * m["swap_used"] / m["swap_total"] > 70:
-                add("warn", "Swap yoğun kullanılıyor", f"{m['swap_used']} / {m['swap_total']} MB (bellek yetersiz olabilir)")
+                add("warn", "Swap yoğun kullanılıyor", f"{m['swap_used']} / {m['swap_total']} MB (bellek yetersiz olabilir)", None, "swap")
             if 100 * m["mem_used"] / m["mem_total"] > th["mem_warn"]:
-                add("warn", "Bellek neredeyse dolu", f"{m['mem_used']} / {m['mem_total']} MB")
+                add("warn", "Bellek neredeyse dolu", f"{m['mem_used']} / {m['mem_total']} MB", None, "mem")
         ps, _ = await core.docker_state()
         by = {c.get("Names"): c.get("State") for c in ps}
         for n in CRITICAL:
             if n in by and by.get(n) != "running":   # bu sunucuda hic kurulmamis servis icin uyari verilmez
-                add("bad", f"{core.SERVICES[n]['label']} çalışmıyor", core.SERVICES[n]["critical"] or "", "services")
+                add("bad", f"{core.SERVICES[n]['label']} çalışmıyor", core.SERVICES[n]["critical"] or "", "services", "service_down")
         import svcmanage
         if "vaultwarden" in by and svcmanage.signups_open():
-            add("warn", "Vaultwarden üyeliği açık", "Ağınızdaki herkes hesap açabilir. Kendi hesabınızı açtıktan sonra kartından üyeliği kapatın.", "services")
+            add("warn", "Vaultwarden üyeliği açık", "Ağınızdaki herkes hesap açabilir. Kendi hesabınızı açtıktan sonra kartından üyeliği kapatın.", "services", "vaultwarden_signups")
         mons = getattr(core, "MONITORS", None)
         if mons:
             for m in mons.down():
-                add("bad", f"İzleme: {m['name']} yanıt vermiyor", f"{m['type']} {m['target']}", "monitors")
+                add("bad", f"İzleme: {m['name']} yanıt vermiyor", f"{m['type']} {m['target']}", "monitors", "monitor_down")
         bl = list_backups()
         if not bl:
-            add("warn", "Hiç yedek alınmamış", "Yedekler sayfasından ilk yedeği alın.", "backups")
+            add("warn", "Hiç yedek alınmamış", "Yedekler sayfasından ilk yedeği alın.", "backups", "no_backup")
         elif time.time() - bl[0]["mtime"] > 7 * 86400:
-            add("warn", "Son yedek eski", f"{int((time.time() - bl[0]['mtime']) / 86400)} gün önce", "backups")
+            add("warn", "Son yedek eski", f"{int((time.time() - bl[0]['mtime']) / 86400)} gün önce", "backups", "old_backup")
         if last and not last.get("ok"):
-            add("warn", "Son yedek başarısız", last.get("error") or "", "backups")
+            add("warn", "Son yedek başarısız", last.get("error") or "", "backups", "backup_failed")
         elif last.get("warnings"):
-            add("warn", "Son yedek uyarıları", "; ".join(last["warnings"])[:300], "backups")
+            add("warn", "Son yedek uyarıları", "; ".join(last["warnings"])[:300], "backups", "backup_warnings")
         sync_st = getattr(core, "backup_sync_state", {})
         if (settings(core).get("backup_remote") or {}).get("mode") and sync_st.get("state") == "error":
-            add("warn", "Uzak yedek eşitlemesi başarısız", sync_st.get("error") or "", "backups")
+            add("warn", "Uzak yedek eşitlemesi başarısız", sync_st.get("error") or "", "backups", "remote_backup")
         sd = sec_cache["data"]
         if sd:
             if sd["security_updates"]:
-                add("warn", "Güvenlik güncellemeleri bekliyor", f"{sd['security_updates']} güvenlik, toplam {sd['updates']} güncelleme", "security")
+                add("warn", "Güvenlik güncellemeleri bekliyor", f"{sd['security_updates']} güvenlik, toplam {sd['updates']} güncelleme", "security", "security_updates")
             if sd["reboot_required"]:
-                add("warn", "Yeniden başlatma gerekiyor", "Güncellemeler için sunucu yeniden başlatılmalı", "security")
+                add("warn", "Yeniden başlatma gerekiyor", "Güncellemeler için sunucu yeniden başlatılmalı", "security", "reboot")
         fc_fn = getattr(core, "disk_forecast", None)
         if fc_fn:
             fc = fc_fn()
             if fc and fc.get("days_left") is not None and fc["days_left"] <= 14:
                 lvl = "bad" if fc["days_left"] <= 3 else "warn"
-                add(lvl, "Disk yakında dolabilir", f"Bu hızla yaklaşık {fc['days_left']} gün sonra dolacak", "system")
+                add(lvl, "Disk yakında dolabilir", f"Bu hızla yaklaşık {fc['days_left']} gün sonra dolacak", "system", "disk_forecast")
         return out
 
     async def alerts_get(request):

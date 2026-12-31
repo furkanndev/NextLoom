@@ -1,0 +1,98 @@
+"use strict";
+/* Yardim: canli bilgi (widget), salt okunur kullanici, ayar surumleri, felaket kurtarma belgesi, MCP, demo modu,
+   Homepage'den ice aktarma, bildirim kanallari. Turkce/Ingilizce yan yana: T(tr, en). */
+(() => {
+  if (typeof GUIDES === "undefined") return;
+  const add = (g) => { const i = GUIDES.findIndex((x) => x.id === g.id); if (i < 0) GUIDES.push(g); else GUIDES[i] = g; };
+
+  add({ id: "canli-bilgi", group: "easy", title: T("Servis kartlarında canlı bilgi", "Live info on service cards"),
+    tags: "widget canli bilgi sayi kart api anahtari adguard jellyfin qbittorrent syncthing immich paperless navidrome gitea linkding mealie audiobookshelf grocy live info",
+    blocks: [
+      P(T("Bazı uygulamaların kartında, uygulamanın kendisinden okunan birkaç sayı görünür: AdGuard'da engellenen sorgular, Jellyfin'de film ve dizi sayısı, qBittorrent'te indirme hızı gibi. Yanındaki küçük çizgi, ilk sayının son ölçümlerdeki eğilimidir.",
+        "Some app cards show a few numbers read from the app itself: blocked queries in AdGuard, movies and series in Jellyfin, download speed in qBittorrent and so on. The small line next to them is the trend of the first number over recent readings.")),
+      HH(T("Açmak", "Turning it on")),
+      S([T("Servisler sayfasında kartta '+ Canlı bilgi ekle'ye ya da kartın dişlisinden 'Canlı bilgi'ye basın.", "On Services press '+ Add live info' on the card, or 'Live info' in the card's gear menu."),
+        T("Pencerede yazan yerden uygulamanın API anahtarını (ya da kullanıcı adı ve parolasını) alıp yapıştırın.", "Copy the app's API key (or username and password) from the place the dialog names and paste it."),
+        T("Panel parolanızı girip kaydedin. Sayılar birkaç saniyede kartta görünür.", "Enter your panel password and save. The numbers appear on the card in a few seconds.")]),
+      L([T("Desteklenenler: AdGuard Home, Jellyfin, qBittorrent, Syncthing, Uptime Kuma, Immich, Paperless-ngx, Navidrome, Gitea, linkding, Changedetection, Mealie, Audiobookshelf, Grocy.",
+        "Supported: AdGuard Home, Jellyfin, qBittorrent, Syncthing, Uptime Kuma, Immich, Paperless-ngx, Navidrome, Gitea, linkding, Changedetection, Mealie, Audiobookshelf, Grocy."),
+        T("Panel yalnızca okur ve uygulamaya yalnızca sunucunun kendi içinden (127.0.0.1) gider.", "The panel only reads, and talks to the app only from inside the server (127.0.0.1)."),
+        T("Anahtarlar sunucuda, yalnızca sizin okuyabileceğiniz bir dosyada durur; tarayıcıya geri gönderilmez.", "Keys stay on the server in a file only you can read; they are never sent back to the browser.")]),
+      N(T("Kartta 'Giriş bilgisi kabul edilmedi' yazıyorsa panel o bilgiyle bir daha denemez (bazı uygulamalar tekrar eden hatalı girişte adresi engeller). Bilgiyi düzeltip kaydedince yeniden dener.",
+        "If the card says the credentials were not accepted, the panel does not try them again (some apps block an address after repeated failed logins). It tries again once you fix and save them.")),
+    ] });
+
+  add({ id: "salt-okunur", group: "easy", title: T("Salt okunur kullanıcı (aileye izleme izni)", "View-only user (letting family watch)"),
+    tags: "salt okunur izleyici aile arkadas ikinci parola misafir viewer read only guest family",
+    blocks: [
+      P(T("Panel parolasını vermeden birine sunucunun durumunu gösterebilirsiniz. Ayarlar > Salt okunur kullanıcı kartından ikinci bir parola belirleyin; bu parolayla giren kişi giriş ekranındaki aynı kutuya bu parolayı yazar.",
+        "You can show someone the server's status without giving them the panel password. Set a second password in Settings > View-only user; they type it into the same box on the login screen.")),
+      L([T("Görebildikleri: Genel Bakış, Çalışma Durumu, Ağ, Sistem, Güvenlik özeti, Sunucular, Servisler, Güncellemeler, Yardım.", "They see: Overview, Uptime, Network, System, the Security summary, Servers, Services, Updates, Help."),
+        T("Yapamadıkları: servis başlatma/durdurma, dosyalar, yedekler, terminal, uzak ekran, ayarlar, etkinlik kaydı, kayıtlar (log). Sunucu bu istekleri kendisi reddeder.", "They cannot: start/stop services, use files, backups, the terminal, remote screen, settings, the activity log or logs. The server itself refuses these requests.")]),
+      W(T("Bu girişte 2FA sorulmaz. Parolayı yalnızca güvendiğiniz kişilere verin; artık gerekmediğinde kartta 'Kaldır'a basın, açık oturumlar hemen kapanır.",
+        "This login does not ask for 2FA. Give the password only to people you trust; when it is no longer needed press 'Remove' on the card and open sessions close at once.")),
+    ] });
+
+  add({ id: "ayar-surumleri", group: "easy", title: T("Ayar sürümleri: eski ayara dönmek", "Settings versions: going back to an old setting"),
+    tags: "ayar surum gecmis geri al eski hali fark config version history rollback undo diff",
+    blocks: [
+      P(T("Panel, kendi ayar dosyalarını (bildirimler, izlemeler, alan adları, uygulamalar, paylaşımlar...) dakikada bir denetler. Bir dosya değiştiyse eski hali saklanır; her dosya için son 30 sürüm tutulur.",
+        "The panel checks its own settings files (notifications, monitors, domains, apps, shares...) every minute. When a file changed, the old state is kept; the last 30 versions of each file are stored.")),
+      S([T("Ayarlar > Ayar sürümleri kartında ilgili satırdaki 'Sürümler'e basın.", "In Settings > Settings versions press 'Versions' on the row you want."),
+        T("Bir tarih seçin: o sürümden şimdiye ne değiştiği görünür (- çıkarılan, + eklenen). Parola ve anahtarlar gizlenir.", "Pick a date: you see what changed from that version until now (- removed, + added). Passwords and keys are hidden."),
+        T("'Bu sürüme dön' ve panel parolası ile geri dönün. Şimdiki hal de sürüm olarak saklandığı için bu işlem de geri alınabilir.", "Go back with 'Go back to this version' and your panel password. The current state is kept as a version too, so this can be undone.")]),
+      N(T("Alan adları ve paylaşımlar gibi bazı ayarlar, dosya geri gelince kendiliğinden uygulanmaz; ilgili sayfada bir kez Kaydet'e basın.", "Some settings such as domains and shares are not applied on their own when the file comes back; press Save once on their page.")),
+    ] });
+
+  add({ id: "kurtarma-belgesi", group: "easy", title: T("Felaket kurtarma belgesi", "Disaster recovery document"),
+    tags: "felaket kurtarma belge yazdir pdf disk uuid sifirdan geri kur dr disaster recovery print",
+    blocks: [
+      P(T("Ayarlar > Felaket kurtarma belgesi > 'Belgeyi aç', sunucunun bugünkü kurulumunu tek sayfada toplar: adresi, diskleri ve UUID'leri, servisler ve portları, yerel alan adları, yedeklerin nerede durduğu, izlemeler ve sunucu tamamen giderse adım adım yeniden kurma.",
+        "Settings > Disaster recovery document > 'Open document' puts today's setup on one page: the address, disks and their UUIDs, services and ports, local domains, where backups are, monitors and step-by-step rebuilding if the server is lost.")),
+      S([T("Belgeyi açın, Ctrl+P ile yazdırın ya da PDF olarak kaydedin.", "Open it and print it with Ctrl+P, or save it as a PDF."),
+        T("Kopyayı sunucudan ayrı bir yerde (telefon, bulut, kâğıt) saklayın.", "Keep the copy away from the server (phone, cloud, paper)."),
+        T("Yeni disk ya da uygulama ekledikçe yenisini alın.", "Make a new one whenever you add a disk or app.")]),
+      W(T("Belgede parola yoktur. Panel parolasını, parola kasasının ana parolasını ve yedek şifreleme anahtarını ayrıca saklamazsanız belge tek başına yetmez.", "The document holds no passwords. Without the panel password, the password vault's master password and the backup encryption key kept elsewhere, it is not enough on its own.")),
+    ] });
+
+  add({ id: "mcp", group: "tech", title: T("Yapay zeka erişimi (MCP)", "AI access (MCP)"),
+    tags: "mcp model context protocol claude yapay zeka ai cursor anahtar token salt okunur",
+    blocks: [
+      P(T("MCP açıkken Claude gibi araçlar sunucuya 'disk ne durumda?', 'hangi servis çalışmıyor?' gibi soruları kendisi sorup cevaplayabilir. Araçlar şunlardır: get_status, list_services, get_alerts, list_monitors, recent_activity. Hepsi okur; hiçbiri bir şey değiştirmez.",
+        "With MCP on, tools such as Claude can ask the server questions like 'how is the disk?' or 'which service is down?' themselves. The tools are get_status, list_services, get_alerts, list_monitors and recent_activity. All of them read; none changes anything.")),
+      S([T("Ayarlar > Yapay zeka erişimi (MCP) > Aç.", "Settings > AI access (MCP) > Turn on."),
+        T("Kartta aracınıza uygun satırı 'Kopyala' ile alın (Claude Code komutu ya da JSON ayarı) ve aracın MCP ayarına yapıştırın.", "Copy the line for your tool with 'Copy' (the Claude Code command or the JSON setting) and paste it into the tool's MCP settings."),
+        T("Araç sertifika hatası verirse o bilgisayara Caddy kök sertifikasını kurun.", "If the tool reports a certificate error, install the Caddy root certificate on that computer.")]),
+      C("claude mcp add --transport http nextloom https://<panel-adresi>/api/mcp --header \"Authorization: Bearer <anahtar>\""),
+      N(T("Anahtarı bilen ev ağınızdan durumu ve etkinlik kaydını (IP adresleri dahil) okuyabilir. Anahtar sızdıysa 'Anahtarı yenile'ye basın.", "Anyone with the key can read the status and activity log (including IP addresses) from your home network. If it leaked, press 'Renew key'.")),
+    ] });
+
+  add({ id: "demo-modu", group: "tech", title: T("Demo modu (tanıtım ve ekran görüntüsü)", "Demo mode (showing off and screenshots)"),
+    tags: "demo tanitim ekran goruntusu sahte veri deneme screenshot fake",
+    blocks: [
+      P(T("Paneli gerçek sunucuya dokunmadan göstermek için demo modunda çalıştırabilirsiniz. Servis listesi ve canlı bilgiler sahtedir, CPU/RAM gibi ölçümler çalıştığı makineden gelir. Her oturum salt okunurdur; panel parolası yoktur.",
+        "To show the panel without touching a real server, run it in demo mode. The service list and live info are fake; CPU/RAM readings come from the machine it runs on. Every session is view-only; there is no panel password.")),
+      C("HLP_DEMO=1 HLP_DATA=/tmp/nextloom-demo HLP_PORT=8790 HLP_DEMO_PASSWORD=gosterim python3 server/app.py"),
+      N(T("HLP_DATA verilmezse demo başlamaz: gerçek ayar klasörünüz bu yüzden korunur. Parola verilmezse 'demo' olur.", "Demo refuses to start without HLP_DATA, which protects your real settings folder. Without a password it is 'demo'.")),
+    ] });
+
+  add({ id: "homepage-aktar", group: "easy", title: T("Homepage'den izlemeleri içe aktarma", "Importing monitors from Homepage"),
+    tags: "homepage services.yaml ice aktar izleme calisma durumu import monitors",
+    blocks: [
+      P(T("Daha önce Homepage kullandıysanız, services.yaml dosyanızdaki servis adresleri tek seferde Çalışma Durumu izlemesi olabilir.", "If you used Homepage before, the service addresses in your services.yaml can become uptime monitors in one go.")),
+      S([T("Çalışma Durumu sayfasında 'Homepage'den aktar'a basın.", "Press 'Import from Homepage' on the Uptime page."),
+        T("services.yaml dosyasının içeriğini yapıştırıp Devam deyin.", "Paste the contents of services.yaml and press Continue."),
+        T("Listeden eklemek istediklerinizi işaretleyip Ekle'ye basın. Zaten izlenen adresler ve şablon değişkeni içerenler atlanır.", "Tick the ones you want and press Add. Addresses already monitored and those with template variables are skipped.")]),
+      N(T("Her servisin siteMonitor adresi, yoksa href adresi kullanılır. En fazla 30 izleme olabilir.", "Each service's siteMonitor address is used, otherwise its href. There can be at most 30 monitors.")),
+    ] });
+
+  add({ id: "bildirim-kanallari", group: "easy", title: T("Bildirim kanalları: ntfy, Telegram, Discord, Slack, Gotify, e-posta", "Notification channels: ntfy, Telegram, Discord, Slack, Gotify, email"),
+    tags: "bildirim kanal ntfy telegram discord slack gotify eposta email smtp webhook uyari notification",
+    blocks: [
+      P(T("Ayarlar > Uyarı eşikleri ve bildirimler kartında bir kanal seçin; uyarılar ve Kara Kutu teşhisleri oraya gider. 'Test gönder' ile hemen deneyin.", "Pick a channel in Settings > Alert thresholds and notifications; alerts and Black Box diagnoses go there. Try it at once with 'Send test'.")),
+      L([T("Discord: kanal ayarları > Entegrasyonlar > Webhook oluştur; adresi yapıştırın.", "Discord: channel settings > Integrations > Create webhook; paste the address."),
+        T("Slack: bir 'Incoming Webhook' oluşturup hooks.slack.com adresini yapıştırın.", "Slack: create an 'Incoming Webhook' and paste the hooks.slack.com address."),
+        T("Gotify: sunucu adresini ve Gotify'da Uygulamalar > Oluştur ile aldığınız anahtarı yazın.", "Gotify: enter the server address and the token from Apps > Create in Gotify."),
+        T("E-posta: SMTP sunucusu, port, kullanıcı ve parola. Gmail/Outlook'ta normal parola değil, bir uygulama parolası gerekir.", "Email: SMTP server, port, user and password. Gmail/Outlook need an app password, not your normal password.")]),
+    ] });
+})();

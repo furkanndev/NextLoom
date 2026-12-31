@@ -58,6 +58,7 @@
 
   <main class="main">
     <div id="banner" class="banner" hidden></div>
+    <div id="roBanner" class="banner ro-banner" role="status" hidden></div>
 
     <section id="v-overview" class="view">
       <header class="head"><h1>Genel Bakış</h1><span id="ovMeta" class="muted"></span></header>
@@ -130,7 +131,7 @@
     </section>
 
     <section id="v-monitors" class="view" hidden>
-      <header class="head"><h1>Çalışma Durumu</h1><span class="muted">her 30 sn kontrol edilir</span><button class="btn primary small" id="monAdd">İzleme ekle</button></header>
+      <header class="head"><h1>Çalışma Durumu</h1><span class="muted">her 30 sn kontrol edilir</span><button class="btn ghost small" id="monImport">Homepage'den aktar</button><button class="btn primary small" id="monAdd">İzleme ekle</button></header>
       <div id="monBody" class="cards" data-reorder="monitors"></div>
     </section>
 
@@ -176,6 +177,7 @@
 
     <section id="v-audit" class="view" hidden>
       <header class="head"><h1>Etkinlik</h1><span class="muted">panelde yapılan işlemler</span></header>
+      <div id="auFilter" class="row-gap wrap au-filter"></div>
       <div class="card files"><table><thead><tr><th>Zaman</th><th>İşlem</th><th>Ayrıntı</th><th>Cihaz / tarayıcı</th><th>Adres (IP)</th></tr></thead><tbody id="auBody"></tbody></table></div>
     </section>
 
@@ -204,6 +206,7 @@
 <script src="/i18n4.js"></script>
 <script src="/i18n5.js"></script>
 <script src="/i18n6.js"></script>
+<script src="/i18n7.js"></script>
 <script src="/icons.js"></script>
 <script src="/tint.js"></script>
 <script src="/app.js"></script>
@@ -216,6 +219,8 @@
 <script src="/pages4.js"></script>
 <script src="/pages5.js"></script>
 <script src="/svc_ui.js"></script>
+<script src="/widgets_ui.js"></script>
+<script src="/extras_ui.js"></script>
 <script src="/hw_ui.js"></script>
 <script src="/net_diag.js"></script>
 <script src="/backup_test.js"></script>
@@ -236,6 +241,7 @@
 <script src="/help9.js"></script>
 <script src="/help10.js"></script>
 <script src="/help11.js"></script>
+<script src="/help12.js"></script>
 <script src="/card_info.js"></script>
 <script src="/cmdk.js"></script>
 <script src="/boot.js"></script>

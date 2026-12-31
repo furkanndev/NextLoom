@@ -29,8 +29,17 @@ PAGES.loadAlerts = async () => {
   const a = await getJson("/api/alerts"); if (!a) return;
   const box = $("#alerts");
   if (!a.length) { box.replaceChildren(h("div", { class: "alert ok" }, h("span", { class: "dot on" }), "Her şey yolunda görünüyor.")); return; }
-  box.replaceChildren(...a.map((x) => h(x.view ? "a" : "div", { class: "alert " + x.level, href: x.view ? "#" + x.view : null },
-    h("span", { class: "dot " + (x.level === "bad" ? "bad" : "warn") }), h("b", {}, x.title), x.detail ? h("span", { class: "muted" }, x.detail) : null)));
+  const open = PAGES.alertOpen || (PAGES.alertOpen = new Set());   // acik "nasil duzeltilir" kutulari yenilemede kapanmasin
+  box.replaceChildren(...a.map((x) => {
+    const line = h(x.view ? "a" : "div", { class: "alert " + x.level + (x.fix ? " has-fix" : ""), href: x.view ? "#" + x.view : null },
+      h("span", { class: "dot " + (x.level === "bad" ? "bad" : "warn") }), h("b", {}, x.title), x.detail ? h("span", { class: "muted" }, x.detail) : null);
+    if (!x.fix || window.ROLE === "viewer") return line;
+    const det = h("details", { class: "alert-fix", open: open.has(x.title) },
+      h("summary", {}, T("Nasıl düzeltilir?", "How to fix?")),
+      h("ol", {}, ...x.fix.map((s) => h("li", {}, LANG === "en" ? s.en : s.tr))));
+    det.addEventListener("toggle", () => { if (det.open) open.add(x.title); else open.delete(x.title); });
+    return h("div", { class: "alert-wrap" }, line, det);
+  }));
 };
 
 /* ---------- Docker bakim (Servisler sayfasi) ---------- */
@@ -499,7 +508,11 @@ PAGES.settings = async () => {
     ord("appearance", appearanceCard()), ord("power", powerCard()), window.hwPowerCard ? ord("hwpower", await window.hwPowerCard(() => PAGES.settings())) : null,
     ord("autoupdate", await autoUpdateCard()), ord("autoreboot", await autoRebootCard()), ord("notify", await notifyCard()),
     window.exportCard ? ord("export", await window.exportCard()) : null,
-    window.statusPageCard ? ord("statuspage", await window.statusPageCard()) : null].filter(Boolean)));
+    window.statusPageCard ? ord("statuspage", await window.statusPageCard()) : null,
+    window.viewerCard ? ord("viewer", await window.viewerCard()) : null,
+    window.mcpCard ? ord("mcp", await window.mcpCard()) : null,
+    window.confverCard ? ord("confver", await window.confverCard()) : null,
+    window.drCard ? ord("dr", window.drCard()) : null].filter(Boolean)));
   makeCollapsible($("#setBody"));
   await cardOrder.apply($("#setBody .grid2"));
 };
@@ -507,6 +520,10 @@ PAGES.settings = async () => {
 /* Ayarlar kartlari: tek sutunlu liste; basliga tiklayinca acilir/kapanir, durum bu tarayicida hatirlanir (varsayilan: kapali) */
 const SET_SUB = () => Object.fromEntries(Object.entries({
   "Panel parolası": T("Panele giriş parolanızı değiştirin", "Change the password you use to log in to the panel"),
+  "Salt okunur kullanıcı": T("Ailenize ya da arkadaşınıza yalnızca izleme izni verin", "Give family or a friend a view-only login"),
+  "Yapay zeka erişimi (MCP)": T("Claude gibi araçlar sunucunun durumunu okuyabilsin", "Let tools like Claude read the server's status"),
+  "Ayar sürümleri": T("Ayarların eski hallerine bakın ve geri dönün", "See earlier versions of settings and roll back"),
+  "Felaket kurtarma belgesi": T("Sunucuyu sıfırdan geri kurmak için yazdırılabilir özet", "Printable summary for rebuilding the server"),
   "Sunucu kullanıcı parolası": T("SSH, Uzak Masaüstü ve Cockpit girişi", "SSH, Remote Desktop and Cockpit login"),
   "Oturumlar": T("Panele giren cihazlar; tanımadığınızı kapatın", "Devices logged in to the panel; close any you do not know"),
   "İki faktörlü doğrulama (2FA / TOTP)": T("Authenticator uygulamasıyla 6 haneli ek doğrulama", "6-digit authenticator verification on login"),

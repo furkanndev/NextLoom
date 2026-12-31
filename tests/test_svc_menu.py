@@ -110,7 +110,7 @@ class ServiceMenu(unittest.TestCase):
         src = read("svc_ui.js")
         svc = {"name": "samba", "state": "running", "compose": True, "signups": True, "removable": True, "resettable": True, "movable": True, "port": 9000,
                "update": "available", "update_info": {"to": "2.0", "major": True, "repo": "a/b"}}
-        items = [m for s in (svc, {**svc, "name": "x"}) for g in run("svc_ui.js", f"svcMenuItems({json.dumps(s)}, {json.dumps(CAN)})")[0] for m in g]
+        items = [m for s in (svc, {**svc, "name": "x"}) for g in run("svc_ui.js", f"svcMenuItems({json.dumps(s)}, {json.dumps({**CAN, 'widget': True})})")[0] for m in g]
         icons = dict(re.findall(r'(\w+): "([\w-]+)"', re.search(r"const SVC_MENU_ICON = \{(.*?)\};", src).group(1)))
         runs = set(re.findall(r"(\w+): \(\) =>", re.search(r"const run = \{(.*?)\n  \};", src, re.S).group(1)))
         ids = {m["id"] for m in items}

@@ -18,6 +18,7 @@ function svcMenuItems(x, can) {
       x.compose && { id: "update", label: "İmajı güncelle", sub: upd ? svcUpdText(x) : T("En yeni sürümü indirir", "Downloads the newest version"), mark: upd, crit: !!svcUpdCritical(x) },
       upd && x.update_info && x.update_info.repo && { id: "notes", label: "Sürüm notları", sub: T("Yeni sürümde neler değişti", "What changed in the new version") },
       !missing && { id: "details", label: "Detay / Ayar", sub: T("Bilgiler, ayar dosyası, önceki sürüme dönüş", "Information, configuration, roll back") },
+      !missing && can.widget && { id: "widget", label: "Canlı bilgi", sub: T("Kartta uygulamadan canlı sayılar", "Live numbers from the app on its card") },
       !missing && x.movable && { id: "port", label: "Portu değiştir", sub: T(`Şu an ${x.port}`, `Currently ${x.port}`) },
       !missing && x.movable && { id: "domain", label: "Alan adı", sub: x.domain || T("Port yerine adla açma", "Open it by name instead of port") },
       !missing && can.password && x.name !== "samba" && { id: "password", label: "Parola", sub: T("Giriş parolasını değiştirme", "Changing the login password") }],
@@ -39,11 +40,11 @@ function domainSuffix(names) {
 }
 
 /* ---------- DOM ---------- */
-const SVC_MENU_ICON = { help: "help", samba: "set-gear", guide: "link", signups: "security", update: "updates", notes: "audit", details: "set-gear", port: "network", domain: "link", password: "vaultwarden", logs: "tasks", scan: "security", shell: "terminal", reset: "set-restore", remove: "set-trash" };
-const svcCan = (x) => ({ help: typeof helpFor === "function" && !!helpFor(x.name), shell: !!window.openContainerShell, scan: !!window.svcScan, password: !!PAGES.svcPassword });
+const SVC_MENU_ICON = { help: "help", samba: "set-gear", guide: "link", signups: "security", update: "updates", notes: "audit", details: "set-gear", widget: "monitors", port: "network", domain: "link", password: "vaultwarden", logs: "tasks", scan: "security", shell: "terminal", reset: "set-restore", remove: "set-trash" };
+const svcCan = (x) => ({ help: typeof helpFor === "function" && !!helpFor(x.name), shell: !!window.openContainerShell, scan: !!window.svcScan, password: !!PAGES.svcPassword, widget: typeof WG !== "undefined" && !!WG.data[x.name] });
 async function svcMenu(x) {
   const run = {
-    help: () => helpGo(helpFor(x.name)), samba: () => sambaDialog(), guide: () => sambaGuide(), signups: () => svcCloseSignups(x), update: () => svcImageUpdate(x), notes: () => svcNotes(x), details: () => openSvcDetails(x),
+    help: () => helpGo(helpFor(x.name)), samba: () => sambaDialog(), guide: () => sambaGuide(), signups: () => svcCloseSignups(x), update: () => svcImageUpdate(x), notes: () => svcNotes(x), details: () => openSvcDetails(x), widget: () => wgDialog(x),
     port: () => svcPort(x), domain: () => svcDomain(x), password: () => PAGES.svcPassword(x), logs: () => showLogs(x), scan: () => window.svcScan(x), shell: () => window.openContainerShell(x.name), reset: () => svcReset(x), remove: () => svcRemove(x),
   };
   let picked = null;
