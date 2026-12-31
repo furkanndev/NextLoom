@@ -24,7 +24,7 @@ MAX_ENTRIES = 3000
 MAX_TEXT = 1_000_000          # onizlemede okunan en cok bayt
 MAX_SCAN = 2_000_000          # indirme oncesi gizli deger taramasi icin en cok bayt
 SECRET_NAME = re.compile(
-    r"(^\.)|(\.env($|\.))|(^id_(rsa|dsa|ecdsa|ed25519))|(\.(pem|key|p12|pfx|kdbx|keystore|jks|gpg|asc)$)|(passw|parola|sifre|şifre|secret|gizli|token|credential|private|anahtar)",
+    r"(^\.)|(\.env($|\.))|(^id_(rsa|dsa|ecdsa|ed25519))|(\.(pem|key|p12|pfx|kdbx|keystore|jks|gpg|asc|db|sqlite3?|sqlite-wal|sqlite-shm|state)$)|(^htpasswd$)|(passw|parola|sifre|şifre|secret|gizli|token|credential|private|anahtar)",
     re.I)
 IMAGES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp"}
 
@@ -104,11 +104,28 @@ def listing(root: Path, blocked: list, rel: str) -> dict | None:
     return {"items": items, "hidden": hidden, "truncated": truncated}
 
 
+LOOSE = None
+
+
+def _loose():
+    """Anahtar adinda ters bolu gibi karakterler olan satirlar da (WebUI\\Password_PBKDF2=...) maskelensin."""
+    global LOOSE
+    if LOOSE is None:
+        import filever
+        LOOSE = re.compile(r"^(?P<k>[^=:#\n]{0,120}?(?:" + filever.SECRET_KEY.pattern + r")[^=:\n]{0,80}[=:]\s*)(?P<v>\S.*)$", re.I)
+    return LOOSE
+
+
 def redact_text(text: str) -> tuple[str, int]:
     import filever
+    loose = _loose()
     out, n = [], 0
     for ln in text.splitlines():
         r = filever.redact_line(ln)
+        if r == ln:
+            m = loose.match(ln)
+            if m and not m.group("v").startswith("${") and m.group("v").strip() not in ("''", '""', "[]", "{}"):
+                r = m.group("k") + filever.MASK
         n += r != ln
         out.append(r)
     return "\n".join(out), n
@@ -134,7 +151,7 @@ def register(app, core):
 
     def blocked_dirs() -> list:
         root = Path(os.path.realpath(home_root()))
-        out = {Path(os.path.realpath(p)) for p in (core.DATA, F.BACKUP_DIR, F.LAYOUT.root / "old", F.LAYOUT.root / "jobs")}
+        out = {Path(os.path.realpath(p)) for p in (core.DATA, F.LAYOUT.config, F.BACKUP_DIR, F.LAYOUT.backups, F.LAYOUT.root / "old", F.LAYOUT.root / "jobs")}
         return [p for p in out if p != root]
 
     def target(request) -> tuple[Path, Path] | None:

@@ -315,7 +315,7 @@ class Api(unittest.TestCase):
             mon.items = [{"id": "a", "name": "eski", "type": "ping", "target": "1.1.1.1"}]
             mon.save()
             await asyncio.sleep(0.05)
-            o["vid"] = self.app.CONFVER.snap("monitors.json")
+            o["vid"] = self.app.CONFVER.snap("monitors.json") or self.app.CONFVER.versions("monitors.json")[0]   # arka plan dongusu ayni dosyayi onceden saklamis olabilir
             o["preview"] = await (await c.post("/api/monitors/import-homepage", json={"text": HOMEPAGE}, headers=origin)).json()
             o["apply"] = await (await c.post("/api/monitors/import-homepage", json={"text": HOMEPAGE, "apply": True, "pick": [0, 1, 2, 99]}, headers=origin)).json()
             o["after_import"] = [m["target"] for m in mon.items]

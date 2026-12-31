@@ -56,7 +56,7 @@ class Pure(unittest.TestCase):
 
     def test_names(self):
         for n in (".ssh", ".env", ".bashrc", "prod.env", "id_rsa", "root.key", "cert.pem", "my-secret.txt", "api_token.json", "passwords.csv", "private",
-                  "parolalar.txt", "sifre.md", "şifreler.txt", "gizli-notlar", "anahtar.json"):
+                  "parolalar.txt", "sifre.md", "şifreler.txt", "gizli-notlar", "anahtar.json", "kuma.db", "db.sqlite3", "tailscaled.state", "htpasswd"):
             self.assertTrue(S.name_hidden(n), n)
         for n in ("docs", "README.md", "docker-compose.yml", "photo.png", "notes.txt", "environment.md", "monkey.txt"):
             self.assertFalse(S.name_hidden(n), n)
@@ -126,6 +126,12 @@ class Pure(unittest.TestCase):
     def test_redaction_and_download_guard(self):
         text, n = S.redact_text('{"name": "x",\n  "api_key": "abc123",\n  "port": 80}\npassword = hunter2\nPASS=${PASS}\nparola: kedi123\n"şifre": "kus456"\n')
         self.assertEqual(n, 4)
+        t2, n2 = S.redact_text("[Preferences]\nWebUI\\Password_PBKDF2=@ByteArray(abc==:def==)\nWebUI\\Port=8080\nimage: foo/bar:latest\nSECRET_KEY = xyz\nkeyboard_layout=us\n")
+        self.assertNotIn("abc==", t2)
+        self.assertNotIn("xyz", t2)
+        self.assertIn("WebUI\\Port=8080", t2)
+        self.assertIn("image: foo/bar:latest", t2)
+        self.assertEqual(n2, 3)                                       # Password_PBKDF2, SECRET_KEY ve keyboard_layout (fazladan maskelenir)
         self.assertNotIn("kedi123", text)
         self.assertNotIn("kus456", text)
         self.assertNotIn("abc123", text)
@@ -149,13 +155,16 @@ class Api(unittest.TestCase):
         self.addCleanup(env.stop)
         import app
         self.app = app
+        dp = mock.patch.object(app, "DATA", self.home / "nextloom" / "config")   # baska bir test app'i daha once yuklediyse DATA onun klasoru kalir
+        dp.start()
+        self.addCleanup(dp.stop)
         (app.DATA / "audit.log").unlink(missing_ok=True)
         app.SESSIONS.clear()
         app.SESSION_META.clear()
 
     def test_api(self):
         import features as F
-        layout = F.LAYOUT._replace(root=self.home / "nextloom")
+        layout = F.LAYOUT._replace(root=self.home / "nextloom", config=self.home / "nextloom" / "config", backups=self.home / "nextloom" / "backups")
 
         async def body(c, origin):
             o = {}
