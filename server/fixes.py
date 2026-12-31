@@ -79,6 +79,27 @@ FIXES: dict[str, list[T]] = {
         ("Genellikle indirmeler, fotoğraf yedekleri ya da konteyner günlükleri büyür; gereksizleri silin.", "Downloads, photo backups or container logs usually grow; delete what you do not need."),
         ("Daha büyük ya da ek bir disk takmayı planlayın.", "Plan a bigger or extra disk."),
     ],
+    "new_port": [
+        ("Etkinlik > Sunucudaki değişiklikler'de portu hangi işlemin açtığına bakın.", "On Activity > Server changes, see which process opened the port."),
+        ("Bu işlemi siz kurduysanız sorun yok; uyarıyı \"Gördüm\" ile kapatın.", "If you set it up yourself, all is fine; close the alert with \"Seen\"."),
+        ("Tanımıyorsanız Güvenlik sayfasından güvenlik duvarına bakın ve o servisi durdurun.", "If you do not recognise it, check the firewall on the Security page and stop that service."),
+        ("Docker'ın yayınladığı portlar güvenlik duvarını atlar; konteynerin port ayarını 127.0.0.1'e bağlayın.", "Ports published by Docker bypass the firewall; bind the container's port to 127.0.0.1."),
+    ],
+    "new_admin": [
+        ("Bu kullanıcıyı siz eklemediyseniz sunucuya biri girmiş olabilir.", "If you did not add this user, someone may have got into the server."),
+        ("Güvenlik sayfasında son SSH girişlerine ve yetkili SSH anahtarlarına bakın.", "Check recent SSH logins and authorized SSH keys on the Security page."),
+        ("Terminalden kaldırın: sudo deluser KULLANICI sudo", "Remove it from the terminal: sudo deluser USER sudo"),
+        ("Panel ve Linux parolanızı değiştirin.", "Change your panel and Linux passwords."),
+    ],
+    "new_user": [
+        ("Bazı paketler kendi kullanıcısını açar; adını tanıyorsanız sorun yok.", "Some packages create their own user; if you recognise the name, all is fine."),
+        ("Tanımıyorsanız Güvenlik sayfasında son SSH girişlerine bakın.", "If you do not, check recent SSH logins on the Security page."),
+        ("Gerekmiyorsa terminalden silin: sudo deluser KULLANICI", "If it is not needed, delete it from the terminal: sudo deluser USER"),
+    ],
+    "firewall_off": [
+        ("Güvenlik sayfasından güvenlik duvarını yeniden açın.", "Turn the firewall back on from the Security page."),
+        ("Kapatan siz değilseniz son SSH girişlerine ve Etkinlik kayıtlarına bakın.", "If it was not you, check recent SSH logins and the Activity log."),
+    ],
 }
 
 

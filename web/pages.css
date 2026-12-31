@@ -234,3 +234,20 @@ body.ro #v-services button.btn, body.ro #v-monitors button.btn, body.ro #v-serve
 .au-filter input[type=search] { flex: 1 1 260px; min-width: 0; }
 .hp-list { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; overflow: auto; }
 .hp-row { align-items: flex-start; gap: 8px; } .hp-row code { font-size: 12px; word-break: break-all; }
+
+/* Etkinlik > Sunucudaki degisiklikler */
+.au-tabs { margin: 0 0 12px; }
+.ch-list { padding: 6px 14px 12px; }
+.ch-day { font-size: 13px; font-weight: 600; margin: 14px 0 4px; color: var(--muted); text-transform: capitalize; }
+.ch-row { display: grid; grid-template-columns: 44px 118px 1fr auto; gap: 10px; align-items: baseline; padding: 7px 8px; border-radius: 8px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.ch-row:last-child { border-bottom: 0; }
+.ch-row.hot { background: color-mix(in srgb, var(--warn, #d29922) 12%, transparent); }
+.ch-time { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ch-cat { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 99px; justify-self: start; background: var(--panel2); border: 1px solid var(--line); white-space: nowrap; }
+.ch-cat.c-containers { color: #2f9e6e; } .ch-cat.c-ports { color: #c26a12; } .ch-cat.c-firewall { color: #c2410c; }
+.ch-cat.c-units { color: #7c5cc4; } .ch-cat.c-packages { color: #5f7a1f; } .ch-cat.c-users { color: #b83280; }
+.ch-text { min-width: 0; overflow-wrap: anywhere; } .ch-text code { font-size: 12px; }
+.ch-tags { display: flex; gap: 6px; }
+.ch-more summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-top: 4px; }
+.ch-more pre { max-height: 240px; overflow: auto; font-size: 12px; margin: 6px 0 0; }
+@media (max-width: 640px) { .ch-row { grid-template-columns: 44px 1fr; } .ch-cat { grid-column: 2; } .ch-text { grid-column: 1 / -1; } .ch-tags { grid-column: 1 / -1; } }

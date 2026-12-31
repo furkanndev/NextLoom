@@ -1219,6 +1219,22 @@ def register(app, core):
             if fc and fc.get("days_left") is not None and fc["days_left"] <= 14:
                 lvl = "bad" if fc["days_left"] <= 3 else "warn"
                 add(lvl, "Disk yakında dolabilir", f"Bu hızla yaklaşık {fc['days_left']} gün sonra dolacak", "system", "disk_forecast")
+        cn = getattr(core, "changes_notable", None)
+        if cn:
+            import changes
+            kinds: dict = {}
+            for e in cn():
+                kinds.setdefault(changes.notable(e), []).append(e)
+            names = lambda k, f: ", ".join(sorted({f(e) for e in kinds[k]}))[:240]   # noqa: E731
+            if "firewall" in kinds:
+                add("bad", "Güvenlik duvarı kapatıldı", "Panelden yapılmadı. Sunucudaki değişiklikler: Etkinlik sayfası", "audit", "firewall_off")
+            if "port" in kinds:
+                add("warn", "Ev ağına yeni port açıldı", names("port", lambda e: e["key"].split()[1] + "/" + e["key"].split()[0] + (f" ({e['new']})" if e.get("new") else "")),
+                    "audit", "new_port")
+            if "admin" in kinds:
+                add("bad", "Yönetici grubuna yeni üye eklendi", names("admin", lambda e: e["key"].split()[-1]), "audit", "new_admin")
+            if "user" in kinds:
+                add("warn", "Sunucuya yeni kullanıcı eklendi", names("user", lambda e: e["key"].split()[-1]), "audit", "new_user")
         return out
 
     async def alerts_get(request):

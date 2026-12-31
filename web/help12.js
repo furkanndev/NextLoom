@@ -58,8 +58,8 @@
   add({ id: "mcp", group: "tech", title: T("Yapay zeka erişimi (MCP)", "AI access (MCP)"),
     tags: "mcp model context protocol claude yapay zeka ai cursor anahtar token salt okunur",
     blocks: [
-      P(T("MCP açıkken Claude gibi araçlar sunucuya 'disk ne durumda?', 'hangi servis çalışmıyor?' gibi soruları kendisi sorup cevaplayabilir. Araçlar şunlardır: get_status, list_services, get_alerts, list_monitors, recent_activity. Hepsi okur; hiçbiri bir şey değiştirmez.",
-        "With MCP on, tools such as Claude can ask the server questions like 'how is the disk?' or 'which service is down?' themselves. The tools are get_status, list_services, get_alerts, list_monitors and recent_activity. All of them read; none changes anything.")),
+      P(T("MCP açıkken Claude gibi araçlar sunucuya 'disk ne durumda?', 'hangi servis çalışmıyor?' gibi soruları kendisi sorup cevaplayabilir. Araçlar şunlardır: get_status, list_services, get_alerts, list_monitors, recent_activity, recent_changes. Hepsi okur; hiçbiri bir şey değiştirmez.",
+        "With MCP on, tools such as Claude can ask the server questions like 'how is the disk?' or 'which service is down?' themselves. The tools are get_status, list_services, get_alerts, list_monitors, recent_activity and recent_changes. All of them read; none changes anything.")),
       S([T("Ayarlar > Yapay zeka erişimi (MCP) > Aç.", "Settings > AI access (MCP) > Turn on."),
         T("Kartta aracınıza uygun satırı 'Kopyala' ile alın (Claude Code komutu ya da JSON ayarı) ve aracın MCP ayarına yapıştırın.", "Copy the line for your tool with 'Copy' (the Claude Code command or the JSON setting) and paste it into the tool's MCP settings."),
         T("Araç sertifika hatası verirse o bilgisayara Caddy kök sertifikasını kurun.", "If the tool reports a certificate error, install the Caddy root certificate on that computer.")]),
@@ -94,5 +94,25 @@
         T("Slack: bir 'Incoming Webhook' oluşturup hooks.slack.com adresini yapıştırın.", "Slack: create an 'Incoming Webhook' and paste the hooks.slack.com address."),
         T("Gotify: sunucu adresini ve Gotify'da Uygulamalar > Oluştur ile aldığınız anahtarı yazın.", "Gotify: enter the server address and the token from Apps > Create in Gotify."),
         T("E-posta: SMTP sunucusu, port, kullanıcı ve parola. Gmail/Outlook'ta normal parola değil, bir uygulama parolası gerekir.", "Email: SMTP server, port, user and password. Gmail/Outlook need an app password, not your normal password.")]),
+    ] });
+
+  add({ id: "sunucu-degisiklikleri", group: "easy", title: T("Sunucudaki değişiklikler: dün ne değişti?", "Server changes: what changed yesterday?"),
+    tags: "degisiklik gecmis dun ne degisti konteyner port guvenlik duvari paket kullanici sudo acilis servisi changes drift what changed container port firewall package user",
+    blocks: [
+      P(T("Panel beş dakikada bir sunucunun durumunu kaydeder ve bir önceki kayıtla karşılaştırır. Farklar Etkinlik > Sunucudaki değişiklikler sekmesinde gün gün listelenir. Panelden yapılmayanlar (terminalden kurulan bir paket, elle başlatılan bir konteyner) da görünür.",
+        "Every five minutes the panel records the server's state and compares it with the previous record. The differences are listed day by day on Activity > Server changes. Things not done from the panel (a package installed in a terminal, a container started by hand) show up too.")),
+      HH(T("Neler izlenir", "What is tracked")),
+      L([T("Konteynerler: eklenen, silinen ve imajı (sürümü) değişen.", "Containers: added, removed and those whose image (version) changed."),
+        T("Dinlenen portlar: ev ağına açık mı, yalnız bu makineye mi; hangi işlem dinliyor.", "Listening ports: open to the home network or only to this machine, and which process listens."),
+        T("Güvenlik duvarı: açıldı mı kapandı mı, eklenen ve silinen kurallar.", "Firewall: turned on or off, rules added and removed."),
+        T("Açılışta başlayan systemd servisleri ve zamanlayıcılar.", "systemd services and timers that start at boot."),
+        T("Kurulu paketler: kurulan, kaldırılan, güncellenen. Bir güncellemede çok paket değişirse tek satırda toplanır.", "Installed packages: installed, removed, upgraded. When an upgrade changes many packages they are grouped in one line."),
+        T("Kullanıcılar ve sudo/docker grubu üyeleri.", "Users and members of the sudo/docker groups.")]),
+      HH(T("Etiketler ve uyarılar", "Tags and alerts")),
+      L([T("'panelden': aynı sırada panelde bununla ilgili bir işlem yapılmış (örneğin uygulamayı panelden kurdunuz).", "'via panel': a related action was done in the panel at that time (for example you installed the app from the panel)."),
+        T("'dikkat': panelden yapılmamış, ev ağına yeni açılan bir port, yeni bir kullanıcı, yönetici grubuna yeni üye ya da kapatılan güvenlik duvarı. Bunlar 24 saat uyarılarda görünür ve bildirim kanalınız varsa bildirim gelir.", "'check': not done from the panel; a port newly open to the home network, a new user, a new admin group member or a firewall turned off. These show in alerts for 24 hours and send a notification if you set up a channel."),
+        T("Tanıdığınız bir değişiklikse 'Gördüm, uyarıyı kapat'a basın.", "If you recognise the change, press 'Seen, close the alert'.")]),
+      N(T("Bir değişiklik ancak üst üste iki taramada görülürse yazılır; bu yüzden listede 5-10 dakika sonra çıkar. Hemen görmek için 'Şimdi tara'ya iki kez basabilirsiniz. Docker gibi bir kaynak o an okunamazsa o tür atlanır, 'hepsi silindi' diye yazılmaz.",
+        "A change is written only after two scans in a row see it, so it appears 5-10 minutes later. To see it at once press 'Scan now' twice. If a source such as Docker cannot be read at that moment, that kind is skipped instead of showing everything as removed.")),
     ] });
 })();

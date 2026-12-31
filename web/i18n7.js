@@ -24,8 +24,8 @@ Object.assign(EN, {
   "Salt okunur oturum: bu işlem için panel parolasıyla girin.": "View-only session: log in with the panel password to do this.",
   "Salt okunur giriş": "View-only login", "Salt okunur parola ayarlandı": "View-only password set", "Salt okunur kullanıcı kaldırıldı ": "View-only user removed",
   "Yapay zeka erişimi (MCP)": "AI access (MCP)",
-  "Claude gibi yapay zeka araçları Model Context Protocol ile sunucunun durumunu, servisleri, uyarıları, izlemeleri ve son etkinliği okuyabilir. Bütün araçlar salt okunurdur: servis durduramaz, dosya okuyamaz, ayar değiştiremez.":
-    "AI tools such as Claude can read the server's status, services, alerts, monitors and recent activity over the Model Context Protocol. Every tool is read-only: it cannot stop services, read files or change settings.",
+  "Claude gibi yapay zeka araçları Model Context Protocol ile sunucunun durumunu, servisleri, uyarıları, izlemeleri, son etkinliği ve sunucudaki değişiklikleri okuyabilir. Bütün araçlar salt okunurdur: servis durduramaz, dosya okuyamaz, ayar değiştiremez.":
+    "AI tools such as Claude can read the server's status, services, alerts, monitors, recent activity and server changes over the Model Context Protocol. Every tool is read-only: it cannot stop services, read files or change settings.",
   "MCP açılsın mı?": "Turn on MCP?",
   "Salt okunur bir anahtar üretilir. Anahtarı bilen, ev ağınızdan sunucunun durumunu ve etkinlik kaydını okuyabilir.": "A read-only key is created. Anyone with the key can read the server's status and activity log from your home network.",
   "MCP açıldı": "MCP turned on", "MCP kapatıldı": "MCP turned off", "MCP anahtarı yenilendi": "MCP key renewed", "Anahtar:": "Key:", "Kopyalandı (anahtarla birlikte)": "Copied (with the key)",
@@ -64,4 +64,9 @@ Object.assign(EN, {
   "SMTP parolası / uygulama parolası": "SMTP password / app password", "Gönderen adres": "From address", "Alıcı adres": "To address",
   "Gmail ve Outlook için hesabınızda bir uygulama parolası oluşturup onu yazın; sertifika her zaman doğrulanır.": "For Gmail and Outlook, create an app password in your account and use it; the certificate is always checked.",
   "Son ölçümler: ": "Recent readings: ",
+  "panelde yapılanlar ve sunucuda değişenler": "what was done in the panel and what changed on the server",
+  "Ev ağına yeni port açıldı": "A new port is open to the home network", "Yönetici grubuna yeni üye eklendi": "A new member was added to the admin group",
+  "Sunucuya yeni kullanıcı eklendi": "A new user was added to the server", "Güvenlik duvarı kapatıldı": "Firewall turned off",
+  "Panelden yapılmadı. Sunucudaki değişiklikler: Etkinlik sayfası": "Not done from the panel. See Server changes on the Activity page",
+  "Sunucu değişikliği uyarıları kapatıldı": "Server change alerts closed", "Sunucu değişiklikleri": "Server changes",
 });

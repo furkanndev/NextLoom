@@ -1197,6 +1197,7 @@ def make_app():
     import drdoc
     import mcp
     import homepage_import
+    import changes
     import demo
     if demo.enabled():
         demo.apply(sys.modules[__name__])
@@ -1238,6 +1239,7 @@ def make_app():
     drdoc.register(app, sys.modules[__name__])
     mcp.register(app, sys.modules[__name__])
     homepage_import.register(app, sys.modules[__name__])
+    changes.register(app, sys.modules[__name__])
     r.add_get("/", index)
     r.add_static("/", WEB, follow_symlinks=False)
     app.cleanup_ctx.append(sampler)

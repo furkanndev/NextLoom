@@ -176,9 +176,13 @@
     </section>
 
     <section id="v-audit" class="view" hidden>
-      <header class="head"><h1>Etkinlik</h1><span class="muted">panelde yapılan işlemler</span></header>
-      <div id="auFilter" class="row-gap wrap au-filter"></div>
-      <div class="card files"><table><thead><tr><th>Zaman</th><th>İşlem</th><th>Ayrıntı</th><th>Cihaz / tarayıcı</th><th>Adres (IP)</th></tr></thead><tbody id="auBody"></tbody></table></div>
+      <header class="head"><h1>Etkinlik</h1><span class="muted">panelde yapılanlar ve sunucuda değişenler</span></header>
+      <div id="auTabs" class="au-tabs"></div>
+      <div id="auPanel">
+        <div id="auFilter" class="row-gap wrap au-filter"></div>
+        <div class="card files"><table><thead><tr><th>Zaman</th><th>İşlem</th><th>Ayrıntı</th><th>Cihaz / tarayıcı</th><th>Adres (IP)</th></tr></thead><tbody id="auBody"></tbody></table></div>
+      </div>
+      <div id="chPanel" hidden></div>
     </section>
 
     <section id="v-settings" class="view" hidden>
@@ -221,6 +225,7 @@
 <script src="/svc_ui.js"></script>
 <script src="/widgets_ui.js"></script>
 <script src="/extras_ui.js"></script>
+<script src="/changes_ui.js"></script>
 <script src="/hw_ui.js"></script>
 <script src="/net_diag.js"></script>
 <script src="/backup_test.js"></script>

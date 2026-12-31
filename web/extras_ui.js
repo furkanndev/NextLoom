@@ -59,7 +59,7 @@
     const st = await getJson("/api/mcp/settings");
     if (!st) return null;
     const title = "Yapay zeka erişimi (MCP)";
-    const what = h("p", { class: "muted small" }, "Claude gibi yapay zeka araçları Model Context Protocol ile sunucunun durumunu, servisleri, uyarıları, izlemeleri ve son etkinliği okuyabilir. Bütün araçlar salt okunurdur: servis durduramaz, dosya okuyamaz, ayar değiştiremez.");
+    const what = h("p", { class: "muted small" }, "Claude gibi yapay zeka araçları Model Context Protocol ile sunucunun durumunu, servisleri, uyarıları, izlemeleri, son etkinliği ve sunucudaki değişiklikleri okuyabilir. Bütün araçlar salt okunurdur: servis durduramaz, dosya okuyamaz, ayar değiştiremez.");
     if (!st.enabled) {
       return card(title, what, row("Durum", "Kapalı", "off"),
         h("div", { class: "acts" }, h("button", { class: "btn primary", onclick: () => mcpAct("enable", "MCP açılsın mı?", "Salt okunur bir anahtar üretilir. Anahtarı bilen, ev ağınızdan sunucunun durumunu ve etkinlik kaydını okuyabilir.") }, "Aç")));
@@ -130,9 +130,10 @@
     "giris.izleyici": "Salt okunur giriş", "ayar.izleyici_parola": "Salt okunur parola ayarlandı", "ayar.izleyici_kaldir": "Salt okunur kullanıcı kaldırıldı",
     "ayar.surum_geri": "Ayar eski sürüme döndü", "sistem.dr_belgesi": "Kurtarma belgesi açıldı", "mcp.ac": "MCP açıldı", "mcp.kapat": "MCP kapatıldı",
     "mcp.anahtar_yenile": "MCP anahtarı yenilendi", "izleme.ice_aktar": "İzlemeler içe aktarıldı", "widget.ayar": "Canlı bilgi ayarı",
+    "degisiklik.goruldu": "Sunucu değişikliği uyarıları kapatıldı",
   });
   const CATS = [["", "Bütün işlemler"], ["giris", "Girişler"], ["ayar", "Ayarlar"], ["servis", "Servisler"], ["katalog", "Uygulamalar"], ["yedek", "Yedekler"],
-    ["guvenlik", "Güvenlik"], ["dosya", "Dosyalar"], ["ag", "Ağ"], ["guc", "Güç"], ["sistem", "Sistem"], ["izleme", "İzlemeler"], ["docker", "Docker"], ["widget", "Canlı bilgi"], ["mcp", "MCP"]];
+    ["guvenlik", "Güvenlik"], ["dosya", "Dosyalar"], ["ag", "Ağ"], ["guc", "Güç"], ["sistem", "Sistem"], ["izleme", "İzlemeler"], ["docker", "Docker"], ["widget", "Canlı bilgi"], ["mcp", "MCP"], ["degisiklik", "Sunucu değişiklikleri"]];
   const SPANS = [["0", "Her zaman"], ["86400", "Son 24 saat"], ["604800", "Son 7 gün"], ["2592000", "Son 30 gün"]];
   const AU = { q: "", cat: "", span: "0", t: 0 };
   async function auLoad() {

@@ -35,6 +35,9 @@ TOOLS = [
      "inputSchema": _schema()},
     {"name": "recent_activity", "description": "Most recent entries of the panel's activity log (who did what, when).",
      "inputSchema": _schema({"limit": {"type": "integer", "minimum": 1, "maximum": 100, "description": "How many entries (default 20)."}})},
+    {"name": "recent_changes", "description": "What changed on the server itself (not only via the panel): containers added, removed "
+     "or given a new image, listening ports, firewall rules, boot services, packages and users. Newest first.",
+     "inputSchema": _schema({"days": {"type": "integer", "minimum": 1, "maximum": 90, "description": "How many days back (default 7)."}})},
 ]
 TOOL_NAMES = {t["name"] for t in TOOLS}
 
@@ -123,6 +126,24 @@ def register(app, core):
             return []
         return [{k: m.get(k) for k in ("name", "type", "target", "ok", "ms", "uptime", "paused")} for m in core.MONITORS.snapshot()]
 
+    async def t_changes(args):
+        import changes
+        try:
+            days = max(1, min(90, int(args.get("days", 7))))
+        except (TypeError, ValueError):
+            days = 7
+        st = getattr(core, "CHANGES", None)
+        if st is None:
+            return []
+        out = []
+        for e in reversed(st.events(time.time() - days * 86400)):
+            if e.get("cat") == "baseline":
+                continue
+            out.append({"time": time.strftime("%Y-%m-%d %H:%M", time.localtime(e.get("t", 0))), "kind": e.get("cat"),
+                        "change": changes.describe(e), "via_panel": e.get("via") == "panel",
+                        **({"items": e["items"][:30]} if e.get("items") else {})})
+        return out[:200]
+
     async def t_activity(args):
         try:
             lim = max(1, min(100, int(args.get("limit", 20))))
@@ -141,7 +162,7 @@ def register(app, core):
         return rows[::-1]
 
     tools = {"get_status": t_status, "list_services": t_services, "get_alerts": t_alerts,
-             "list_monitors": t_monitors, "recent_activity": t_activity}
+             "list_monitors": t_monitors, "recent_activity": t_activity, "recent_changes": t_changes}
 
     def authorized(request) -> bool | None:
         want = token()
